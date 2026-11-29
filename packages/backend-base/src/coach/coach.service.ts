@@ -35,11 +35,15 @@ import {
 } from "./coach-governance.service";
 import type { ProgramReport } from "./coach-monthly.service";
 import {
+  type MeetingResult,
   type NotetakerActivity,
   type NotetakerConnection,
   type NotetakerMeeting,
   notetakerActivity,
+  notetakerCreateMeeting,
+  notetakerDeleteMeeting,
   notetakerDisconnect,
+  notetakerUpdateMeeting,
   notetakerZoom,
   pingNotetaker,
   zoomMeetingId,
@@ -2699,6 +2703,57 @@ export class CoachService {
     return (await this.classOwnerFor(userId)) !== null;
   }
 
+  /** The meeting a class-meeting change produced, or the coach-facing reason
+   *  it could not be made (notetaker D31): the class is then left as it was. */
+  private static meetingOrRefuse(res: MeetingResult): NotetakerMeeting | null {
+    if (res.ok) return res.meeting;
+    const why: Record<typeof res.problem, string> = {
+      not_connected:
+        "Connect your Zoom account first: the meeting is made in your Zoom.",
+      reconnect_required:
+        "Reconnect your Zoom account to let VerseMate create and change its meetings.",
+      not_their_meeting:
+        "This class's meeting isn't in your connected Zoom account, so VerseMate can't change it.",
+      invalid:
+        "A Zoom meeting needs the class's first date, start time and time zone.",
+      zoom_refused: `Zoom refused the change${res.detail ? `: ${res.detail}` : "."}`,
+      unavailable:
+        "The notetaker isn't reachable right now, so Zoom wasn't changed. Try again in a minute.",
+    };
+    if (res.problem === "invalid") throw new ValidationError(why.invalid);
+    throw new ConflictError(why[res.problem], { code: res.problem });
+  }
+
+  private static classMeeting(input: CoachClassInput) {
+    return {
+      name: input.name,
+      classDate: input.classDate,
+      startTime: input.startTime,
+      timeZone: input.timeZone,
+      recurrence: input.recurrence,
+    };
+  }
+
+  /** The Zoom meeting id of one of the caller's classes; refuses when the
+   *  class has no Zoom link. null → no such class of theirs. */
+  private async ownClassMeetingId(
+    owner: CoachClassOwner,
+    classId: string,
+  ): Promise<string | null> {
+    const cls = (await this.coachRepository.listClasses(owner)).find(
+      (c) => c.id === classId,
+    );
+    if (!cls) return null;
+    const meetingId = zoomMeetingId(cls.zoomLink);
+    if (!meetingId)
+      CoachService.meetingOrRefuse({
+        ok: false,
+        problem: "not_their_meeting",
+        detail: "",
+      });
+    return meetingId;
+  }
+
   /** A leader's (or admin's) classes, most-recently-updated first. null →
    *  neither a coach nor an admin. */
   async getClasses(userId: string): Promise<CoachClass[] | null> {
@@ -2707,26 +2762,60 @@ export class CoachService {
     return this.coachRepository.listClasses(mine.owner);
   }
 
+  /** Add a class. `createZoomMeeting`: the notetaker first creates its Zoom
+   *  meeting in the caller's connected account and the class takes its link;
+   *  when Zoom can't, nothing is saved (ConflictError / ValidationError). */
   async addClass(
     userId: string,
     input: CoachClassInput,
+    opts: { createZoomMeeting?: boolean } = {},
   ): Promise<CoachClass | null> {
     const mine = await this.classOwnerFor(userId);
     if (!mine) return null;
-    const created = await this.coachRepository.createClass(mine.owner, input);
+    let toSave = input;
+    if (opts.createZoomMeeting) {
+      const meeting = CoachService.meetingOrRefuse(
+        await notetakerCreateMeeting(
+          [...mine.addresses],
+          CoachService.classMeeting(input),
+        ),
+      );
+      if (!meeting?.joinUrl)
+        CoachService.meetingOrRefuse({
+          ok: false,
+          problem: "unavailable",
+          detail: "",
+        });
+      toSave = { ...input, zoomLink: meeting?.joinUrl ?? "" };
+    }
+    const created = await this.coachRepository.createClass(mine.owner, toSave);
     this.classesChanged();
     return created;
   }
 
   /** Update a class the caller owns. null → not a coach OR unknown class id
-   *  (both surface to the caller the same way; the plugin maps to 403/404). */
+   *  (both surface to the caller the same way; the plugin maps to 403/404).
+   *  `syncZoom`: its Zoom meeting (in the caller's connected account) is
+   *  rescheduled first; when Zoom can't, the class is left as it was. */
   async updateClass(
     userId: string,
     classId: string,
     input: CoachClassInput,
+    opts: { syncZoom?: boolean } = {},
   ): Promise<CoachClass | null> {
     const mine = await this.classOwnerFor(userId);
     if (!mine) return null;
+    if (opts.syncZoom) {
+      const meetingId = await this.ownClassMeetingId(mine.owner, classId);
+      if (!meetingId) return null;
+      CoachService.meetingOrRefuse(
+        await notetakerUpdateMeeting(
+          [...mine.addresses],
+          meetingId,
+          CoachService.classMeeting(input),
+        ),
+      );
+    }
     const updated = await this.coachRepository.updateClass(
       mine.owner,
       classId,
@@ -2741,9 +2830,18 @@ export class CoachService {
   async removeClass(
     userId: string,
     classId: string,
+    opts: { deleteZoomMeeting?: boolean } = {},
   ): Promise<"not_coach" | "not_found" | "deleted"> {
     const mine = await this.classOwnerFor(userId);
     if (!mine) return "not_coach";
+    if (opts.deleteZoomMeeting) {
+      // Zoom first: when its meeting can't be deleted, the class stays.
+      const meetingId = await this.ownClassMeetingId(mine.owner, classId);
+      if (!meetingId) return "not_found";
+      CoachService.meetingOrRefuse(
+        await notetakerDeleteMeeting([...mine.addresses], meetingId),
+      );
+    }
     const ok = await this.coachRepository.deleteClass(mine.owner, classId);
     if (ok) this.classesChanged();
     return ok ? "deleted" : "not_found";
@@ -2859,16 +2957,26 @@ export class CoachService {
     known: boolean;
     connected: boolean;
     zoomEmail: string | null;
+    canManageMeetings: boolean;
   } | null> {
     const mine = await this.classOwnerFor(userId);
     if (!mine) return null;
     const zoom = await notetakerZoom();
-    if (!zoom) return { known: false, connected: false, zoomEmail: null };
+    if (!zoom)
+      return {
+        known: false,
+        connected: false,
+        zoomEmail: null,
+        canManageMeetings: false,
+      };
     const hit = zoom.connections.find((c) => mine.addresses.has(c.email));
     return {
       known: true,
       connected: Boolean(hit),
       zoomEmail: hit?.email ?? null,
+      // Class Setup may create, change and delete this account's meetings;
+      // false while connected → the coach connects again (notetaker D31).
+      canManageMeetings: hit?.canManage ?? false,
     };
   }
 

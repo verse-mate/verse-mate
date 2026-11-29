@@ -839,7 +839,9 @@ const plugin = new Elysia()
           if (!currentUserId)
             throw new UnauthorizedError("Authentication required");
           const input = normalizeClassBody(body);
-          const created = await coachService.addClass(currentUserId, input);
+          const created = await coachService.addClass(currentUserId, input, {
+            createZoomMeeting: body.createZoomMeeting === true,
+          });
           if (created === null)
             throw new ForbiddenError("Not a coaching account");
           return { class: created };
@@ -851,6 +853,7 @@ const plugin = new Elysia()
             ...StandardErrorResponses,
             ...UnauthorizedResponse,
             ...ForbiddenResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -864,6 +867,7 @@ const plugin = new Elysia()
             currentUserId,
             params.id,
             input,
+            { syncZoom: body.syncZoom === true },
           );
           if (updated === null) {
             // Either not a coach or the class id isn't theirs. Distinguish so
@@ -883,17 +887,23 @@ const plugin = new Elysia()
             ...UnauthorizedResponse,
             ...ForbiddenResponse,
             ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
       .delete(
         "/classes/:id",
-        async ({ params, store: { coachService }, currentUserId }) => {
+        async ({ params, query, store: { coachService }, currentUserId }) => {
           if (!currentUserId)
             throw new UnauthorizedError("Authentication required");
           const result = await coachService.removeClass(
             currentUserId,
             params.id,
+            {
+              deleteZoomMeeting:
+                query.deleteZoomMeeting === "true" ||
+                query.deleteZoomMeeting === "1",
+            },
           );
           if (result === "not_coach")
             throw new ForbiddenError("Not a coaching account");
@@ -903,12 +913,16 @@ const plugin = new Elysia()
         },
         {
           params: t.Object({ id: t.String() }),
+          // "true": the class's Zoom meeting, in the coach's connected account,
+          // is deleted first (notetaker D31).
+          query: t.Object({ deleteZoomMeeting: t.Optional(t.String()) }),
           response: {
             200: t.Object({ success: t.Boolean() }),
             ...StandardErrorResponses,
             ...UnauthorizedResponse,
             ...ForbiddenResponse,
             ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )

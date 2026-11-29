@@ -2046,6 +2046,27 @@
           },
           "required": ["error", "message"]
         },
+        "409": {
+          "type": "object",
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "retryAfter": {
+              "type": "number"
+            },
+            "data": {},
+            "details": {
+              "additionalProperties": true,
+              "type": "object",
+              "properties": {}
+            }
+          },
+          "required": ["error", "message"]
+        },
         "422": {
           "type": "object",
           "properties": {
@@ -14752,6 +14773,9 @@
             },
             "portalConnectUrl": {
               "type": "string"
+            },
+            "canManageMeetings": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -14759,7 +14783,8 @@
             "connected",
             "zoomEmail",
             "connectUrl",
-            "portalConnectUrl"
+            "portalConnectUrl",
+            "canManageMeetings"
           ]
         },
         "400": {
@@ -23704,6 +23729,27 @@
           },
           "required": ["error", "message"]
         },
+        "409": {
+          "type": "object",
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "retryAfter": {
+              "type": "number"
+            },
+            "data": {},
+            "details": {
+              "additionalProperties": true,
+              "type": "object",
+              "properties": {}
+            }
+          },
+          "required": ["error", "message"]
+        },
         "422": {
           "type": "object",
           "properties": {
@@ -29176,6 +29222,27 @@
           "required": ["error", "message"]
         },
         "404": {
+          "type": "object",
+          "properties": {
+            "error": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "retryAfter": {
+              "type": "number"
+            },
+            "data": {},
+            "details": {
+              "additionalProperties": true,
+              "type": "object",
+              "properties": {}
+            }
+          },
+          "required": ["error", "message"]
+        },
+        "409": {
           "type": "object",
           "properties": {
             "error": {

@@ -10,6 +10,9 @@ import { timingSafeEqual } from "node:crypto";
  *     /versemate/classes-changed) and it reads the list again. No polling.
  *   - The admin screen asks it which coaches connected their Zoom account and
  *     what those coaches have scheduled (GET /versemate/zoom).
+ *   - A coach's Class Setup creates, reschedules and deletes a class's Zoom
+ *     meeting in the coach's own connected account (POST /versemate/meetings,
+ *     /update, /delete; notetaker D31), only when the coach asks.
  *
  * Both variables unset (local dev, tests): the feed refuses every caller and
  * nothing is sent.
@@ -71,6 +74,9 @@ export interface NotetakerConnection {
   email: string;
   name: string;
   connectedAt: string | null;
+  /** The connection granted the meeting scopes: Class Setup may create,
+   *  change and delete its meetings. False → the coach connects again. */
+  canManage: boolean;
 }
 
 /** A scheduled meeting of a connected coach, in Class Setup's terms. */
@@ -94,6 +100,21 @@ export interface NotetakerZoom {
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const strOrNull = (v: unknown): string | null =>
   typeof v === "string" && v ? v : null;
+
+/** A meeting as the notetaker answers it (snake_case) in Class Setup's terms. */
+function meetingFrom(m: Record<string, unknown>): NotetakerMeeting {
+  return {
+    meetingId: str(m.meeting_id),
+    topic: str(m.topic),
+    joinUrl: str(m.join_url),
+    hostEmail: str(m.host_email).toLowerCase(),
+    classDate: strOrNull(m.class_date),
+    startTime: strOrNull(m.start_time),
+    timeZone: strOrNull(m.time_zone),
+    recurrence: str(m.recurrence) || "none",
+    invited: m.invited === true,
+  };
+}
 
 /** The notetaker's connected coaches and their meetings; null when it is not
  *  configured or does not answer. */
@@ -121,18 +142,9 @@ export async function notetakerZoom(
         email: str(c.email).toLowerCase(),
         name: str(c.name),
         connectedAt: strOrNull(c.connected_at),
+        canManage: c.can_manage === true,
       })),
-      meetings: (body.meetings ?? []).map((m) => ({
-        meetingId: str(m.meeting_id),
-        topic: str(m.topic),
-        joinUrl: str(m.join_url),
-        hostEmail: str(m.host_email).toLowerCase(),
-        classDate: strOrNull(m.class_date),
-        startTime: strOrNull(m.start_time),
-        timeZone: strOrNull(m.time_zone),
-        recurrence: str(m.recurrence) || "none",
-        invited: m.invited === true,
-      })),
+      meetings: (body.meetings ?? []).map(meetingFrom),
     };
   } catch (err) {
     console.error("[COACH-NOTETAKER] zoom list not available:", err);
@@ -245,4 +257,134 @@ export function isTimeZone(zone: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** A class, as the notetaker makes its Zoom meeting from it. */
+export interface ClassMeeting {
+  name: string;
+  classDate: string | null;
+  startTime: string | null;
+  timeZone: string | null;
+  recurrence: string;
+}
+
+/** Why a class's Zoom meeting could not be created, changed or deleted:
+ *  no connected Zoom account on the coach's addresses, a connection made
+ *  before the meeting scopes (connect again), a meeting in someone else's
+ *  account, a class without date/time/zone, Zoom's own refusal, or the
+ *  notetaker not answering. */
+export type MeetingProblem =
+  | "not_connected"
+  | "reconnect_required"
+  | "not_their_meeting"
+  | "invalid"
+  | "zoom_refused"
+  | "unavailable";
+
+export type MeetingResult =
+  | { ok: true; meeting: NotetakerMeeting | null }
+  | { ok: false; problem: MeetingProblem; detail: string };
+
+async function meetingCall(
+  path: string,
+  body: Record<string, unknown>,
+  fetchImpl: Fetch,
+): Promise<MeetingResult> {
+  const cfg = config();
+  if (!cfg) return { ok: false, problem: "unavailable", detail: "" };
+  try {
+    const res = await fetchImpl(`${cfg.url}${path}`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${cfg.token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+      // Zoom answers a meeting write in a few seconds; the gateway re-reads it.
+      signal: AbortSignal.timeout(TIMEOUT_MS * 3),
+    });
+    const text = await res.text();
+    let json: { meeting?: Record<string, unknown>; detail?: unknown } = {};
+    try {
+      json = text ? JSON.parse(text) : {};
+    } catch {
+      json = {};
+    }
+    if (res.ok)
+      return {
+        ok: true,
+        meeting: json.meeting ? meetingFrom(json.meeting) : null,
+      };
+    const detail = str(json.detail);
+    const problem: MeetingProblem =
+      res.status === 400
+        ? "invalid"
+        : detail === "reconnect_required"
+          ? "reconnect_required"
+          : detail === "not_connected"
+            ? "not_connected"
+            : detail === "not_their_meeting"
+              ? "not_their_meeting"
+              : res.status === 502
+                ? "zoom_refused"
+                : "unavailable";
+    console.error(`[COACH-NOTETAKER] ${path} answered ${res.status} ${detail}`);
+    return {
+      ok: false,
+      problem,
+      detail: detail.replace(/^zoom_refused:\s*/, ""),
+    };
+  } catch (err) {
+    console.error(`[COACH-NOTETAKER] ${path} not delivered:`, err);
+    return { ok: false, problem: "unavailable", detail: "" };
+  }
+}
+
+const classFields = (c: ClassMeeting) => ({
+  topic: c.name,
+  class_date: c.classDate ?? "",
+  start_time: c.startTime ?? "",
+  time_zone: c.timeZone ?? "",
+  recurrence: c.recurrence,
+});
+
+/** Create a class's Zoom meeting in the coach's connected account (one of
+ *  `emails`, the coach's own addresses, checked by the caller). */
+export function notetakerCreateMeeting(
+  emails: string[],
+  cls: ClassMeeting,
+  fetchImpl: Fetch = fetch,
+): Promise<MeetingResult> {
+  return meetingCall(
+    "/versemate/meetings",
+    { emails, ...classFields(cls) },
+    fetchImpl,
+  );
+}
+
+/** Reschedule (and rename) a class's Zoom meeting in the coach's account. */
+export function notetakerUpdateMeeting(
+  emails: string[],
+  meetingId: string,
+  cls: ClassMeeting,
+  fetchImpl: Fetch = fetch,
+): Promise<MeetingResult> {
+  return meetingCall(
+    "/versemate/meetings/update",
+    { emails, meeting_id: meetingId, ...classFields(cls) },
+    fetchImpl,
+  );
+}
+
+/** Delete a class's Zoom meeting in the coach's account. */
+export function notetakerDeleteMeeting(
+  emails: string[],
+  meetingId: string,
+  fetchImpl: Fetch = fetch,
+): Promise<MeetingResult> {
+  return meetingCall(
+    "/versemate/meetings/delete",
+    { emails, meeting_id: meetingId },
+    fetchImpl,
+  );
 }

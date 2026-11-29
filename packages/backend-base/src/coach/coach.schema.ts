@@ -93,6 +93,9 @@ export const NotetakerStatusSchema = t.Object({
   connectUrl: t.String(),
   // The same, started in the portal: Zoom brings the coach back to it.
   portalConnectUrl: t.String(),
+  // The connection lets Class Setup create, change and delete its meetings;
+  // false while connected → connect again to grant that (notetaker D31).
+  canManageMeetings: t.Boolean(),
 });
 
 const LeaderRefSchema = t.Union([

@@ -32,6 +32,7 @@ const tokens = new Map<string, string>();
 const ids = new Map<string, string>();
 const classIds = new Map<string, string>();
 const disconnectBodies: unknown[] = [];
+const meetingCalls: Array<{ path: string; body: Record<string, any> }> = [];
 let gateway: ReturnType<typeof Bun.serve> | null = null;
 let gatewayDown = false;
 
@@ -132,9 +133,9 @@ beforeAll(async () => {
       if (path === "/versemate/zoom")
         return Response.json({
           connections: [
-            { email: EMAIL(LEADER_A), name: "A" },
-            { email: EMAIL(LEADER_B), name: "B" },
-            { email: ADMIN, name: "Admin" },
+            { email: EMAIL(LEADER_A), name: "A", can_manage: true },
+            { email: EMAIL(LEADER_B), name: "B", can_manage: false },
+            { email: ADMIN, name: "Admin", can_manage: true },
           ],
           meetings: [
             meeting("111", EMAIL(LEADER_A)),
@@ -169,6 +170,36 @@ beforeAll(async () => {
       }
       if (path === "/versemate/classes-changed")
         return new Response(null, { status: 202 });
+      if (path.startsWith("/versemate/meetings")) {
+        // The gateway's class-meeting routes (notetaker D31), in short.
+        const body = (await req.json()) as Record<string, any>;
+        meetingCalls.push({ path, body });
+        const emails: string[] = body.emails ?? [];
+        if (emails.includes(EMAIL(LEADER_B)))
+          return Response.json(
+            { detail: "reconnect_required" },
+            { status: 403 },
+          );
+        if (path !== "/versemate/meetings/delete" && !body.start_time)
+          return Response.json(
+            { detail: "the class needs a start time" },
+            { status: 400 },
+          );
+        if (path === "/versemate/meetings/delete")
+          return Response.json({ deleted: true });
+        const id = body.meeting_id ?? "999";
+        return Response.json({
+          meeting: {
+            meeting_id: id,
+            topic: body.topic,
+            join_url: `https://zoom.us/j/${id}?pwd=made`,
+            class_date: body.class_date,
+            start_time: body.start_time,
+            time_zone: body.time_zone,
+            recurrence: body.recurrence,
+          },
+        });
+      }
       return new Response("?", { status: 404 });
     },
   });
@@ -428,5 +459,165 @@ describe("an admin who is not a leader uses the notetaker as a leader would", ()
     expect((await call(OUTSIDER, "POST", "classes", ownClass)).status).toBe(
       403,
     );
+  });
+});
+
+describe("a leader manages their class's Zoom meeting from Class Setup (notetaker D31)", () => {
+  const cls = {
+    name: "Zoom-made study",
+    classDate: "2027-01-07",
+    recurrence: "weekly",
+    zoomLink: "",
+    startTime: "19:00",
+    timeZone: "America/Chicago",
+    notetaker: true,
+  };
+  const leaderClasses = async (who: string) =>
+    (await call(who, "GET", "classes")).body?.classes as Array<{
+      id: string;
+      name: string;
+      zoomLink: string;
+      startTime: string;
+    }>;
+
+  it("says whether the connection lets Class Setup manage meetings", async () => {
+    expect(
+      (await call(EMAIL(LEADER_A), "GET", "notetaker/status")).body
+        ?.canManageMeetings,
+    ).toBe(true);
+    expect(
+      (await call(EMAIL(LEADER_B), "GET", "notetaker/status")).body,
+    ).toMatchObject({ connected: true, canManageMeetings: false });
+  });
+
+  it("creates the meeting in the leader's Zoom and saves the class with its link", async () => {
+    meetingCalls.length = 0;
+    const r = await call(EMAIL(LEADER_A), "POST", "classes", {
+      ...cls,
+      createZoomMeeting: true,
+    });
+    expect(r.status).toBe(200);
+    expect(r.body?.class.zoomLink).toBe("https://zoom.us/j/999?pwd=made");
+    expect(meetingCalls).toEqual([
+      {
+        path: "/versemate/meetings",
+        body: {
+          emails: [EMAIL(LEADER_A)],
+          topic: "Zoom-made study",
+          class_date: "2027-01-07",
+          start_time: "19:00",
+          time_zone: "America/Chicago",
+          recurrence: "weekly",
+        },
+      },
+    ]);
+    classIds.set("zoom-made", r.body?.class.id);
+  });
+
+  it("saves nothing when the meeting can't be made", async () => {
+    const before = (await leaderClasses(EMAIL(LEADER_B))).length;
+    const r = await call(EMAIL(LEADER_B), "POST", "classes", {
+      ...cls,
+      createZoomMeeting: true,
+    });
+    expect(r.status).toBe(409);
+    expect(r.body?.details).toEqual({ code: "reconnect_required" });
+    expect(r.body?.message).toContain("Reconnect your Zoom account");
+    expect((await leaderClasses(EMAIL(LEADER_B))).length).toBe(before);
+    const noTime = await call(EMAIL(LEADER_A), "POST", "classes", {
+      ...cls,
+      startTime: "",
+      timeZone: "",
+      createZoomMeeting: true,
+    });
+    expect(noTime.status).toBe(400);
+    gatewayDown = true;
+    try {
+      const down = await call(EMAIL(LEADER_A), "POST", "classes", {
+        ...cls,
+        createZoomMeeting: true,
+      });
+      expect(down.status).toBe(409);
+      expect(down.body?.details).toEqual({ code: "unavailable" });
+    } finally {
+      gatewayDown = false;
+    }
+    expect(
+      (await leaderClasses(EMAIL(LEADER_A))).filter(
+        (c) => c.name === "Zoom-made study",
+      ).length,
+    ).toBe(1);
+  });
+
+  it("reschedules the meeting with the class, only when asked", async () => {
+    const id = classIds.get("zoom-made") as string;
+    const zoomLink = "https://zoom.us/j/999?pwd=made";
+    meetingCalls.length = 0;
+    const quiet = await call(EMAIL(LEADER_A), "PUT", `classes/${id}`, {
+      ...cls,
+      zoomLink,
+      startTime: "19:30",
+    });
+    expect(quiet.status).toBe(200);
+    expect(meetingCalls).toEqual([]);
+    const synced = await call(EMAIL(LEADER_A), "PUT", `classes/${id}`, {
+      ...cls,
+      zoomLink,
+      startTime: "20:00",
+      syncZoom: true,
+    });
+    expect(synced.status).toBe(200);
+    expect(synced.body?.class.startTime).toBe("20:00");
+    expect(meetingCalls[0]).toMatchObject({
+      path: "/versemate/meetings/update",
+      body: { meeting_id: "999", start_time: "20:00" },
+    });
+    gatewayDown = true;
+    try {
+      const down = await call(EMAIL(LEADER_A), "PUT", `classes/${id}`, {
+        ...cls,
+        zoomLink,
+        startTime: "21:00",
+        syncZoom: true,
+      });
+      expect(down.status).toBe(409);
+    } finally {
+      gatewayDown = false;
+    }
+    expect(
+      (await leaderClasses(EMAIL(LEADER_A))).find((c) => c.id === id)
+        ?.startTime,
+    ).toBe("20:00");
+  });
+
+  it("deletes the meeting with the class when asked; never another leader's class", async () => {
+    const id = classIds.get("zoom-made") as string;
+    meetingCalls.length = 0;
+    expect(
+      (
+        await call(
+          EMAIL(LEADER_B),
+          "DELETE",
+          `classes/${id}?deleteZoomMeeting=true`,
+        )
+      ).status,
+    ).toBe(404);
+    expect(meetingCalls).toEqual([]);
+    const r = await call(
+      EMAIL(LEADER_A),
+      "DELETE",
+      `classes/${id}?deleteZoomMeeting=true`,
+    );
+    expect(r.status).toBe(200);
+    expect(meetingCalls).toEqual([
+      {
+        path: "/versemate/meetings/delete",
+        body: { emails: [EMAIL(LEADER_A)], meeting_id: "999" },
+      },
+    ]);
+    expect(
+      (await leaderClasses(EMAIL(LEADER_A))).some((c) => c.id === id),
+    ).toBe(false);
+    classIds.delete("zoom-made");
   });
 });
