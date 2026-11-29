@@ -52,7 +52,14 @@ const CLASS_BODY = {
   notetaker: t.Optional(t.Boolean()),
 };
 
-export const CoachClassDto = t.Object(CLASS_BODY);
+export const CoachClassDto = t.Object({
+  ...CLASS_BODY,
+  // POST: the notetaker first creates the class's Zoom meeting in the coach's
+  // connected account and the class takes its link (notetaker D31).
+  createZoomMeeting: t.Optional(t.Boolean()),
+  // PUT: the class's Zoom meeting, in the coach's account, is rescheduled too.
+  syncZoom: t.Optional(t.Boolean()),
+});
 
 export type CoachClassDto = typeof CoachClassDto.static;
 
