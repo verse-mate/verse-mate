@@ -53,6 +53,9 @@ import {
   MonthlyReportRowSchema,
   MonthlySchema,
   NoteSchema,
+  NotetakerActivitySchema,
+  NotetakerDisconnectSchema,
+  NotetakerMeetingsSchema,
   NotetakerStatusSchema,
   NotetakerZoomSchema,
   ParallelRunComparisonSchema,
@@ -835,7 +838,9 @@ const plugin = new Elysia()
           if (!currentUserId)
             throw new UnauthorizedError("Authentication required");
           const input = normalizeClassBody(body);
-          const created = await coachService.addClass(currentUserId, input);
+          const created = await coachService.addClass(currentUserId, input, {
+            createZoomMeeting: body.createZoomMeeting === true,
+          });
           if (created === null)
             throw new ForbiddenError("Not a coaching account");
           return { class: created };
@@ -847,6 +852,7 @@ const plugin = new Elysia()
             ...StandardErrorResponses,
             ...UnauthorizedResponse,
             ...ForbiddenResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -860,11 +866,12 @@ const plugin = new Elysia()
             currentUserId,
             params.id,
             input,
+            { syncZoom: body.syncZoom === true },
           );
           if (updated === null) {
             // Either not a coach or the class id isn't theirs. Distinguish so
             // the client shows the right message.
-            if (!(await coachService.isCoach(currentUserId)))
+            if (!(await coachService.ownsClasses(currentUserId)))
               throw new ForbiddenError("Not a coaching account");
             throw new NotFoundError("Class not found");
           }
@@ -879,17 +886,23 @@ const plugin = new Elysia()
             ...UnauthorizedResponse,
             ...ForbiddenResponse,
             ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
       .delete(
         "/classes/:id",
-        async ({ params, store: { coachService }, currentUserId }) => {
+        async ({ params, query, store: { coachService }, currentUserId }) => {
           if (!currentUserId)
             throw new UnauthorizedError("Authentication required");
           const result = await coachService.removeClass(
             currentUserId,
             params.id,
+            {
+              deleteZoomMeeting:
+                query.deleteZoomMeeting === "true" ||
+                query.deleteZoomMeeting === "1",
+            },
           );
           if (result === "not_coach")
             throw new ForbiddenError("Not a coaching account");
@@ -899,12 +912,16 @@ const plugin = new Elysia()
         },
         {
           params: t.Object({ id: t.String() }),
+          // "true": the class's Zoom meeting, in the coach's connected account,
+          // is deleted first (notetaker D31).
+          query: t.Object({ deleteZoomMeeting: t.Optional(t.String()) }),
           response: {
             200: t.Object({ success: t.Boolean() }),
             ...StandardErrorResponses,
             ...UnauthorizedResponse,
             ...ForbiddenResponse,
             ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -918,11 +935,74 @@ const plugin = new Elysia()
             throw new UnauthorizedError("Authentication required");
           const status = await coachService.notetakerStatus(currentUserId);
           if (!status) throw new ForbiddenError("Not a coaching account");
+          // portalConnectUrl is the account's own signed link (notetaker D32).
           return { ...status, connectUrl: NOTETAKER_CONNECT_URL };
         },
         {
           response: {
             200: NotetakerStatusSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
+      )
+      // The leader's own scheduled Zoom meetings, so they can pick the ones
+      // the bot records without retyping the link and times.
+      .get(
+        "/notetaker/meetings",
+        async ({ store: { coachService }, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          const meetings = await coachService.notetakerMeetings(currentUserId);
+          if (!meetings) throw new ForbiddenError("Not a coaching account");
+          return meetings;
+        },
+        {
+          response: {
+            200: NotetakerMeetingsSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
+      )
+      // What the bot did for each of the leader's classes: next start, latest
+      // runs, and why one failed.
+      .get(
+        "/notetaker/activity",
+        async ({ store: { coachService }, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          const activity =
+            await coachService.notetakerActivityFor(currentUserId);
+          if (!activity) throw new ForbiddenError("Not a coaching account");
+          return activity;
+        },
+        {
+          response: {
+            200: NotetakerActivitySchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
+      )
+      // The leader disconnects their Zoom account from the notetaker, without
+      // going to Zoom's settings. Only accounts on their own addresses.
+      .post(
+        "/notetaker/disconnect",
+        async ({ store: { coachService }, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          const result =
+            await coachService.notetakerDisconnectFor(currentUserId);
+          if (!result) throw new ForbiddenError("Not a coaching account");
+          return result;
+        },
+        {
+          response: {
+            200: NotetakerDisconnectSchema,
             ...StandardErrorResponses,
             ...UnauthorizedResponse,
             ...ForbiddenResponse,
@@ -2371,6 +2451,25 @@ const plugin = new Elysia()
         {
           response: {
             200: NotetakerZoomSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
+      )
+      // What the bot did for every class, for the admin's class schedule.
+      .get(
+        "/admin/notetaker/activity",
+        async ({ store: { coachService }, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          if (!(await coachService.isAdmin(currentUserId)))
+            throw new ForbiddenError("Admin access required");
+          return coachService.notetakerActivityAll();
+        },
+        {
+          response: {
+            200: NotetakerActivitySchema,
             ...StandardErrorResponses,
             ...UnauthorizedResponse,
             ...ForbiddenResponse,
