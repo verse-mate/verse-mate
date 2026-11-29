@@ -12,12 +12,14 @@ import { CoachService } from "./coach.service";
 
 // The coach portal's notetaker routes against a stand-in notetaker gateway:
 // each leader sees only their own meetings and classes, and disconnects only
-// their own Zoom account.
+// their own Zoom account. An admin who is not a leader has classes of their
+// own and uses the same routes; anyone else is refused.
 
 const conn = Database.getOrCreateConnection();
 isolateTable("coach_admins");
 
 const ADMIN = "nt-portal-admin@example.test";
+const OUTSIDER = "nt-portal-outsider@example.test";
 const LEADER_A = "nt-portal-a";
 const LEADER_B = "nt-portal-b";
 const EMAIL = (slug: string) => `${slug}@example.test`;
@@ -55,11 +57,21 @@ async function account(email: string) {
   return id;
 }
 
-async function call(as: string, method: string, path: string) {
+async function call(
+  as: string,
+  method: string,
+  path: string,
+  body?: unknown,
+  authorization = `Bearer ${tokens.get(as)}`,
+) {
   const res = await app.handle(
     new Request(`http://localhost/coach/${path}`, {
       method,
-      headers: { authorization: `Bearer ${tokens.get(as)}` },
+      headers: {
+        authorization,
+        ...(body ? { "content-type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
     }),
   );
   const text = await res.text();
@@ -87,12 +99,23 @@ async function clear() {
     .where("coach_id", "in", [LEADER_A, LEADER_B])
     .execute();
   await conn
+    .deleteFrom("coach_classes")
+    .where(
+      "user_id",
+      "in",
+      conn
+        .selectFrom("user")
+        .select("id")
+        .where("email", "in", [ADMIN, OUTSIDER]) as never,
+    )
+    .execute();
+  await conn
     .deleteFrom("coach_leaders")
     .where("slug", "in", [LEADER_A, LEADER_B])
     .execute();
   await conn
     .deleteFrom("user")
-    .where("email", "in", [ADMIN, EMAIL(LEADER_A), EMAIL(LEADER_B)])
+    .where("email", "in", [ADMIN, OUTSIDER, EMAIL(LEADER_A), EMAIL(LEADER_B)])
     .execute();
 }
 
@@ -111,10 +134,12 @@ beforeAll(async () => {
           connections: [
             { email: EMAIL(LEADER_A), name: "A" },
             { email: EMAIL(LEADER_B), name: "B" },
+            { email: ADMIN, name: "Admin" },
           ],
           meetings: [
             meeting("111", EMAIL(LEADER_A)),
             meeting("222", EMAIL(LEADER_B)),
+            meeting("333", ADMIN),
           ],
         });
       if (path === "/versemate/activity")
@@ -159,6 +184,7 @@ beforeAll(async () => {
   await account(EMAIL(LEADER_A));
   await account(EMAIL(LEADER_B));
   await account(ADMIN);
+  await account(OUTSIDER);
   await conn.insertInto("coach_admins").values({ email: ADMIN }).execute();
   store.coachService = new CoachService(Database);
   for (const [slug, link] of [
@@ -276,7 +302,7 @@ describe("a leader manages the notetaker from the portal", () => {
         )?.classDate,
       ).toBe("2026-12-03");
     } finally {
-      if (tz === undefined) delete process.env.TZ;
+      if (tz === undefined) Reflect.deleteProperty(process.env, "TZ");
       else process.env.TZ = tz;
     }
   });
@@ -296,5 +322,111 @@ describe("a leader manages the notetaker from the portal", () => {
     } finally {
       gatewayDown = false;
     }
+  });
+});
+
+describe("an admin who is not a leader uses the notetaker as a leader would", () => {
+  const ownClass = {
+    name: "Admin's own study",
+    classDate: "2026-12-03",
+    recurrence: "weekly",
+    zoomLink: "https://zoom.us/j/333?pwd=x",
+    startTime: "19:00",
+    timeZone: "America/Chicago",
+    notetaker: true,
+  };
+
+  it("adds a class of their own and lists only theirs", async () => {
+    const added = await call(ADMIN, "POST", "classes", ownClass);
+    expect(added.status).toBe(200);
+    classIds.set("admin", added.body?.class.id);
+    const { status, body } = await call(ADMIN, "GET", "classes");
+    expect(status).toBe(200);
+    expect(body?.classes.map((c: { id: string }) => c.id)).toEqual([
+      classIds.get("admin"),
+    ]);
+    // A leader's own list does not pick it up.
+    expect(
+      (await call(EMAIL(LEADER_A), "GET", "classes")).body?.classes.map(
+        (c: { id: string }) => c.id,
+      ),
+    ).toEqual([classIds.get(LEADER_A)]);
+  });
+
+  it("sees their own Zoom connection and meetings, marked with their class", async () => {
+    expect((await call(ADMIN, "GET", "notetaker/status")).body).toMatchObject({
+      known: true,
+      connected: true,
+      zoomEmail: ADMIN,
+    });
+    const { body } = await call(ADMIN, "GET", "notetaker/meetings");
+    expect(
+      body?.meetings.map((m: { meetingId: string; classId: string }) => [
+        m.meetingId,
+        m.classId,
+      ]),
+    ).toEqual([["333", classIds.get("admin")]]);
+    expect(
+      Object.keys(
+        (await call(ADMIN, "GET", "notetaker/activity")).body?.classes ?? {},
+      ),
+    ).toEqual([classIds.get("admin") as string]);
+  });
+
+  it("their class reaches the notetaker under their name and address", async () => {
+    const { status, body } = await call(
+      ADMIN,
+      "GET",
+      "notetaker/classes",
+      undefined,
+      `Bearer ${FEED_TOKEN}`,
+    );
+    expect(status).toBe(200);
+    expect(
+      body?.classes.find((c: { id: string }) => c.id === classIds.get("admin"))
+        ?.leader,
+    ).toEqual({ id: null, name: "N T", email: ADMIN });
+  });
+
+  it("edits and removes only their own classes", async () => {
+    const edited = await call(
+      ADMIN,
+      "PUT",
+      `classes/${classIds.get("admin")}`,
+      {
+        ...ownClass,
+        name: "Renamed",
+      },
+    );
+    expect(edited.status).toBe(200);
+    expect(edited.body?.class.name).toBe("Renamed");
+    expect(
+      (await call(ADMIN, "PUT", `classes/${classIds.get(LEADER_A)}`, ownClass))
+        .status,
+    ).toBe(404);
+    expect(
+      (await call(ADMIN, "DELETE", `classes/${classIds.get(LEADER_A)}`)).status,
+    ).toBe(404);
+  });
+
+  it("disconnects only the Zoom account on their own address", async () => {
+    disconnectBodies.length = 0;
+    const { body } = await call(ADMIN, "POST", "notetaker/disconnect");
+    expect(body).toEqual({ available: true, disconnected: true });
+    expect(disconnectBodies).toEqual([{ emails: [ADMIN] }]);
+  });
+
+  it("a signed-in user who is neither leader nor admin is refused", async () => {
+    for (const [method, path] of [
+      ["GET", "classes"],
+      ["GET", "notetaker/status"],
+      ["GET", "notetaker/meetings"],
+      ["GET", "notetaker/activity"],
+      ["POST", "notetaker/disconnect"],
+    ] as const)
+      expect((await call(OUTSIDER, method, path)).status).toBe(403);
+    expect((await call(OUTSIDER, "POST", "classes", ownClass)).status).toBe(
+      403,
+    );
   });
 });

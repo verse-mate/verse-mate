@@ -77,6 +77,7 @@ import { CoachReportsRepository } from "./repository/coach-reports.repository";
 import {
   type AddedLeaderRow,
   type CoachClassInput,
+  type CoachClassOwner,
   type CoachClassRow,
   type CoachNoteRow,
   CoachRepository,
@@ -1573,6 +1574,16 @@ export class CoachService {
     };
   }
 
+  /** The account's first + last name, or null when it has none. */
+  private async accountNameFor(userId: string): Promise<string | null> {
+    const user = await this.userService.findOne(userId).catch(() => null);
+    const name = [user?.firstName, user?.lastName]
+      .filter((x): x is string => Boolean(x?.trim()))
+      .join(" ")
+      .trim();
+    return name || null;
+  }
+
   private async emailFor(userId: string): Promise<string | null> {
     const user = await this.userService.findOne(userId);
     if (!user?.email || user.emailVerified !== true) return null;
@@ -2642,10 +2653,11 @@ export class CoachService {
   }
 
   // ─── Classes (many per leader) ────────────────────────────────────────────
-  // Every class op is gated on the caller being a coachee (recordFor). An
-  // admin who is not also a coachee has no classes of their own; they read and
-  // schedule the whole cohort's (listAllClasses, adminAddClass...). Every
-  // change tells the notetaker, which records the classes (coach-notetaker.ts).
+  // Every class op is gated on the caller owning classes (classOwnerFor): a
+  // coachee, or an admin who is not one, whose classes are their account's
+  // alone. Admins also read and schedule the whole cohort's (listAllClasses,
+  // adminAddClass...). Every change tells the notetaker, which records the
+  // classes (coach-notetaker.ts).
 
   /** Tells the notetaker the classes changed; replaced in tests. */
   notifyNotetaker: () => Promise<void> = () => pingNotetaker();
@@ -2659,25 +2671,49 @@ export class CoachService {
     return { userId, coachId: record.id };
   }
 
-  /** A leader's classes, most-recently-updated first. null → not a coach. */
-  async getClasses(userId: string): Promise<CoachClass[] | null> {
+  /** Whose classes the signed-in user manages, and the addresses their Zoom
+   *  account may be connected on. A leader: their account and roster id, and
+   *  both addresses. An admin who is not a leader: their account alone, so an
+   *  admin can schedule, connect and record classes of their own. null →
+   *  neither. */
+  private async classOwnerFor(userId: string): Promise<{
+    owner: CoachClassOwner;
+    addresses: Set<string>;
+  } | null> {
     const record = await this.recordFor(userId);
-    if (!record) return null;
-    return this.coachRepository.listClasses(
-      CoachService.ownerOf(userId, record),
-    );
+    if (record)
+      return {
+        owner: CoachService.ownerOf(userId, record),
+        addresses: await this.coachAddresses(userId, record),
+      };
+    if (!(await this.isAdmin(userId))) return null;
+    const email = await this.emailFor(userId);
+    return {
+      owner: { userId, coachId: null },
+      addresses: new Set(email ? [email] : []),
+    };
+  }
+
+  /** True when the user has classes of their own: a leader or an admin. */
+  async ownsClasses(userId: string): Promise<boolean> {
+    return (await this.classOwnerFor(userId)) !== null;
+  }
+
+  /** A leader's (or admin's) classes, most-recently-updated first. null →
+   *  neither a coach nor an admin. */
+  async getClasses(userId: string): Promise<CoachClass[] | null> {
+    const mine = await this.classOwnerFor(userId);
+    if (!mine) return null;
+    return this.coachRepository.listClasses(mine.owner);
   }
 
   async addClass(
     userId: string,
     input: CoachClassInput,
   ): Promise<CoachClass | null> {
-    const record = await this.recordFor(userId);
-    if (!record) return null;
-    const created = await this.coachRepository.createClass(
-      CoachService.ownerOf(userId, record),
-      input,
-    );
+    const mine = await this.classOwnerFor(userId);
+    if (!mine) return null;
+    const created = await this.coachRepository.createClass(mine.owner, input);
     this.classesChanged();
     return created;
   }
@@ -2689,10 +2725,10 @@ export class CoachService {
     classId: string,
     input: CoachClassInput,
   ): Promise<CoachClass | null> {
-    const record = await this.recordFor(userId);
-    if (!record) return null;
+    const mine = await this.classOwnerFor(userId);
+    if (!mine) return null;
     const updated = await this.coachRepository.updateClass(
-      CoachService.ownerOf(userId, record),
+      mine.owner,
       classId,
       input,
     );
@@ -2706,12 +2742,9 @@ export class CoachService {
     userId: string,
     classId: string,
   ): Promise<"not_coach" | "not_found" | "deleted"> {
-    const record = await this.recordFor(userId);
-    if (!record) return "not_coach";
-    const ok = await this.coachRepository.deleteClass(
-      CoachService.ownerOf(userId, record),
-      classId,
-    );
+    const mine = await this.classOwnerFor(userId);
+    if (!mine) return "not_coach";
+    const ok = await this.coachRepository.deleteClass(mine.owner, classId);
     if (ok) this.classesChanged();
     return ok ? "deleted" : "not_found";
   }
@@ -2762,20 +2795,22 @@ export class CoachService {
   /** Every leader's classes with owner identity resolved (admin export). The
    *  owner is the roster leader the class was scheduled for; a class made
    *  before classes carried that resolves through its account's current
-   *  address. */
+   *  address, and an admin's own class (no roster leader) shows the admin's
+   *  name and account address, which is where their Zoom is connected. */
   async listAllClasses(): Promise<AdminCoachClass[]> {
     const rows = await this.coachRepository.listAllClasses();
     // Resolve each distinct owner once.
     const byCoach = new Map<string, CoachRecord | null>();
     const byUser = new Map<
       string,
-      { email: string | null; record: CoachRecord | null }
+      { email: string | null; name: string | null; record: CoachRecord | null }
     >();
     const out: AdminCoachClass[] = [];
     for (const row of rows) {
       const { userId, coachId, ...cls } = row;
       let record: CoachRecord | null = null;
       let email: string | null = null;
+      let ownName: string | null = null;
       if (coachId) {
         if (!byCoach.has(coachId))
           byCoach.set(coachId, await this.resolveById(coachId));
@@ -2787,18 +2822,20 @@ export class CoachService {
           const address = await this.emailFor(userId);
           byUser.set(userId, {
             email: address,
+            name: await this.accountNameFor(userId),
             record: address ? await this.resolveByEmail(address) : null,
           });
         }
         const found = byUser.get(userId);
         record = found?.record ?? null;
         email = found?.email ?? null;
+        if (!record && !coachId) ownName = found?.name ?? null;
       }
       out.push({
         ...cls,
         leader: {
           id: record?.id ?? coachId ?? null,
-          name: record?.name ?? email ?? "Unknown",
+          name: record?.name ?? ownName ?? email ?? "Unknown",
           email: email ?? "",
         },
       });
@@ -2823,12 +2860,11 @@ export class CoachService {
     connected: boolean;
     zoomEmail: string | null;
   } | null> {
-    const record = await this.recordFor(userId);
-    if (!record) return null;
+    const mine = await this.classOwnerFor(userId);
+    if (!mine) return null;
     const zoom = await notetakerZoom();
     if (!zoom) return { known: false, connected: false, zoomEmail: null };
-    const mine = await this.coachAddresses(userId, record);
-    const hit = zoom.connections.find((c) => mine.has(c.email));
+    const hit = zoom.connections.find((c) => mine.addresses.has(c.email));
     return {
       known: true,
       connected: Boolean(hit),
@@ -2857,20 +2893,17 @@ export class CoachService {
     available: boolean;
     meetings: Array<NotetakerMeeting & { classId: string | null }>;
   } | null> {
-    const record = await this.recordFor(userId);
-    if (!record) return null;
+    const mine = await this.classOwnerFor(userId);
+    if (!mine) return null;
     const zoom = await notetakerZoom();
     if (!zoom) return { available: false, meetings: [] };
-    const mine = await this.coachAddresses(userId, record);
-    const classes = await this.coachRepository.listClasses(
-      CoachService.ownerOf(userId, record),
-    );
+    const classes = await this.coachRepository.listClasses(mine.owner);
     const classFor = (meetingId: string) =>
       classes.find((c) => zoomMeetingId(c.zoomLink) === meetingId)?.id ?? null;
     return {
       available: true,
       meetings: zoom.meetings
-        .filter((m) => mine.has(m.hostEmail))
+        .filter((m) => mine.addresses.has(m.hostEmail))
         .map((m) => ({ ...m, classId: classFor(m.meetingId) })),
     };
   }
@@ -2882,14 +2915,10 @@ export class CoachService {
     available: boolean;
     classes: NotetakerActivity;
   } | null> {
-    const record = await this.recordFor(userId);
-    if (!record) return null;
+    const mine = await this.classOwnerFor(userId);
+    if (!mine) return null;
     const ids = new Set(
-      (
-        await this.coachRepository.listClasses(
-          CoachService.ownerOf(userId, record),
-        )
-      ).map((c) => c.id),
+      (await this.coachRepository.listClasses(mine.owner)).map((c) => c.id),
     );
     const activity = await notetakerActivity();
     if (!activity) return { available: false, classes: {} };
@@ -2918,11 +2947,9 @@ export class CoachService {
     available: boolean;
     disconnected: boolean;
   } | null> {
-    const record = await this.recordFor(userId);
-    if (!record) return null;
-    const gone = await notetakerDisconnect([
-      ...(await this.coachAddresses(userId, record)),
-    ]);
+    const mine = await this.classOwnerFor(userId);
+    if (!mine) return null;
+    const gone = await notetakerDisconnect([...mine.addresses]);
     if (gone === null) return { available: false, disconnected: false };
     return { available: true, disconnected: gone.length > 0 };
   }

@@ -868,7 +868,7 @@ const plugin = new Elysia()
           if (updated === null) {
             // Either not a coach or the class id isn't theirs. Distinguish so
             // the client shows the right message.
-            if (!(await coachService.isCoach(currentUserId)))
+            if (!(await coachService.ownsClasses(currentUserId)))
               throw new ForbiddenError("Not a coaching account");
             throw new NotFoundError("Class not found");
           }
