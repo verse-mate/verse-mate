@@ -697,7 +697,7 @@ describe("a Zoom account connected from the portal is the account's, whatever it
       expect((await url(EMAIL(LEADER_C))).get("dev")).toBe("1");
       expect((await url(EMAIL(LEADER_A))).get("dev")).toBeNull();
     } finally {
-      delete process.env.NOTETAKER_DEV_CONNECT_EMAILS;
+      Reflect.deleteProperty(process.env, "NOTETAKER_DEV_CONNECT_EMAILS");
     }
   });
 });
