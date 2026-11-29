@@ -29,7 +29,6 @@ import coachLearningPlugin from "./coach-learning.plugin";
 import { CoachMonthlyService } from "./coach-monthly.service";
 import {
   NOTETAKER_CONNECT_URL,
-  NOTETAKER_PORTAL_CONNECT_URL,
   isTimeZone,
   notetakerTokenOk,
 } from "./coach-notetaker";
@@ -936,11 +935,8 @@ const plugin = new Elysia()
             throw new UnauthorizedError("Authentication required");
           const status = await coachService.notetakerStatus(currentUserId);
           if (!status) throw new ForbiddenError("Not a coaching account");
-          return {
-            ...status,
-            connectUrl: NOTETAKER_CONNECT_URL,
-            portalConnectUrl: NOTETAKER_PORTAL_CONNECT_URL,
-          };
+          // portalConnectUrl is the account's own signed link (notetaker D32).
+          return { ...status, connectUrl: NOTETAKER_CONNECT_URL };
         },
         {
           response: {

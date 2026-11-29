@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { createHmac } from "node:crypto";
 import { jwt } from "@elysiajs/jwt";
 import { db as Database } from "database";
 import { Elysia } from "elysia";
@@ -22,6 +23,9 @@ const ADMIN = "nt-portal-admin@example.test";
 const OUTSIDER = "nt-portal-outsider@example.test";
 const LEADER_A = "nt-portal-a";
 const LEADER_B = "nt-portal-b";
+// Connected from the portal with a Zoom account on another address (D32).
+const LEADER_C = "nt-portal-c";
+const C_ZOOM = "c-zoom@elsewhere.test";
 const EMAIL = (slug: string) => `${slug}@example.test`;
 const FEED_TOKEN = "nt-portal-token";
 
@@ -97,7 +101,7 @@ const meeting = (id: string, host: string) => ({
 async function clear() {
   await conn
     .deleteFrom("coach_classes")
-    .where("coach_id", "in", [LEADER_A, LEADER_B])
+    .where("coach_id", "in", [LEADER_A, LEADER_B, LEADER_C])
     .execute();
   await conn
     .deleteFrom("coach_classes")
@@ -112,11 +116,17 @@ async function clear() {
     .execute();
   await conn
     .deleteFrom("coach_leaders")
-    .where("slug", "in", [LEADER_A, LEADER_B])
+    .where("slug", "in", [LEADER_A, LEADER_B, LEADER_C])
     .execute();
   await conn
     .deleteFrom("user")
-    .where("email", "in", [ADMIN, OUTSIDER, EMAIL(LEADER_A), EMAIL(LEADER_B)])
+    .where("email", "in", [
+      ADMIN,
+      OUTSIDER,
+      EMAIL(LEADER_A),
+      EMAIL(LEADER_B),
+      EMAIL(LEADER_C),
+    ])
     .execute();
 }
 
@@ -136,11 +146,21 @@ beforeAll(async () => {
             { email: EMAIL(LEADER_A), name: "A", can_manage: true },
             { email: EMAIL(LEADER_B), name: "B", can_manage: false },
             { email: ADMIN, name: "Admin", can_manage: true },
+            {
+              email: C_ZOOM,
+              name: "C",
+              can_manage: true,
+              vm_user: ids.get(EMAIL(LEADER_C)),
+            },
           ],
           meetings: [
             meeting("111", EMAIL(LEADER_A)),
             meeting("222", EMAIL(LEADER_B)),
             meeting("333", ADMIN),
+            {
+              ...meeting("444", C_ZOOM),
+              host_vm_user: ids.get(EMAIL(LEADER_C)),
+            },
           ],
         });
       if (path === "/versemate/activity")
@@ -210,10 +230,12 @@ beforeAll(async () => {
     .values([
       { slug: LEADER_A, email: EMAIL(LEADER_A), name: "Nia Ash" },
       { slug: LEADER_B, email: EMAIL(LEADER_B), name: "Noah Beech" },
+      { slug: LEADER_C, email: EMAIL(LEADER_C), name: "Cora Cedar" },
     ])
     .execute();
   await account(EMAIL(LEADER_A));
   await account(EMAIL(LEADER_B));
+  await account(EMAIL(LEADER_C));
   await account(ADMIN);
   await account(OUTSIDER);
   await conn.insertInto("coach_admins").values({ email: ADMIN }).execute();
@@ -259,8 +281,22 @@ describe("a leader manages the notetaker from the portal", () => {
       known: true,
       connected: true,
       zoomEmail: EMAIL(LEADER_A),
-      portalConnectUrl: "https://notetaker.thorsp.net/zoom/install?from=portal",
     });
+    // The link names the account, signed with the shared token (D32).
+    const link = new URL(status.body?.portalConnectUrl);
+    expect(`${link.origin}${link.pathname}`).toBe(
+      "https://notetaker.thorsp.net/zoom/install",
+    );
+    expect(link.searchParams.get("from")).toBe("portal");
+    expect(link.searchParams.get("dev")).toBeNull();
+    const [user, exp, mac] = (link.searchParams.get("vm") ?? "").split(".");
+    expect(user).toBe(ids.get(EMAIL(LEADER_A)) as string);
+    expect(mac).toBe(
+      createHmac("sha256", FEED_TOKEN)
+        .update(`vm:${user}.${exp}`)
+        .digest("hex")
+        .slice(0, 32),
+    );
   });
 
   it("sees only their own Zoom meetings, each marked with their class that records it", async () => {
@@ -308,7 +344,9 @@ describe("a leader manages the notetaker from the portal", () => {
     );
     expect(status).toBe(200);
     expect(body).toEqual({ available: true, disconnected: true });
-    expect(disconnectBodies).toEqual([{ emails: [EMAIL(LEADER_A)] }]);
+    expect(disconnectBodies).toEqual([
+      { emails: [EMAIL(LEADER_A)], user_id: ids.get(EMAIL(LEADER_A)) },
+    ]);
   });
 
   it("an admin sees every class's activity; a leader cannot use the admin route", async () => {
@@ -444,7 +482,9 @@ describe("an admin who is not a leader uses the notetaker as a leader would", ()
     disconnectBodies.length = 0;
     const { body } = await call(ADMIN, "POST", "notetaker/disconnect");
     expect(body).toEqual({ available: true, disconnected: true });
-    expect(disconnectBodies).toEqual([{ emails: [ADMIN] }]);
+    expect(disconnectBodies).toEqual([
+      { emails: [ADMIN], user_id: ids.get(ADMIN) },
+    ]);
   });
 
   it("a signed-in user who is neither leader nor admin is refused", async () => {
@@ -503,6 +543,7 @@ describe("a leader manages their class's Zoom meeting from Class Setup (notetake
         path: "/versemate/meetings",
         body: {
           emails: [EMAIL(LEADER_A)],
+          user_id: ids.get(EMAIL(LEADER_A)),
           topic: "Zoom-made study",
           class_date: "2027-01-07",
           start_time: "19:00",
@@ -612,12 +653,51 @@ describe("a leader manages their class's Zoom meeting from Class Setup (notetake
     expect(meetingCalls).toEqual([
       {
         path: "/versemate/meetings/delete",
-        body: { emails: [EMAIL(LEADER_A)], meeting_id: "999" },
+        body: {
+          emails: [EMAIL(LEADER_A)],
+          user_id: ids.get(EMAIL(LEADER_A)),
+          meeting_id: "999",
+        },
       },
     ]);
     expect(
       (await leaderClasses(EMAIL(LEADER_A))).some((c) => c.id === id),
     ).toBe(false);
     classIds.delete("zoom-made");
+  });
+});
+
+describe("a Zoom account connected from the portal is the account's, whatever its address (notetaker D32)", () => {
+  it("counts as connected, with only its meetings, and disconnects by account", async () => {
+    const status = await call(EMAIL(LEADER_C), "GET", "notetaker/status");
+    expect(status.body).toMatchObject({
+      connected: true,
+      zoomEmail: C_ZOOM,
+      canManageMeetings: true,
+    });
+    const meetings = await call(EMAIL(LEADER_C), "GET", "notetaker/meetings");
+    expect(
+      meetings.body?.meetings.map((m: { meetingId: string }) => m.meetingId),
+    ).toEqual(["444"]);
+    expect(meetings.body?.meetings[0]).not.toHaveProperty("hostVmUser");
+    disconnectBodies.length = 0;
+    await call(EMAIL(LEADER_C), "POST", "notetaker/disconnect");
+    expect(disconnectBodies).toEqual([
+      { emails: [EMAIL(LEADER_C)], user_id: ids.get(EMAIL(LEADER_C)) },
+    ]);
+  });
+
+  it("opens the Zoom app's development version for the listed accounts only", async () => {
+    process.env.NOTETAKER_DEV_CONNECT_EMAILS = ` ${EMAIL(LEADER_C).toUpperCase()} , someone@else.test`;
+    try {
+      const url = (who: string) =>
+        call(who, "GET", "notetaker/status").then(
+          (r) => new URL(r.body?.portalConnectUrl).searchParams,
+        );
+      expect((await url(EMAIL(LEADER_C))).get("dev")).toBe("1");
+      expect((await url(EMAIL(LEADER_A))).get("dev")).toBeNull();
+    } finally {
+      delete process.env.NOTETAKER_DEV_CONNECT_EMAILS;
+    }
   });
 });

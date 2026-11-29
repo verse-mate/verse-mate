@@ -46,6 +46,7 @@ import {
   notetakerUpdateMeeting,
   notetakerZoom,
   pingNotetaker,
+  portalConnectUrl,
   zoomMeetingId,
 } from "./coach-notetaker";
 import {
@@ -2683,18 +2684,30 @@ export class CoachService {
   private async classOwnerFor(userId: string): Promise<{
     owner: CoachClassOwner;
     addresses: Set<string>;
+    /** Whose Zoom connection a meeting change acts on (notetaker D32). */
+    coach: { userId: string; emails: string[] };
+    /** The connection is theirs: tied to this account from the portal, or
+     *  on one of their addresses. */
+    owns: (c: { email: string; vmUser?: string }) => boolean;
   } | null> {
     const record = await this.recordFor(userId);
-    if (record)
-      return {
-        owner: CoachService.ownerOf(userId, record),
-        addresses: await this.coachAddresses(userId, record),
-      };
-    if (!(await this.isAdmin(userId))) return null;
-    const email = await this.emailFor(userId);
+    let owner: CoachClassOwner;
+    let addresses: Set<string>;
+    if (record) {
+      owner = CoachService.ownerOf(userId, record);
+      addresses = await this.coachAddresses(userId, record);
+    } else {
+      if (!(await this.isAdmin(userId))) return null;
+      const email = await this.emailFor(userId);
+      owner = { userId, coachId: null };
+      addresses = new Set(email ? [email] : []);
+    }
     return {
-      owner: { userId, coachId: null },
-      addresses: new Set(email ? [email] : []),
+      owner,
+      addresses,
+      coach: { userId, emails: [...addresses] },
+      owns: (c) =>
+        (Boolean(c.vmUser) && c.vmUser === userId) || addresses.has(c.email),
     };
   }
 
@@ -2776,7 +2789,7 @@ export class CoachService {
     if (opts.createZoomMeeting) {
       const meeting = CoachService.meetingOrRefuse(
         await notetakerCreateMeeting(
-          [...mine.addresses],
+          mine.coach,
           CoachService.classMeeting(input),
         ),
       );
@@ -2810,7 +2823,7 @@ export class CoachService {
       if (!meetingId) return null;
       CoachService.meetingOrRefuse(
         await notetakerUpdateMeeting(
-          [...mine.addresses],
+          mine.coach,
           meetingId,
           CoachService.classMeeting(input),
         ),
@@ -2839,7 +2852,7 @@ export class CoachService {
       const meetingId = await this.ownClassMeetingId(mine.owner, classId);
       if (!meetingId) return "not_found";
       CoachService.meetingOrRefuse(
-        await notetakerDeleteMeeting([...mine.addresses], meetingId),
+        await notetakerDeleteMeeting(mine.coach, meetingId),
       );
     }
     const ok = await this.coachRepository.deleteClass(mine.owner, classId);
@@ -2958,9 +2971,13 @@ export class CoachService {
     connected: boolean;
     zoomEmail: string | null;
     canManageMeetings: boolean;
+    portalConnectUrl: string;
   } | null> {
     const mine = await this.classOwnerFor(userId);
     if (!mine) return null;
+    // The portal's Connect link names this account, so whichever Zoom account
+    // authorizes is tied to it (notetaker D32).
+    const link = portalConnectUrl(userId, await this.emailFor(userId));
     const zoom = await notetakerZoom();
     if (!zoom)
       return {
@@ -2968,10 +2985,14 @@ export class CoachService {
         connected: false,
         zoomEmail: null,
         canManageMeetings: false,
+        portalConnectUrl: link,
       };
-    const hit = zoom.connections.find((c) => mine.addresses.has(c.email));
+    const hit =
+      zoom.connections.find((c) => c.vmUser === userId) ??
+      zoom.connections.find((c) => mine.owns(c));
     return {
       known: true,
+      portalConnectUrl: link,
       connected: Boolean(hit),
       zoomEmail: hit?.email ?? null,
       // Class Setup may create, change and delete this account's meetings;
@@ -3011,8 +3032,11 @@ export class CoachService {
     return {
       available: true,
       meetings: zoom.meetings
-        .filter((m) => mine.addresses.has(m.hostEmail))
-        .map((m) => ({ ...m, classId: classFor(m.meetingId) })),
+        .filter((m) => mine.owns({ email: m.hostEmail, vmUser: m.hostVmUser }))
+        .map(({ hostVmUser: _internal, ...m }) => ({
+          ...m,
+          classId: classFor(m.meetingId),
+        })),
     };
   }
 
@@ -3057,7 +3081,11 @@ export class CoachService {
   } | null> {
     const mine = await this.classOwnerFor(userId);
     if (!mine) return null;
-    const gone = await notetakerDisconnect([...mine.addresses]);
+    const gone = await notetakerDisconnect(
+      mine.coach.emails,
+      undefined,
+      mine.coach.userId,
+    );
     if (gone === null) return { available: false, disconnected: false };
     return { available: true, disconnected: gone.length > 0 };
   }
@@ -3093,12 +3121,14 @@ export class CoachService {
     for (const c of zoom.connections)
       connections.push({ ...c, leader: await leaderFor(c.email) });
     const meetings = [];
-    for (const m of zoom.meetings)
+    for (const m of zoom.meetings) {
+      const { hostVmUser: _internal, ...meeting } = m;
       meetings.push({
-        ...m,
+        ...meeting,
         leader: await leaderFor(m.hostEmail),
         classId: classFor(m.meetingId),
       });
+    }
     return { connections, meetings };
   }
 

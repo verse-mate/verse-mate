@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
  * The link between Class Setup and the VerseMate notetaker (the bot that joins
@@ -28,6 +28,41 @@ export const NOTETAKER_CONNECT_URL =
  *  app.versemate.org/coach/sessions?zoom=connected. */
 export const NOTETAKER_PORTAL_CONNECT_URL =
   "https://notetaker.thorsp.net/zoom/install?from=portal";
+
+/** Comma-separated account addresses whose portal Connect link opens the Zoom
+ *  app's development version (notetaker D30, D32): its owner's EU account,
+ *  and the login Zoom's reviewers test an update with. */
+export const NOTETAKER_DEV_CONNECT_EMAILS = "NOTETAKER_DEV_CONNECT_EMAILS";
+
+const LINK_TTL_S = 7 * 24 * 3600;
+
+/** The portal's Connect link for a signed-in account (notetaker D32): it
+ *  carries the account, signed with the token both sides share, so the
+ *  notetaker ties the Zoom account that authorizes to it, whatever its
+ *  address. `email`: the account's verified address, for the development
+ *  version's allow list. Unsigned when the notetaker is not configured. */
+export function portalConnectUrl(
+  userId: string,
+  email: string | null,
+  now: number = Date.now(),
+): string {
+  const token = (process.env[NOTETAKER_TOKEN] ?? "").trim();
+  const dev = (process.env[NOTETAKER_DEV_CONNECT_EMAILS] ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+    .includes((email ?? "").toLowerCase());
+  let url = NOTETAKER_PORTAL_CONNECT_URL + (dev && email ? "&dev=1" : "");
+  if (token && /^[A-Za-z0-9-]{1,64}$/.test(userId)) {
+    const exp = Math.floor(now / 1000) + LINK_TTL_S;
+    const mac = createHmac("sha256", token)
+      .update(`vm:${userId}.${exp}`)
+      .digest("hex")
+      .slice(0, 32);
+    url += `&vm=${userId}.${exp}.${mac}`;
+  }
+  return url;
+}
 
 const TIMEOUT_MS = 8000;
 
@@ -77,6 +112,8 @@ export interface NotetakerConnection {
   /** The connection granted the meeting scopes: Class Setup may create,
    *  change and delete its meetings. False → the coach connects again. */
   canManage: boolean;
+  /** The VerseMate account that connected it from the portal, or "". */
+  vmUser: string;
 }
 
 /** A scheduled meeting of a connected coach, in Class Setup's terms. */
@@ -90,6 +127,9 @@ export interface NotetakerMeeting {
   timeZone: string | null;
   recurrence: string;
   invited: boolean;
+  /** The VerseMate account its host's connection is tied to, or "";
+   *  internal: matched on, never sent to the portal. */
+  hostVmUser?: string;
 }
 
 export interface NotetakerZoom {
@@ -113,6 +153,7 @@ function meetingFrom(m: Record<string, unknown>): NotetakerMeeting {
     timeZone: strOrNull(m.time_zone),
     recurrence: str(m.recurrence) || "none",
     invited: m.invited === true,
+    hostVmUser: str(m.host_vm_user),
   };
 }
 
@@ -143,6 +184,7 @@ export async function notetakerZoom(
         name: str(c.name),
         connectedAt: strOrNull(c.connected_at),
         canManage: c.can_manage === true,
+        vmUser: str(c.vm_user),
       })),
       meetings: (body.meetings ?? []).map(meetingFrom),
     };
@@ -223,6 +265,7 @@ export async function notetakerActivity(
 export async function notetakerDisconnect(
   emails: string[],
   fetchImpl: Fetch = fetch,
+  userId = "",
 ): Promise<string[] | null> {
   const cfg = config();
   if (!cfg) return null;
@@ -233,7 +276,7 @@ export async function notetakerDisconnect(
         authorization: `Bearer ${cfg.token}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({ emails }),
+      body: JSON.stringify({ emails, user_id: userId }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) {
@@ -340,6 +383,16 @@ async function meetingCall(
   }
 }
 
+/** Whose Zoom connection a change acts on: the signed-in account (a
+ *  connection the portal tied to it, D32) and its own addresses, both checked
+ *  by the caller. */
+export interface Coach {
+  userId: string;
+  emails: string[];
+}
+
+const coachFields = (c: Coach) => ({ emails: c.emails, user_id: c.userId });
+
 const classFields = (c: ClassMeeting) => ({
   topic: c.name,
   class_date: c.classDate ?? "",
@@ -351,40 +404,40 @@ const classFields = (c: ClassMeeting) => ({
 /** Create a class's Zoom meeting in the coach's connected account (one of
  *  `emails`, the coach's own addresses, checked by the caller). */
 export function notetakerCreateMeeting(
-  emails: string[],
+  coach: Coach,
   cls: ClassMeeting,
   fetchImpl: Fetch = fetch,
 ): Promise<MeetingResult> {
   return meetingCall(
     "/versemate/meetings",
-    { emails, ...classFields(cls) },
+    { ...coachFields(coach), ...classFields(cls) },
     fetchImpl,
   );
 }
 
 /** Reschedule (and rename) a class's Zoom meeting in the coach's account. */
 export function notetakerUpdateMeeting(
-  emails: string[],
+  coach: Coach,
   meetingId: string,
   cls: ClassMeeting,
   fetchImpl: Fetch = fetch,
 ): Promise<MeetingResult> {
   return meetingCall(
     "/versemate/meetings/update",
-    { emails, meeting_id: meetingId, ...classFields(cls) },
+    { ...coachFields(coach), meeting_id: meetingId, ...classFields(cls) },
     fetchImpl,
   );
 }
 
 /** Delete a class's Zoom meeting in the coach's account. */
 export function notetakerDeleteMeeting(
-  emails: string[],
+  coach: Coach,
   meetingId: string,
   fetchImpl: Fetch = fetch,
 ): Promise<MeetingResult> {
   return meetingCall(
     "/versemate/meetings/delete",
-    { emails, meeting_id: meetingId },
+    { ...coachFields(coach), meeting_id: meetingId },
     fetchImpl,
   );
 }
