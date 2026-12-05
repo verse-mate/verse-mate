@@ -68,6 +68,9 @@ const CLASS_FIELDS = {
   startTime: t.Union([t.String(), t.Null()]),
   timeZone: t.Union([t.String(), t.Null()]),
   notetaker: t.Boolean(),
+  // The class's recordings page, opened without signing in, or null when it
+  // is turned off (ThorSPB/notetaker D33).
+  shareUrl: t.Union([t.String(), t.Null()]),
 };
 
 export const CoachClassSchema = t.Object(CLASS_FIELDS);
@@ -1220,6 +1223,7 @@ export const COACH_REFUSALS = {
   },
   "POST /coach/admin/classes": UNKNOWN_LEADER,
   "PUT /coach/admin/classes/:id": UNKNOWN_CLASS,
+  "POST /coach/admin/classes/:id/share-link": UNKNOWN_CLASS,
   "DELETE /coach/admin/classes/:id": UNKNOWN_CLASS,
   "POST /coach/admin/rotating-classes": ROTATING_CLASS,
   "PUT /coach/admin/rotating-classes/:id": {
@@ -1598,4 +1602,17 @@ export const IdentityAuditSchema = t.Object({
     }),
   ),
   atRisk: t.Number(),
+});
+
+// A class's recordings page, as anyone with its link sees it (D33).
+export const PublicClassPageSchema = t.Object({
+  className: t.String(),
+  timeZone: t.Union([t.String(), t.Null()]),
+  recordings: t.Array(
+    t.Object({
+      id: t.String(),
+      startedAt: t.String(),
+      durationS: t.Union([t.Number(), t.Null()]),
+    }),
+  ),
 });

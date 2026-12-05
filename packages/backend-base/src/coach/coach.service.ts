@@ -22,6 +22,11 @@ import {
   withLeaderKeywordLock,
 } from "./coach-attribution";
 import {
+  ClassRecordingsService,
+  type RecordingStorage,
+  newShareToken,
+} from "./coach-class-recordings.service";
+import {
   COACH_REPLY_TO_EMAIL,
   COACH_REPLY_TO_NAME,
   CoachDeliveryService,
@@ -1214,6 +1219,14 @@ export class CoachService {
 
   uploads(storage?: UploadStorage) {
     return new CoachUploadService(this.db, storage);
+  }
+
+  /** Where class recordings live; replaced in tests (ThorSPB/notetaker D33). */
+  recordingStorage?: RecordingStorage;
+
+  /** Class recordings: the notetaker's uploads and each class's public page. */
+  classRecordings(): ClassRecordingsService {
+    return new ClassRecordingsService(this.db, this.recordingStorage);
   }
 
   async leaderIdFor(userId: string): Promise<string | null> {
@@ -2889,9 +2902,43 @@ export class CoachService {
         await notetakerDeleteMeeting(mine.coach, meetingId),
       );
     }
+    const theirs = (await this.coachRepository.listClasses(mine.owner)).some(
+      (c) => c.id === classId,
+    );
+    if (!theirs) return "not_found";
+    // Its recordings' files first: the rows go with the class.
+    await this.classRecordings().removeAllFor(classId);
     const ok = await this.coachRepository.deleteClass(mine.owner, classId);
     if (ok) this.classesChanged();
     return ok ? "deleted" : "not_found";
+  }
+
+  /** A class's recordings page: a new link (the old one stops working) or
+   *  off. The caller's own class; null → not a coach/admin or not theirs. */
+  async setClassSharing(
+    userId: string,
+    classId: string,
+    action: "new" | "off",
+  ): Promise<CoachClass | null> {
+    const mine = await this.classOwnerFor(userId);
+    if (!mine) return null;
+    return this.coachRepository.setShareToken(
+      mine.owner,
+      classId,
+      action === "new" ? newShareToken() : null,
+    );
+  }
+
+  /** The same for an admin, on any class. null → unknown class id. */
+  async adminSetClassSharing(
+    classId: string,
+    action: "new" | "off",
+  ): Promise<CoachClass | null> {
+    return this.coachRepository.setShareToken(
+      null,
+      classId,
+      action === "new" ? newShareToken() : null,
+    );
   }
 
   /** An admin schedules a class for a roster leader, signed up or not. null →
@@ -2932,6 +2979,7 @@ export class CoachService {
 
   /** An admin deletes any class. false → unknown class id. */
   async adminRemoveClass(classId: string): Promise<boolean> {
+    await this.classRecordings().removeAllFor(classId);
     const ok = await this.coachRepository.deleteClass(null, classId);
     if (ok) this.classesChanged();
     return ok;

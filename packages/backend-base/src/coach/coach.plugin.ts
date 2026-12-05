@@ -24,6 +24,7 @@ import {
 } from "../common/response-schemas";
 import { getAiProvider } from "../shared/ai";
 import shared from "../shared/shared.plugin";
+import { MAX_RECORDING_BYTES } from "./coach-class-recordings.service";
 import { CoachIdentityService } from "./coach-identity.service";
 import coachLearningPlugin from "./coach-learning.plugin";
 import { CoachMonthlyService } from "./coach-monthly.service";
@@ -60,6 +61,7 @@ import {
   NotetakerStatusSchema,
   NotetakerZoomSchema,
   ParallelRunComparisonSchema,
+  PublicClassPageSchema,
   ReportSchema,
   ReportSummaryItemSchema,
   ReviewStateSchema,
@@ -106,6 +108,14 @@ const coachRateLimit = createRateLimit({
   max: 120,
   keyGenerator: (context) => `coach:${caller(context)}`,
   message: "Too many coaching requests, please try again in a minute",
+});
+
+// A class recordings page is opened without signing in: per address (D33).
+const classPageRateLimit = createRateLimit({
+  windowSeconds: 60,
+  max: 60,
+  keyGenerator: (context) => `class-page:${caller(context)}`,
+  message: "Too many requests, please try again in a minute",
 });
 
 const mintRateLimit = createRateLimit({
@@ -359,6 +369,130 @@ const plugin = new Elysia()
             200: t.Object({ classes: t.Array(AdminCoachClassSchema) }),
             ...StandardErrorResponses,
             ...UnauthorizedResponse,
+          },
+        },
+      )
+      // ── Class recordings (ThorSPB/notetaker D33) ──────────────────────
+      // After a class the notetaker registers its video, uploads it straight
+      // to object storage through the address it gets back, then confirms;
+      // its retention deletes it 90 days later. Its own bearer token.
+      .post(
+        "/notetaker/recordings",
+        async ({ headers, body, store: { coachService } }) => {
+          if (!notetakerTokenOk(headers.authorization))
+            throw new UnauthorizedError("Authentication required");
+          if (
+            !Number.isInteger(body.sizeBytes) ||
+            body.sizeBytes <= 0 ||
+            body.sizeBytes > MAX_RECORDING_BYTES
+          )
+            throw new ValidationError("sizeBytes is out of range");
+          const registered = await coachService.classRecordings().register({
+            classId: body.classId,
+            startedAt: body.startedAt,
+            durationS: body.durationS ?? null,
+            sizeBytes: body.sizeBytes,
+          });
+          if (!registered) throw new NotFoundError("Class not found");
+          return registered;
+        },
+        {
+          body: t.Object({
+            classId: t.String({ maxLength: 64 }),
+            startedAt: t.String({ maxLength: 40 }),
+            durationS: t.Optional(t.Union([t.Integer(), t.Null()])),
+            sizeBytes: t.Number(),
+          }),
+          response: {
+            200: t.Object({
+              recordingId: t.String(),
+              uploadUrl: t.String(),
+              expiresAt: t.String(),
+            }),
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...NotFoundResponse,
+          },
+        },
+      )
+      .post(
+        "/notetaker/recordings/:id/complete",
+        async ({ headers, params, store: { coachService } }) => {
+          if (!notetakerTokenOk(headers.authorization))
+            throw new UnauthorizedError("Authentication required");
+          if (!(await coachService.classRecordings().complete(params.id)))
+            throw new NotFoundError("Recording not found");
+          return { success: true };
+        },
+        {
+          params: t.Object({ id: t.String() }),
+          response: {
+            200: t.Object({ success: t.Boolean() }),
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...NotFoundResponse,
+          },
+        },
+      )
+      .delete(
+        "/notetaker/recordings/:id",
+        async ({ headers, params, store: { coachService } }) => {
+          if (!notetakerTokenOk(headers.authorization))
+            throw new UnauthorizedError("Authentication required");
+          if (!(await coachService.classRecordings().remove(params.id)))
+            throw new NotFoundError("Recording not found");
+          return { success: true };
+        },
+        {
+          params: t.Object({ id: t.String() }),
+          response: {
+            200: t.Object({ success: t.Boolean() }),
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...NotFoundResponse,
+          },
+        },
+      )
+      // A class's recordings page: anyone with its link, no sign-in. The
+      // token is the only key; an unknown, turned-off or replaced one is 404.
+      .get(
+        "/public/classes/:token",
+        async ({ params, store: { coachService } }) => {
+          const page = await coachService
+            .classRecordings()
+            .publicPage(params.token);
+          if (!page) throw new NotFoundError("Class not found");
+          return page;
+        },
+        {
+          beforeHandle: classPageRateLimit,
+          params: t.Object({ token: t.String({ maxLength: 64 }) }),
+          response: {
+            200: PublicClassPageSchema,
+            ...StandardErrorResponses,
+            ...NotFoundResponse,
+          },
+        },
+      )
+      .get(
+        "/public/classes/:token/recordings/:id",
+        async ({ params, store: { coachService } }) => {
+          const watch = await coachService
+            .classRecordings()
+            .watchUrl(params.token, params.id);
+          if (!watch) throw new NotFoundError("Recording not found");
+          return watch;
+        },
+        {
+          beforeHandle: classPageRateLimit,
+          params: t.Object({
+            token: t.String({ maxLength: 64 }),
+            id: t.String({ maxLength: 64 }),
+          }),
+          response: {
+            200: t.Object({ url: t.String(), expiresAt: t.String() }),
+            ...StandardErrorResponses,
+            ...NotFoundResponse,
           },
         },
       )
@@ -923,6 +1057,37 @@ const plugin = new Elysia()
             ...ForbiddenResponse,
             ...NotFoundResponse,
             ...ConflictResponse,
+          },
+        },
+      )
+      // A class's recordings page (D33): a new link (the old one stops
+      // working) or off. The leader's own class.
+      .post(
+        "/classes/:id/share-link",
+        async ({ params, body, store: { coachService }, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          const updated = await coachService.setClassSharing(
+            currentUserId,
+            params.id,
+            body.action,
+          );
+          if (updated === null) {
+            if (!(await coachService.ownsClasses(currentUserId)))
+              throw new ForbiddenError("Not a coaching account");
+            throw new NotFoundError("Class not found");
+          }
+          return { class: updated };
+        },
+        {
+          params: t.Object({ id: t.String() }),
+          body: t.Object({ action: t.UnionEnum(["new", "off"]) }),
+          response: {
+            200: t.Object({ class: CoachClassSchema }),
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -2421,6 +2586,36 @@ const plugin = new Elysia()
         {
           params: t.Object({ id: t.String() }),
           body: CoachClassDto,
+          response: {
+            200: t.Object({ class: CoachClassSchema }),
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+          },
+        },
+      )
+      .post(
+        "/admin/classes/:id/share-link",
+        async ({ params, body, store: { coachService }, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          if (!(await coachService.isAdmin(currentUserId)))
+            throw new ForbiddenError("Admin access required");
+          const updated = await coachService.adminSetClassSharing(
+            params.id,
+            body.action,
+          );
+          if (!updated)
+            throw refuse(
+              "POST /coach/admin/classes/:id/share-link",
+              "unknown-class",
+            );
+          return { class: updated };
+        },
+        {
+          params: t.Object({ id: t.String() }),
+          body: t.Object({ action: t.UnionEnum(["new", "off"]) }),
           response: {
             200: t.Object({ class: CoachClassSchema }),
             ...StandardErrorResponses,

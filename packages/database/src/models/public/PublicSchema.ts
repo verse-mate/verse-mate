@@ -10,6 +10,7 @@ import type { default as BooksTable } from "./Books";
 import type { default as ChaptersTable } from "./Chapters";
 import type { default as CoachAdminsTable } from "./CoachAdmins";
 import type { default as CoachCalibrationRunsTable } from "./CoachCalibrationRuns";
+import type { default as CoachClassRecordingsTable } from "./CoachClassRecordings";
 import type { default as CoachClassesTable } from "./CoachClasses";
 import type { default as CoachDatasetMetaTable } from "./CoachDatasetMeta";
 import type { default as CoachIntakeSessionsTable } from "./CoachIntakeSessions";
@@ -205,6 +206,8 @@ export default interface PublicSchema {
   coach_zoom_links: CoachZoomLinksTable;
 
   coach_classes: CoachClassesTable;
+
+  coach_class_recordings: CoachClassRecordingsTable;
 
   coach_leaders: CoachLeadersTable;
   coach_learning_enrolments: CoachLearningEnrolmentsTable;

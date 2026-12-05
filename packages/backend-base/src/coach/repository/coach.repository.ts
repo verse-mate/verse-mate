@@ -23,6 +23,16 @@ export interface CoachClassRow {
   startTime: string | null;
   timeZone: string | null;
   notetaker: boolean;
+  /** The class's recordings page (`/class/<token>`, no sign-in) or null when
+   *  the leader turned it off (ThorSPB/notetaker D33). */
+  shareUrl: string | null;
+}
+
+/** A class recordings page's address for a share token, or null. */
+export function classShareUrl(token: string | null | undefined): string | null {
+  if (!token) return null;
+  const base = (process.env.APP_URL ?? "").replace(/\/+$/, "");
+  return `${base}/class/${token}`;
 }
 
 /** Fields a caller may set when creating / updating a class. */
@@ -201,6 +211,7 @@ export class CoachRepository {
     "notetaker",
     "user_id",
     "coach_id",
+    "share_token",
   ] as const;
 
   private static rowToClass(row: {
@@ -212,6 +223,7 @@ export class CoachRepository {
     start_time: string | null;
     time_zone: string | null;
     notetaker: boolean;
+    share_token?: string | null;
   }): CoachClassRow {
     return {
       id: row.id,
@@ -222,6 +234,7 @@ export class CoachRepository {
       startTime: row.start_time,
       timeZone: row.time_zone,
       notetaker: row.notetaker,
+      shareUrl: classShareUrl(row.share_token),
     };
   }
 
@@ -335,6 +348,27 @@ export class CoachRepository {
     // build compiles this file under a tsconfig target below ES2020, which
     // rejects BigInt literals (TS2737). numDeletedRows is a bigint; coerce it.
     return Number(res?.numDeletedRows ?? 0) > 0;
+  }
+
+  /** Turn a class's recordings page off (null) or give it a new token (the
+   *  old link stops working). With an owner, only one of theirs; without (an
+   *  admin), any. null → no such class. */
+  async setShareToken(
+    owner: CoachClassOwner | null,
+    classId: string,
+    token: string | null,
+  ): Promise<CoachClassRow | null> {
+    if (owner && !owner.userId && !owner.coachId) return null;
+    let query = this.db
+      .getOrCreateConnection()
+      .updateTable("coach_classes")
+      .set({ share_token: token, updated_at: sql`NOW()` })
+      .where("id", "=", classId);
+    if (owner) query = query.where(CoachRepository.ownedBy(owner));
+    const row = await query
+      .returning(CoachRepository.CLASS_COLUMNS)
+      .executeTakeFirst();
+    return row ? CoachRepository.rowToClass(row) : null;
   }
 
   /** The account bound to a roster leader, if they have signed in. */
