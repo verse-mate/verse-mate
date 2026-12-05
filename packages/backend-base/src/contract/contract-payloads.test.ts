@@ -990,12 +990,12 @@ describe("coach routes keep their payloads", () => {
         startTime: "06:30",
         timeZone: "America/Chicago",
       }),
-      ["body.class.id"],
+      ["body.class.id", "body.class.shareUrl"],
     );
     matchesFixture(
       "coach-classes",
       await call(token("leader"), "GET", "/coach/classes"),
-      ["body.classes.*.id"],
+      ["body.classes.*.id", "body.classes.*.shareUrl"],
     );
   });
 
@@ -1053,7 +1053,7 @@ describe("coach routes keep their payloads", () => {
           ),
         },
       },
-      ["body.classes.*.id"],
+      ["body.classes.*.id", "body.classes.*.shareUrl"],
     );
   });
 
