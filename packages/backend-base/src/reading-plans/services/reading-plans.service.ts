@@ -256,23 +256,19 @@ export class ReadingPlansService {
     checkToday(today);
     const runs = await this.repository.listedRuns(userId);
     const active = runs.filter((run) => run.status === "active");
-    const ticks = await this.repository.ticks(
-      active.map((run) => run.subscription_id),
-    );
-    const requiredByPlan = new Map<number, Map<number, number[]>>();
-    for (const run of active) {
-      if (!requiredByPlan.has(run.plan_id))
-        requiredByPlan.set(
-          run.plan_id,
-          await this.repository.requiredPositions(run.plan_id),
-        );
-    }
+    const [ticks, requiredByPlan] = await Promise.all([
+      this.repository.ticks(active.map((run) => run.subscription_id)),
+      this.repository.requiredPositionsByPlan([
+        ...new Set(active.map((run) => run.plan_id)),
+      ]),
+    ]);
+    const ticksByRun = Map.groupBy(ticks, (t) => t.subscription_id);
     const summary = (run: (typeof runs)[number]) => {
       const isActive = run.status === "active";
       const complete = isActive
         ? completedDays(
             requiredByPlan.get(run.plan_id) ?? new Map(),
-            ticks.filter((t) => t.subscription_id === run.subscription_id),
+            ticksByRun.get(run.subscription_id) ?? [],
           ).complete
         : null;
       const done = complete ? complete.size : run.duration_days;

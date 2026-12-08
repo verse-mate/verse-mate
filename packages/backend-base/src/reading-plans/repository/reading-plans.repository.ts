@@ -204,6 +204,16 @@ export class ReadingPlansRepository {
     planId: number,
     conn: Connection = this.conn,
   ): Promise<Map<number, number[]>> {
+    const byPlan = await this.requiredPositionsByPlan([planId], conn);
+    return byPlan.get(planId) ?? new Map();
+  }
+
+  async requiredPositionsByPlan(
+    planIds: number[],
+    conn: Connection = this.conn,
+  ): Promise<Map<number, Map<number, number[]>>> {
+    const byPlan = new Map<number, Map<number, number[]>>();
+    if (planIds.length === 0) return byPlan;
     const rows = await conn
       .selectFrom("reading_plan_days")
       .leftJoin("reading_plan_segments", (join) =>
@@ -220,18 +230,24 @@ export class ReadingPlansRepository {
           ),
       )
       .select([
+        "reading_plan_days.plan_id",
         "reading_plan_days.day_number",
         sql<boolean>`reading_plan_days.devotional_text IS NOT NULL`.as(
           "has_devotional",
         ),
         "reading_plan_segments.position",
       ])
-      .where("reading_plan_days.plan_id", "=", planId)
+      .where("reading_plan_days.plan_id", "in", planIds)
+      .orderBy("reading_plan_days.plan_id")
       .orderBy("reading_plan_days.day_number")
       .orderBy("reading_plan_segments.position")
       .execute();
-    const required = new Map<number, number[]>();
     for (const row of rows) {
+      let required = byPlan.get(row.plan_id);
+      if (!required) {
+        required = new Map();
+        byPlan.set(row.plan_id, required);
+      }
       let positions = required.get(row.day_number);
       if (!positions) {
         positions = row.has_devotional ? [0] : [];
@@ -239,7 +255,7 @@ export class ReadingPlansRepository {
       }
       if (row.position !== null) positions.push(row.position);
     }
-    return required;
+    return byPlan;
   }
 
   async run(
