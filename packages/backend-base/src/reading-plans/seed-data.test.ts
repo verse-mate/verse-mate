@@ -1,4 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
 import {
   type SeedPlan,
   loadReadingPlanSeed,
@@ -7,6 +10,24 @@ import shared from "../shared/shared.plugin";
 
 const conn = shared.store.db.getOrCreateConnection();
 const { plans, shelves } = loadReadingPlanSeed();
+
+const SEED_HASH_AT_MIGRATION =
+  "9e7b753579029021311bc8454e73dfc76ad27d9c9935da3b909e69729b3b880b";
+
+function seedHash() {
+  const directory = path.dirname(
+    Bun.resolveSync("database/data/reading-plans/load", import.meta.dir),
+  );
+  const hash = createHash("sha256");
+  for (const file of readdirSync(directory)
+    .filter((name) => name.endsWith(".json"))
+    .sort())
+    hash
+      .update(file)
+      .update("\0")
+      .update(readFileSync(path.join(directory, file)));
+  return hash.digest("hex");
+}
 
 async function verseCounts() {
   const rows = await conn
@@ -119,6 +140,13 @@ describe("the seeded reading plans", () => {
     expect(read).toEqual(
       chapters.map((c) => `${c.book_id}:${c.chapter_number}`),
     );
+  });
+
+  it("match the files migration 20261208120100 seeded", () => {
+    expect(
+      seedHash(),
+      "The reading plan seed files changed after the migration that inserts them. Databases that already ran it keep the old plans: write a new migration that applies the change, then update SEED_HASH_AT_MIGRATION.",
+    ).toBe(SEED_HASH_AT_MIGRATION);
   });
 
   it("carry no devotional in any seeded plan", () => {

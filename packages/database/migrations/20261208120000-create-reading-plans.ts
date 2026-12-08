@@ -70,7 +70,7 @@ export async function up(db: Kysely<Database>): Promise<void> {
     )
     .addCheckConstraint(
       "reading_plan_segments_range",
-      sql`chapter_end >= chapter_start AND (verse_start IS NULL) = (verse_end IS NULL)`,
+      sql`chapter_end >= chapter_start AND (verse_start IS NULL) = (verse_end IS NULL) AND (chapter_end > chapter_start OR verse_start IS NULL OR verse_end >= verse_start)`,
     )
     .execute();
 
