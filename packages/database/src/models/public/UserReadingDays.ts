@@ -13,8 +13,8 @@ export type UserReadingDaysDayNumber = number;
 export default interface UserReadingDaysTable {
   reading_date: ColumnType<
     UserReadingDaysReadingDate,
-    UserReadingDaysReadingDate,
-    UserReadingDaysReadingDate
+    UserReadingDaysReadingDate | string,
+    UserReadingDaysReadingDate | string
   >;
 
   subscription_id: ColumnType<

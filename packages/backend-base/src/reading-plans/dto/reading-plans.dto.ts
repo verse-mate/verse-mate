@@ -12,3 +12,25 @@ export const SearchQueryDto = t.Object({
 export const SlugParamsDto = t.Object({
   slug: t.String({ minLength: 1, maxLength: 100 }),
 });
+
+const LocalDate = t.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
+
+export const TodayQueryDto = t.Object({ today: LocalDate });
+
+export const TodayBodyDto = t.Object({ today: LocalDate });
+
+export const StartBodyDto = t.Object({
+  slug: t.String({ minLength: 1, maxLength: 100 }),
+  today: LocalDate,
+});
+
+export const ProgressBodyDto = t.Object({
+  day_number: t.Integer({ minimum: 1 }),
+  position: t.Integer({ minimum: 0 }),
+  completed: t.Boolean(),
+  today: LocalDate,
+});
+
+export const RunParamsDto = t.Object({
+  subscriptionId: t.String({ format: "uuid" }),
+});

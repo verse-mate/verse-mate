@@ -27,15 +27,39 @@ export type DayRow = {
   devotional_credit: string | null;
 };
 
+export type RunRow = {
+  subscription_id: string;
+  plan_id: number;
+  start_date: string;
+  status: string;
+  completed_at: Date | null;
+  last_read_at: Date | null;
+  created_at: Date;
+};
+
 const DEFAULT_LANGUAGE = "en";
 const SEARCH_LIMIT = 50;
 
 const escapeLike = (word: string) => word.replace(/[\\%_]/g, (c) => `\\${c}`);
 
+type Connection = ReturnType<db["getOrCreateConnection"]>;
+
+const runColumns = [
+  "user_reading_plans.subscription_id",
+  "user_reading_plans.plan_id",
+  sql<string>`to_char(user_reading_plans.start_date, 'YYYY-MM-DD')`.as(
+    "start_date",
+  ),
+  "user_reading_plans.status",
+  "user_reading_plans.completed_at",
+  "user_reading_plans.last_read_at",
+  "user_reading_plans.created_at",
+] as const;
+
 export class ReadingPlansRepository {
   constructor(private readonly database: db) {}
 
-  private get conn() {
+  private get conn(): Connection {
     return this.database.getOrCreateConnection();
   }
 
@@ -176,8 +200,11 @@ export class ReadingPlansRepository {
       .execute();
   }
 
-  async requiredPositions(planId: number): Promise<Map<number, number[]>> {
-    const rows = await this.conn
+  async requiredPositions(
+    planId: number,
+    conn: Connection = this.conn,
+  ): Promise<Map<number, number[]>> {
+    const rows = await conn
       .selectFrom("reading_plan_days")
       .leftJoin("reading_plan_segments", (join) =>
         join
@@ -213,5 +240,97 @@ export class ReadingPlansRepository {
       if (row.position !== null) positions.push(row.position);
     }
     return required;
+  }
+
+  async run(
+    userId: string,
+    subscriptionId: string,
+    conn: Connection = this.conn,
+    lock = false,
+  ): Promise<RunRow | undefined> {
+    let query = conn
+      .selectFrom("user_reading_plans")
+      .select(runColumns)
+      .where("subscription_id", "=", subscriptionId)
+      .where("user_id", "=", userId);
+    if (lock) query = query.forUpdate();
+    return query.executeTakeFirst();
+  }
+
+  async activeRun(
+    userId: string,
+    planId: number,
+    conn: Connection = this.conn,
+  ) {
+    return conn
+      .selectFrom("user_reading_plans")
+      .select("subscription_id")
+      .where("user_id", "=", userId)
+      .where("plan_id", "=", planId)
+      .where("status", "=", "active")
+      .executeTakeFirst();
+  }
+
+  async listedRuns(userId: string) {
+    return this.conn
+      .selectFrom("user_reading_plans")
+      .innerJoin(
+        "reading_plans",
+        "reading_plans.plan_id",
+        "user_reading_plans.plan_id",
+      )
+      .select(runColumns)
+      .select([
+        "reading_plans.slug",
+        "reading_plans.title",
+        "reading_plans.duration_days",
+        "reading_plans.cover_style",
+      ])
+      .where("user_reading_plans.user_id", "=", userId)
+      .where("user_reading_plans.status", "in", ["active", "completed"])
+      .orderBy(sql`user_reading_plans.last_read_at DESC NULLS LAST`)
+      .orderBy("user_reading_plans.created_at", "desc")
+      .execute();
+  }
+
+  async ticks(
+    subscriptionIds: string[],
+    conn: Connection = this.conn,
+    dayNumber?: number,
+  ) {
+    if (subscriptionIds.length === 0) return [];
+    let query = conn
+      .selectFrom("user_reading_plan_progress")
+      .select(["subscription_id", "day_number", "position"])
+      .where("subscription_id", "in", subscriptionIds);
+    if (dayNumber !== undefined)
+      query = query.where("day_number", "=", dayNumber);
+    return query.orderBy("day_number").orderBy("position").execute();
+  }
+
+  async readingDates(userId: string): Promise<string[]> {
+    const rows = await this.conn
+      .selectFrom("user_reading_days")
+      .select(
+        sql<string>`to_char(reading_date, 'YYYY-MM-DD')`.as("reading_date"),
+      )
+      .distinct()
+      .where("user_id", "=", userId)
+      .execute();
+    return rows.map((row) => row.reading_date);
+  }
+
+  async badgeCounts(userId: string, conn: Connection = this.conn) {
+    const row = await conn
+      .selectFrom("user_reading_plans")
+      .select([
+        sql<number>`count(*)::int`.as("started"),
+        sql<number>`count(*) FILTER (WHERE status = 'completed')::int`.as(
+          "completed",
+        ),
+      ])
+      .where("user_id", "=", userId)
+      .executeTakeFirstOrThrow();
+    return row;
   }
 }
