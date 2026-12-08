@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { faker } from "@faker-js/faker";
+import { sql } from "kysely";
 import { contractApp } from "../contract/contract-app";
 import shared from "../shared/shared.plugin";
 import { addDays } from "./plan-schedule";
@@ -680,23 +681,81 @@ describe("the signed-in routes", () => {
   });
 });
 
+const deleteAccount = (r: Reader) =>
+  app.handle(
+    new Request("http://localhost/auth/account", {
+      method: "DELETE",
+      headers: {
+        authorization: `Bearer ${r.accessToken}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ password: PASSWORD }),
+    }),
+  );
+
+async function untilAQueryWaitsOnALock() {
+  for (let attempt = 0; attempt < 250; attempt++) {
+    const { rows } = await sql<{ waiting: number }>`
+      SELECT count(*)::int AS waiting FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock'
+    `.execute(conn);
+    if (rows[0].waiting > 0) return;
+    await Bun.sleep(20);
+  }
+  throw new Error("no query started waiting on a lock");
+}
+
 describe("deleting an account", () => {
+  it("waits for a tick in flight and still removes every plan row", async () => {
+    const r = await reader();
+    const run = (await start(r, "hope")).body.run.subscription_id;
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let holding = () => {};
+    const held = new Promise<void>((resolve) => {
+      holding = resolve;
+    });
+    const tickInFlight = conn.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom("user_reading_plans")
+        .select("subscription_id")
+        .where("subscription_id", "=", run)
+        .forUpdate()
+        .execute();
+      holding();
+      await released;
+      await trx
+        .insertInto("user_reading_days")
+        .values({
+          user_id: r.id,
+          reading_date: today(),
+          subscription_id: run,
+          day_number: 1,
+        })
+        .execute();
+    });
+    await held;
+    const deletion = deleteAccount(r);
+    await untilAQueryWaitsOnALock();
+    release();
+    await Promise.allSettled([tickInFlight]);
+    expect((await deletion).status).toBe(200);
+    const left = await conn
+      .selectFrom("user_reading_days")
+      .select("user_id")
+      .where("user_id", "=", r.id)
+      .execute();
+    expect(left).toEqual([]);
+  });
+
   it("succeeds for a reader following two plans with a streak and a badge, and leaves none of their plan rows", async () => {
     const r = await reader();
     const run = (await start(r, "hope")).body.run.subscription_id;
     await start(r, "forgiveness");
     await completeDay(r, run, "hope", 1);
-    const response = await app.handle(
-      new Request("http://localhost/auth/account", {
-        method: "DELETE",
-        headers: {
-          authorization: `Bearer ${r.accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ password: PASSWORD }),
-      }),
-    );
-    expect(response.status).toBe(200);
+    expect((await deleteAccount(r)).status).toBe(200);
     const left = await Promise.all([
       conn
         .selectFrom("user_reading_plans")

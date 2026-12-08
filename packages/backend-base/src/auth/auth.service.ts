@@ -1760,6 +1760,12 @@ export class AuthService {
       .getOrCreateConnection()
       .transaction()
       .execute(async (trx) => {
+        await trx
+          .selectFrom("user_reading_plans")
+          .select("subscription_id")
+          .where("user_id", "=", userId)
+          .forUpdate()
+          .execute();
         const locked = await trx
           .selectFrom("user")
           .select(["password", "email", "email_verified_at"])
