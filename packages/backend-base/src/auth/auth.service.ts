@@ -1828,6 +1828,26 @@ export class AuthService {
           .where("user_id", "=", userId)
           .execute();
 
+        await trx
+          .deleteFrom("user_reading_plan_progress")
+          .where(
+            "subscription_id",
+            "in",
+            trx
+              .selectFrom("user_reading_plans")
+              .select("subscription_id")
+              .where("user_id", "=", userId),
+          )
+          .execute();
+        await trx
+          .deleteFrom("user_reading_days")
+          .where("user_id", "=", userId)
+          .execute();
+        await trx
+          .deleteFrom("user_reading_plans")
+          .where("user_id", "=", userId)
+          .execute();
+
         // 11. Refresh tokens — table dropped per D-005 migration; no-op here.
 
         // 12. Delete user record last

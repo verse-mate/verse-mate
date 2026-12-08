@@ -72,7 +72,7 @@ async function reader() {
     );
     return { status: res.status, body: (await res.json()) as any };
   };
-  return { id, call };
+  return { id, call, accessToken };
 }
 
 type Reader = Awaited<ReturnType<typeof reader>>;
@@ -414,5 +414,43 @@ describe("the signed-in routes", () => {
       new Request(`http://localhost/reading-plans/me?today=${today()}`),
     );
     expect(response.status).toBe(401);
+  });
+});
+
+describe("deleting an account", () => {
+  it("succeeds for a reader following two plans with a streak and a badge, and leaves none of their plan rows", async () => {
+    const r = await reader();
+    const run = (await start(r, "hope")).body.run.subscription_id;
+    await start(r, "forgiveness");
+    await completeDay(r, run, "hope", 1);
+    const response = await app.handle(
+      new Request("http://localhost/auth/account", {
+        method: "DELETE",
+        headers: {
+          authorization: `Bearer ${r.accessToken}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ password: PASSWORD }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    const left = await Promise.all([
+      conn
+        .selectFrom("user_reading_plans")
+        .select("subscription_id")
+        .where("user_id", "=", r.id)
+        .execute(),
+      conn
+        .selectFrom("user_reading_plan_progress")
+        .select("subscription_id")
+        .where("subscription_id", "=", run)
+        .execute(),
+      conn
+        .selectFrom("user_reading_days")
+        .select("user_id")
+        .where("user_id", "=", r.id)
+        .execute(),
+    ]);
+    expect(left).toEqual([[], [], []]);
   });
 });
