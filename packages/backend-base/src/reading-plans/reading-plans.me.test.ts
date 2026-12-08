@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { faker } from "@faker-js/faker";
 import { contractApp } from "../contract/contract-app";
 import shared from "../shared/shared.plugin";
@@ -192,6 +192,45 @@ describe("starting a plan", () => {
       404,
     );
     expect((await tick(other, id, 1, 1)).status).toBe(404);
+    expect(
+      (await other.call("POST", `/me/${id}/catch-up`, { today: today() }))
+        .status,
+    ).toBe(404);
+    expect(
+      (await other.call("DELETE", `/me/${id}?today=${today()}`)).status,
+    ).toBe(404);
+    const kept = await owner.call("GET", `/me/${id}?today=${today()}`);
+    expect(kept.status).toBe(200);
+    expect(kept.body.status).toBe("active");
+  });
+
+  it("accepts a device date one day either side of the server's and refuses two days back", async () => {
+    const r = await reader();
+    const behind = await start(r, "hope", addDays(today(), -1));
+    expect(behind.status).toBe(200);
+    expect(behind.body.run.start_date).toBe(addDays(today(), -1));
+    const ahead = await start(r, "forgiveness", addDays(today(), 1));
+    expect(ahead.status).toBe(200);
+    expect(ahead.body.run.start_date).toBe(addDays(today(), 1));
+    const refused = await start(r, "advent", addDays(today(), -2));
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toBe("DATE_OUT_OF_RANGE");
+  });
+
+  it("lists active plans by the last reading, most recent first, then the newest start", async () => {
+    const r = await reader();
+    const runs: Record<string, string> = {};
+    for (const slug of ["hope", "forgiveness", "advent"])
+      runs[slug] = (await start(r, slug)).body.run.subscription_id;
+    const order = async () =>
+      (await r.call("GET", `/me?today=${today()}`)).body.active.map(
+        (run: { slug: string }) => run.slug,
+      );
+    expect(await order()).toEqual(["advent", "forgiveness", "hope"]);
+    await tick(r, runs.forgiveness, 1, 1);
+    expect(await order()).toEqual(["forgiveness", "advent", "hope"]);
+    await tick(r, runs.hope, 1, 1);
+    expect(await order()).toEqual(["hope", "forgiveness", "advent"]);
   });
 });
 
@@ -233,6 +272,34 @@ describe("ticking a plan's segments", () => {
     const after = (await r.call("GET", `/me/streak?today=${today()}`)).body;
     expect(after).toMatchObject({ current: before.current, best: before.best });
     expect(after.best).toBe(1);
+  });
+
+  it("answers a repeated tick with the same state and records one reading day", async () => {
+    const r = await reader();
+    const run = (await start(r, "hope")).body.run.subscription_id;
+    const done = await completeDay(r, run, "hope", 1);
+    const last = (await positions("hope", 1)).at(-1) as number;
+    const again = await tick(r, run, 1, last);
+    expect(again.status).toBe(200);
+    expect(again.body).toMatchObject({
+      ticked: done?.body.ticked,
+      day_complete: true,
+      day_completed: false,
+      plan_completed: false,
+      badges_earned: [],
+    });
+    expect(await readingDays(r.id)).toEqual([{ day_number: 1, date: today() }]);
+  });
+
+  it("keeps today as a reading day when one of two days completed today is unticked", async () => {
+    const r = await reader();
+    const run = (await start(r, "hope")).body.run.subscription_id;
+    await completeDay(r, run, "hope", 1);
+    await completeDay(r, run, "hope", 2);
+    await tick(r, run, 1, 1, false);
+    expect(await readingDays(r.id)).toEqual([{ day_number: 2, date: today() }]);
+    const streak = (await r.call("GET", `/me/streak?today=${today()}`)).body;
+    expect(streak.current).toBe(1);
   });
 
   it("refuses a segment the day does not have", async () => {
@@ -319,6 +386,15 @@ describe("finishing, restarting and stopping", () => {
     expect((await r.call("DELETE", `/me/${run}?today=${today()}`)).status).toBe(
       409,
     );
+    const read = await r.call("GET", `/me/${run}?today=${today()}`);
+    expect(read.status).toBe(200);
+    expect(read.body).toMatchObject({
+      status: "completed",
+      completed_days: 5,
+      progress_percent: 100,
+      schedule: null,
+      missed_days: [],
+    });
   });
 
   it("starts a finished plan again from day 1 and counts both completions", async () => {
@@ -333,6 +409,21 @@ describe("finishing, restarting and stopping", () => {
     expect(mine.completed).toHaveLength(2);
     expect(await badge(r, "plan_completed")).toMatchObject({ count: 2 });
     expect(await badge(r, "plan_started")).toMatchObject({ count: 2 });
+  });
+
+  it("answers RUN_STOPPED to reading, ticking, catching up or stopping a stopped run", async () => {
+    const r = await reader();
+    const run = (await start(r, "hope")).body.run.subscription_id;
+    await r.call("DELETE", `/me/${run}?today=${today()}`);
+    const answers = [
+      await r.call("GET", `/me/${run}?today=${today()}`),
+      await tick(r, run, 1, 1),
+      await r.call("POST", `/me/${run}/catch-up`, { today: today() }),
+      await r.call("DELETE", `/me/${run}?today=${today()}`),
+    ];
+    expect(answers.map((a) => [a.status, a.body.error])).toEqual(
+      Array(4).fill([404, "RUN_STOPPED"]),
+    );
   });
 
   it("stops a plan, keeping the Plan Started badge and the reading days", async () => {
@@ -355,6 +446,96 @@ describe("finishing, restarting and stopping", () => {
         (d: { ticked: number[] }) => d.ticked.length === 0,
       ),
     ).toBe(true);
+  });
+});
+
+describe("a plan with a devotional", () => {
+  const slug = `devotional-${faker.string.uuid()}`;
+
+  beforeAll(async () => {
+    const { plan_id } = await conn
+      .insertInto("reading_plans")
+      .values({
+        slug,
+        title: "Devotional fixture",
+        description: "A plan whose first day carries a devotional",
+        duration_days: 2,
+        cover_style: "ink",
+        publisher_name: "Fixture",
+      })
+      .returning("plan_id")
+      .executeTakeFirstOrThrow();
+    await conn
+      .insertInto("reading_plan_days")
+      .values([
+        {
+          plan_id,
+          day_number: 1,
+          title: "Day one",
+          devotional_text: "Think on this.",
+          devotional_credit: "A writer",
+        },
+        { plan_id, day_number: 2, title: "Day two" },
+      ])
+      .execute();
+    await conn
+      .insertInto("reading_plan_segments")
+      .values(
+        [1, 2].map((day_number) => ({
+          plan_id,
+          day_number,
+          position: 1,
+          book_id: 43,
+          chapter_start: day_number,
+          chapter_end: day_number,
+        })),
+      )
+      .execute();
+  });
+
+  afterAll(async () => {
+    await conn.deleteFrom("reading_plans").where("slug", "=", slug).execute();
+  });
+
+  it("lists the devotional as position 0 ahead of the passages", async () => {
+    const response = await app.handle(
+      new Request(`http://localhost/reading-plans/plans/${slug}`),
+    );
+    const plan = (await response.json()) as any;
+    expect(plan.days[0].devotional).toEqual({
+      text: "Think on this.",
+      credit: "A writer",
+    });
+    expect(
+      plan.days[0].segments.map((s: { position: number; kind: string }) => [
+        s.position,
+        s.kind,
+      ]),
+    ).toEqual([
+      [0, "devotional"],
+      [1, "passage"],
+    ]);
+    expect(
+      plan.days[1].segments.map((s: { position: number }) => s.position),
+    ).toEqual([1]);
+  });
+
+  it("completes the day only once the devotional is ticked too", async () => {
+    const r = await reader();
+    const run = (await start(r, slug)).body.run.subscription_id;
+    const passage = await tick(r, run, 1, 1);
+    expect(passage.body).toMatchObject({ ticked: [1], day_complete: false });
+    const devotional = await tick(r, run, 1, 0);
+    expect(devotional.status).toBe(200);
+    expect(devotional.body).toMatchObject({
+      ticked: [0, 1],
+      day_complete: true,
+      day_completed: true,
+    });
+    const undone = await tick(r, run, 1, 0, false);
+    expect(undone.body).toMatchObject({ ticked: [1], day_complete: false });
+    expect(await readingDays(r.id)).toEqual([]);
+    expect((await tick(r, run, 2, 0)).status).toBe(400);
   });
 });
 

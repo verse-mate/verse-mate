@@ -121,17 +121,6 @@ describe("the seeded reading plans", () => {
     );
   });
 
-  it("list day 1 of Bible in a Year as Genesis 1, 2 and 3, with no devotional", () => {
-    const day = plans.find((p) => p.slug === "bible-in-a-year")?.days[0];
-    expect(day?.title).toBe("Genesis 1-3");
-    expect(day?.devotional_text ?? null).toBeNull();
-    expect(day?.segments).toEqual([
-      { book_id: 1, chapter_start: 1, chapter_end: 1 },
-      { book_id: 1, chapter_start: 2, chapter_end: 2 },
-      { book_id: 1, chapter_start: 3, chapter_end: 3 },
-    ]);
-  });
-
   it("carry no devotional in any seeded plan", () => {
     expect(
       plans.flatMap((p) => p.days.filter((d) => d.devotional_text != null)),

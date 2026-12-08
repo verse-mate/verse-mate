@@ -51,6 +51,14 @@ describe("the reading plan catalog", () => {
     expect(body.plans).toEqual([]);
   });
 
+  it("reads % and _ in a search as plain characters", async () => {
+    for (const q of ["%25", "_", "gospel_"]) {
+      const { status, body } = await get(`/reading-plans/search?q=${q}`);
+      expect(status).toBe(200);
+      expect(body.plans).toEqual([]);
+    }
+  });
+
   it("returns a plan with its days and labelled passages", async () => {
     const { status, body } = await get("/reading-plans/plans/bible-in-a-year");
     expect(status).toBe(200);
