@@ -323,21 +323,26 @@ export class ReadingPlansService {
         "PLAN_ALREADY_ACTIVE",
       );
     };
-    if (await this.repository.activeRun(userId, plan.plan_id))
-      throw await alreadyActive();
-    const { started } = await this.repository.badgeCounts(userId);
-    let subscriptionId: string;
+    let opened: { subscriptionId: string; started: number } | null;
     try {
-      const inserted = await this.conn
-        .insertInto("user_reading_plans")
-        .values({ user_id: userId, plan_id: plan.plan_id, start_date: today })
-        .returning("subscription_id")
-        .executeTakeFirstOrThrow();
-      subscriptionId = inserted.subscription_id;
+      opened = await this.conn.transaction().execute(async (trx) => {
+        await this.repository.lockReader(userId, trx);
+        if (await this.repository.activeRun(userId, plan.plan_id, trx))
+          return null;
+        const { started } = await this.repository.badgeCounts(userId, trx);
+        const inserted = await trx
+          .insertInto("user_reading_plans")
+          .values({ user_id: userId, plan_id: plan.plan_id, start_date: today })
+          .returning("subscription_id")
+          .executeTakeFirstOrThrow();
+        return { subscriptionId: inserted.subscription_id, started };
+      });
     } catch (error) {
       if ((error as { code?: string }).code !== "23505") throw error;
-      throw await alreadyActive();
+      opened = null;
     }
+    if (!opened) throw await alreadyActive();
+    const { subscriptionId, started } = opened;
     const run = await this.ownRun(userId, subscriptionId);
     return {
       run: await this.runDetail(run, today),
@@ -435,6 +440,7 @@ export class ReadingPlansService {
           await this.repository.ticks([subscriptionId], trx),
         );
         if (complete.size === required.size) {
+          await this.repository.lockReader(userId, trx);
           const before = await this.repository.badgeCounts(userId, trx);
           await trx
             .updateTable("user_reading_plans")

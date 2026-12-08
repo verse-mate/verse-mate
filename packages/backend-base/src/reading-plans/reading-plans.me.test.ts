@@ -560,6 +560,88 @@ describe("badges", () => {
     });
   });
 
+  it("opens one run when the same plan is started twice at once", async () => {
+    const r = await reader();
+    const answers = await Promise.all([start(r, "hope"), start(r, "hope")]);
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 409]);
+    const won = answers.find((a) => a.status === 200);
+    const lost = answers.find((a) => a.status === 409);
+    expect(won?.body.badges_earned).toEqual([
+      { kind: "plan_started", level: 1 },
+    ]);
+    expect(lost?.body.details.subscription_id).toBe(
+      won?.body.run.subscription_id,
+    );
+    expect(await badge(r, "plan_started")).toMatchObject({ count: 1 });
+  });
+
+  it("reports Plan Started level 3 once when two starts cross it at once", async () => {
+    const r = await reader();
+    await start(r, "hope");
+    await start(r, "forgiveness");
+    const answers = await Promise.all([
+      start(r, "advent"),
+      start(r, "holy-week"),
+    ]);
+    expect(answers.flatMap((a) => a.body.badges_earned)).toEqual([
+      { kind: "plan_started", level: 3 },
+    ]);
+  });
+
+  it("reports Plan Completed level 3 once when two plans finish at once", async () => {
+    const r = await reader();
+    const { plan_id } = await conn
+      .selectFrom("reading_plans")
+      .select("plan_id")
+      .where("slug", "=", "hope")
+      .executeTakeFirstOrThrow();
+    await conn
+      .insertInto("user_reading_plans")
+      .values(
+        [1, 2].map(() => ({
+          user_id: r.id,
+          plan_id,
+          start_date: today(),
+          status: "completed",
+          completed_at: new Date(),
+        })),
+      )
+      .execute();
+    const almostDone = async (slug: string) => {
+      const run = (await start(r, slug)).body.run.subscription_id;
+      const segments = await conn
+        .selectFrom("reading_plan_segments")
+        .innerJoin(
+          "reading_plans",
+          "reading_plans.plan_id",
+          "reading_plan_segments.plan_id",
+        )
+        .select([
+          "reading_plan_segments.day_number",
+          "reading_plan_segments.position",
+        ])
+        .where("reading_plans.slug", "=", slug)
+        .orderBy("reading_plan_segments.day_number")
+        .orderBy("reading_plan_segments.position")
+        .execute();
+      const last = segments.pop() as (typeof segments)[number];
+      await conn
+        .insertInto("user_reading_plan_progress")
+        .values(segments.map((s) => ({ subscription_id: run, ...s })))
+        .execute();
+      return () => tick(r, run, last.day_number, last.position);
+    };
+    const finishers = [
+      await almostDone("forgiveness"),
+      await almostDone("advent"),
+    ];
+    const answers = await Promise.all(finishers.map((finish) => finish()));
+    expect(answers.map((a) => a.body.plan_completed)).toEqual([true, true]);
+    expect(answers.flatMap((a) => a.body.badges_earned)).toEqual([
+      { kind: "plan_completed", level: 3 },
+    ]);
+  });
+
   it("reports the highest level at 25 completions", async () => {
     const r = await reader();
     const { plan_id } = await conn
