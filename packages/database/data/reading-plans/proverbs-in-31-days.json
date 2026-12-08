@@ -1,0 +1,353 @@
+{
+  "slug": "proverbs-in-31-days",
+  "title": "Proverbs in 31 Days",
+  "description": "One chapter of Proverbs a day, for a month of wisdom.",
+  "language_code": "en",
+  "duration_days": 31,
+  "cover_style": "soft",
+  "publisher_name": "VerseMate",
+  "publisher_url": null,
+  "days": [
+    {
+      "day_number": 1,
+      "title": "Proverbs 1",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 1,
+          "chapter_end": 1
+        }
+      ]
+    },
+    {
+      "day_number": 2,
+      "title": "Proverbs 2",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 2,
+          "chapter_end": 2
+        }
+      ]
+    },
+    {
+      "day_number": 3,
+      "title": "Proverbs 3",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 3,
+          "chapter_end": 3
+        }
+      ]
+    },
+    {
+      "day_number": 4,
+      "title": "Proverbs 4",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 4,
+          "chapter_end": 4
+        }
+      ]
+    },
+    {
+      "day_number": 5,
+      "title": "Proverbs 5",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 5,
+          "chapter_end": 5
+        }
+      ]
+    },
+    {
+      "day_number": 6,
+      "title": "Proverbs 6",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 6,
+          "chapter_end": 6
+        }
+      ]
+    },
+    {
+      "day_number": 7,
+      "title": "Proverbs 7",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 7,
+          "chapter_end": 7
+        }
+      ]
+    },
+    {
+      "day_number": 8,
+      "title": "Proverbs 8",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 8,
+          "chapter_end": 8
+        }
+      ]
+    },
+    {
+      "day_number": 9,
+      "title": "Proverbs 9",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 9,
+          "chapter_end": 9
+        }
+      ]
+    },
+    {
+      "day_number": 10,
+      "title": "Proverbs 10",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 10,
+          "chapter_end": 10
+        }
+      ]
+    },
+    {
+      "day_number": 11,
+      "title": "Proverbs 11",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 11,
+          "chapter_end": 11
+        }
+      ]
+    },
+    {
+      "day_number": 12,
+      "title": "Proverbs 12",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 12,
+          "chapter_end": 12
+        }
+      ]
+    },
+    {
+      "day_number": 13,
+      "title": "Proverbs 13",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 13,
+          "chapter_end": 13
+        }
+      ]
+    },
+    {
+      "day_number": 14,
+      "title": "Proverbs 14",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 14,
+          "chapter_end": 14
+        }
+      ]
+    },
+    {
+      "day_number": 15,
+      "title": "Proverbs 15",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 15,
+          "chapter_end": 15
+        }
+      ]
+    },
+    {
+      "day_number": 16,
+      "title": "Proverbs 16",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 16,
+          "chapter_end": 16
+        }
+      ]
+    },
+    {
+      "day_number": 17,
+      "title": "Proverbs 17",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 17,
+          "chapter_end": 17
+        }
+      ]
+    },
+    {
+      "day_number": 18,
+      "title": "Proverbs 18",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 18,
+          "chapter_end": 18
+        }
+      ]
+    },
+    {
+      "day_number": 19,
+      "title": "Proverbs 19",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 19,
+          "chapter_end": 19
+        }
+      ]
+    },
+    {
+      "day_number": 20,
+      "title": "Proverbs 20",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 20,
+          "chapter_end": 20
+        }
+      ]
+    },
+    {
+      "day_number": 21,
+      "title": "Proverbs 21",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 21,
+          "chapter_end": 21
+        }
+      ]
+    },
+    {
+      "day_number": 22,
+      "title": "Proverbs 22",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 22,
+          "chapter_end": 22
+        }
+      ]
+    },
+    {
+      "day_number": 23,
+      "title": "Proverbs 23",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 23,
+          "chapter_end": 23
+        }
+      ]
+    },
+    {
+      "day_number": 24,
+      "title": "Proverbs 24",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 24,
+          "chapter_end": 24
+        }
+      ]
+    },
+    {
+      "day_number": 25,
+      "title": "Proverbs 25",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 25,
+          "chapter_end": 25
+        }
+      ]
+    },
+    {
+      "day_number": 26,
+      "title": "Proverbs 26",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 26,
+          "chapter_end": 26
+        }
+      ]
+    },
+    {
+      "day_number": 27,
+      "title": "Proverbs 27",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 27,
+          "chapter_end": 27
+        }
+      ]
+    },
+    {
+      "day_number": 28,
+      "title": "Proverbs 28",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 28,
+          "chapter_end": 28
+        }
+      ]
+    },
+    {
+      "day_number": 29,
+      "title": "Proverbs 29",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 29,
+          "chapter_end": 29
+        }
+      ]
+    },
+    {
+      "day_number": 30,
+      "title": "Proverbs 30",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 30,
+          "chapter_end": 30
+        }
+      ]
+    },
+    {
+      "day_number": 31,
+      "title": "Proverbs 31",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 31,
+          "chapter_end": 31
+        }
+      ]
+    }
+  ]
+}

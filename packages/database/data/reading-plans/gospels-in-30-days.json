@@ -1,0 +1,637 @@
+{
+  "slug": "gospels-in-30-days",
+  "title": "The Gospels in 30 Days",
+  "description": "Walk with Jesus through Matthew, Mark, Luke and John in one month.",
+  "language_code": "en",
+  "duration_days": 30,
+  "cover_style": "ink",
+  "publisher_name": "VerseMate",
+  "publisher_url": null,
+  "days": [
+    {
+      "day_number": 1,
+      "title": "Matthew 1-5",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 5,
+          "chapter_end": 5
+        }
+      ]
+    },
+    {
+      "day_number": 2,
+      "title": "Matthew 6-9",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 9,
+          "chapter_end": 9
+        }
+      ]
+    },
+    {
+      "day_number": 3,
+      "title": "Matthew 10-12",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 12,
+          "chapter_end": 12
+        }
+      ]
+    },
+    {
+      "day_number": 4,
+      "title": "Matthew 13-15",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 15,
+          "chapter_end": 15
+        }
+      ]
+    },
+    {
+      "day_number": 5,
+      "title": "Matthew 16-19",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 19,
+          "chapter_end": 19
+        }
+      ]
+    },
+    {
+      "day_number": 6,
+      "title": "Matthew 20-22",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 22,
+          "chapter_end": 22
+        }
+      ]
+    },
+    {
+      "day_number": 7,
+      "title": "Matthew 23-25",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 25,
+          "chapter_end": 25
+        }
+      ]
+    },
+    {
+      "day_number": 8,
+      "title": "Matthew 26-27",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 27,
+          "chapter_end": 27
+        }
+      ]
+    },
+    {
+      "day_number": 9,
+      "title": "Matthew 28, Mark 1-3",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 3,
+          "chapter_end": 3
+        }
+      ]
+    },
+    {
+      "day_number": 10,
+      "title": "Mark 4-6",
+      "segments": [
+        {
+          "book_id": 41,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 6,
+          "chapter_end": 6
+        }
+      ]
+    },
+    {
+      "day_number": 11,
+      "title": "Mark 7-9",
+      "segments": [
+        {
+          "book_id": 41,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 9,
+          "chapter_end": 9
+        }
+      ]
+    },
+    {
+      "day_number": 12,
+      "title": "Mark 10-12",
+      "segments": [
+        {
+          "book_id": 41,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 12,
+          "chapter_end": 12
+        }
+      ]
+    },
+    {
+      "day_number": 13,
+      "title": "Mark 13-14",
+      "segments": [
+        {
+          "book_id": 41,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 14,
+          "chapter_end": 14
+        }
+      ]
+    },
+    {
+      "day_number": 14,
+      "title": "Mark 15-16, Luke 1",
+      "segments": [
+        {
+          "book_id": 41,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 1,
+          "chapter_end": 1
+        }
+      ]
+    },
+    {
+      "day_number": 15,
+      "title": "Luke 2-4",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 4,
+          "chapter_end": 4
+        }
+      ]
+    },
+    {
+      "day_number": 16,
+      "title": "Luke 5-7",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 7,
+          "chapter_end": 7
+        }
+      ]
+    },
+    {
+      "day_number": 17,
+      "title": "Luke 8-9",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 9,
+          "chapter_end": 9
+        }
+      ]
+    },
+    {
+      "day_number": 18,
+      "title": "Luke 10-11",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 11,
+          "chapter_end": 11
+        }
+      ]
+    },
+    {
+      "day_number": 19,
+      "title": "Luke 12-14",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 14,
+          "chapter_end": 14
+        }
+      ]
+    },
+    {
+      "day_number": 20,
+      "title": "Luke 15-18",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 18,
+          "chapter_end": 18
+        }
+      ]
+    },
+    {
+      "day_number": 21,
+      "title": "Luke 19-21",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 21,
+          "chapter_end": 21
+        }
+      ]
+    },
+    {
+      "day_number": 22,
+      "title": "Luke 22-23",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 23,
+          "chapter_end": 23
+        }
+      ]
+    },
+    {
+      "day_number": 23,
+      "title": "Luke 24, John 1",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 1,
+          "chapter_end": 1
+        }
+      ]
+    },
+    {
+      "day_number": 24,
+      "title": "John 2-4",
+      "segments": [
+        {
+          "book_id": 43,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 4,
+          "chapter_end": 4
+        }
+      ]
+    },
+    {
+      "day_number": 25,
+      "title": "John 5-6",
+      "segments": [
+        {
+          "book_id": 43,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 6,
+          "chapter_end": 6
+        }
+      ]
+    },
+    {
+      "day_number": 26,
+      "title": "John 7-8",
+      "segments": [
+        {
+          "book_id": 43,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 8,
+          "chapter_end": 8
+        }
+      ]
+    },
+    {
+      "day_number": 27,
+      "title": "John 9-11",
+      "segments": [
+        {
+          "book_id": 43,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 11,
+          "chapter_end": 11
+        }
+      ]
+    },
+    {
+      "day_number": 28,
+      "title": "John 12-14",
+      "segments": [
+        {
+          "book_id": 43,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 14,
+          "chapter_end": 14
+        }
+      ]
+    },
+    {
+      "day_number": 29,
+      "title": "John 15-18",
+      "segments": [
+        {
+          "book_id": 43,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 18,
+          "chapter_end": 18
+        }
+      ]
+    },
+    {
+      "day_number": 30,
+      "title": "John 19-21",
+      "segments": [
+        {
+          "book_id": 43,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 21,
+          "chapter_end": 21
+        }
+      ]
+    }
+  ]
+}
