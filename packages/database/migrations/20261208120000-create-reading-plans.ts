@@ -51,9 +51,7 @@ export async function up(db: Kysely<Database>): Promise<void> {
     .addColumn("position", "integer", (col) =>
       col.notNull().check(sql`position > 0`),
     )
-    .addColumn("book_id", "integer", (col) =>
-      col.notNull().references("books.book_id"),
-    )
+    .addColumn("book_id", "integer", (col) => col.notNull())
     .addColumn("chapter_start", "integer", (col) => col.notNull())
     .addColumn("verse_start", "integer")
     .addColumn("chapter_end", "integer", (col) => col.notNull())
