@@ -393,7 +393,7 @@ export class ReadingPlansService {
           .execute();
         await trx
           .updateTable("user_reading_plans")
-          .set({ last_read_at: new Date() })
+          .set({ last_read_at: sql`CURRENT_TIMESTAMP` })
           .where("subscription_id", "=", subscriptionId)
           .execute();
       } else {
@@ -440,7 +440,7 @@ export class ReadingPlansService {
           const before = await this.repository.badgeCounts(userId, trx);
           await trx
             .updateTable("user_reading_plans")
-            .set({ status: "completed", completed_at: new Date() })
+            .set({ status: "completed", completed_at: sql`CURRENT_TIMESTAMP` })
             .where("subscription_id", "=", subscriptionId)
             .execute();
           planCompleted = true;
@@ -505,7 +505,7 @@ export class ReadingPlansService {
         .execute();
       await trx
         .updateTable("user_reading_plans")
-        .set({ status: "stopped", stopped_at: new Date() })
+        .set({ status: "stopped", stopped_at: sql`CURRENT_TIMESTAMP` })
         .where("subscription_id", "=", subscriptionId)
         .execute();
     });

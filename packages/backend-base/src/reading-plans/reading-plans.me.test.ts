@@ -427,6 +427,41 @@ describe("finishing, restarting and stopping", () => {
     );
   });
 
+  it("stamps reading, finishing and stopping on the database clock, whatever the server's time zone", async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "America/Sao_Paulo";
+    try {
+      const r = await reader();
+      const { run } = await finish(r, "forgiveness");
+      const stopped = (await start(r, "hope")).body.run.subscription_id;
+      await completeDay(r, stopped, "hope", 1);
+      await r.call("DELETE", `/me/${stopped}?today=${today()}`);
+      const drift = await sql<{
+        subscription_id: string;
+        stamp: string;
+        seconds: number;
+      }>`
+        select subscription_id, stamp, abs(extract(epoch from (localtimestamp - value)))::float as seconds
+        from user_reading_plans,
+          lateral (values ('last_read_at', last_read_at), ('completed_at', completed_at), ('stopped_at', stopped_at)) as s(stamp, value)
+        where user_id = ${r.id} and value is not null`.execute(conn);
+      expect(
+        drift.rows.map((row) => [row.subscription_id, row.stamp]).sort(),
+      ).toEqual(
+        [
+          [run, "completed_at"],
+          [run, "last_read_at"],
+          [stopped, "last_read_at"],
+          [stopped, "stopped_at"],
+        ].sort(),
+      );
+      for (const row of drift.rows) expect(row.seconds).toBeLessThan(60);
+    } finally {
+      if (zone === undefined) Reflect.deleteProperty(process.env, "TZ");
+      else process.env.TZ = zone;
+    }
+  });
+
   it("stops a plan, keeping the Plan Started badge and the reading days", async () => {
     const r = await reader();
     const run = (await start(r, "hope")).body.run.subscription_id;
