@@ -1760,6 +1760,12 @@ export class AuthService {
       .getOrCreateConnection()
       .transaction()
       .execute(async (trx) => {
+        await trx
+          .selectFrom("user_reading_plans")
+          .select("subscription_id")
+          .where("user_id", "=", userId)
+          .forUpdate()
+          .execute();
         const locked = await trx
           .selectFrom("user")
           .select(["password", "email", "email_verified_at"])
@@ -1825,6 +1831,26 @@ export class AuthService {
         // 10. User SSO accounts
         await trx
           .deleteFrom("user_sso_accounts")
+          .where("user_id", "=", userId)
+          .execute();
+
+        await trx
+          .deleteFrom("user_reading_plan_progress")
+          .where(
+            "subscription_id",
+            "in",
+            trx
+              .selectFrom("user_reading_plans")
+              .select("subscription_id")
+              .where("user_id", "=", userId),
+          )
+          .execute();
+        await trx
+          .deleteFrom("user_reading_days")
+          .where("user_id", "=", userId)
+          .execute();
+        await trx
+          .deleteFrom("user_reading_plans")
           .where("user_id", "=", userId)
           .execute();
 

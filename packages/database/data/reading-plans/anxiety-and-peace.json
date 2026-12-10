@@ -1,0 +1,118 @@
+{
+  "slug": "anxiety-and-peace",
+  "title": "Anxiety and Peace",
+  "description": "A week of passages for anxious days, on the peace God gives and the care he takes of you.",
+  "language_code": "en",
+  "duration_days": 7,
+  "cover_style": "muted",
+  "publisher_name": "VerseMate",
+  "publisher_url": null,
+  "days": [
+    {
+      "day_number": 1,
+      "title": "Do not worry",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 6,
+          "verse_start": 25,
+          "chapter_end": 6,
+          "verse_end": 34
+        }
+      ]
+    },
+    {
+      "day_number": 2,
+      "title": "The peace that guards",
+      "segments": [
+        {
+          "book_id": 50,
+          "chapter_start": 4,
+          "verse_start": 4,
+          "chapter_end": 4,
+          "verse_end": 9
+        }
+      ]
+    },
+    {
+      "day_number": 3,
+      "title": "The Lord is my shepherd",
+      "segments": [
+        {
+          "book_id": 19,
+          "chapter_start": 23,
+          "chapter_end": 23
+        }
+      ]
+    },
+    {
+      "day_number": 4,
+      "title": "Do not fear",
+      "segments": [
+        {
+          "book_id": 23,
+          "chapter_start": 41,
+          "verse_start": 8,
+          "chapter_end": 41,
+          "verse_end": 13
+        }
+      ]
+    },
+    {
+      "day_number": 5,
+      "title": "Let not your heart be troubled",
+      "segments": [
+        {
+          "book_id": 43,
+          "chapter_start": 14,
+          "verse_start": 1,
+          "chapter_end": 14,
+          "verse_end": 4
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 14,
+          "verse_start": 25,
+          "chapter_end": 14,
+          "verse_end": 27
+        }
+      ]
+    },
+    {
+      "day_number": 6,
+      "title": "He cares for you",
+      "segments": [
+        {
+          "book_id": 60,
+          "chapter_start": 5,
+          "verse_start": 6,
+          "chapter_end": 5,
+          "verse_end": 11
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 46,
+          "chapter_end": 46
+        }
+      ]
+    },
+    {
+      "day_number": 7,
+      "title": "Rest for the weary",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 11,
+          "verse_start": 25,
+          "chapter_end": 11,
+          "verse_end": 30
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 131,
+          "chapter_end": 131
+        }
+      ]
+    }
+  ]
+}
