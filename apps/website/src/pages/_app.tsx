@@ -2,7 +2,7 @@ import type { AppProps } from "next/app";
 import Head from "next/head";
 import { useRouter } from "next/router";
 import { useEffect } from "react";
-import { Inter, Merriweather } from "next/font/google";
+import localFont from "next/font/local";
 import "@/styles/globals.css";
 import "@/styles/coach.css";
 import { capturePageview, startAnalytics } from "@/lib/analytics/posthog";
@@ -11,22 +11,25 @@ import { STRUCTURED_DATA } from "@/lib/structured-data";
 
 if (typeof window !== "undefined") startAnalytics(window).catch(() => undefined);
 
-// Self-hosted via next/font — no render-blocking Google Fonts request, no
-// FOUT/layout shift. These set the same CSS vars the whole site already reads
-// (--font-inter / --font-merriweather), so they are the single font source.
-const inter = Inter({
-  subsets: ["latin"],
+const inter = localFont({
+  src: [{ path: "../fonts/inter-latin.woff2", weight: "100 900", style: "normal" }],
   variable: "--font-inter",
   display: "swap",
   fallback: ["system-ui", "sans-serif"],
 });
 
-const merriweather = Merriweather({
-  subsets: ["latin"],
-  weight: ["400", "700", "900"],
+const merriweather = localFont({
+  src: [
+    {
+      path: "../fonts/merriweather-latin.woff2",
+      weight: "300 900",
+      style: "normal",
+    },
+  ],
   variable: "--font-merriweather",
   display: "swap",
   fallback: ["Georgia", "serif"],
+  adjustFontFallback: "Times New Roman",
 });
 
 const OG_IMAGE = "https://versemate.org/og-card.png";
