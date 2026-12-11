@@ -326,41 +326,14 @@ export class BibleRepository {
     chapter_number,
   }: Pick<ChapterDto, "book_id" | "chapter_number">) {
     try {
-      console.log(
-        "Repository: Getting chapter_id for book_id:",
-        book_id,
-        "chapter_number:",
-        chapter_number,
-      );
-
-      // Log connection attempt
-      console.log(
-        "Repository: Attempting database connection for getChapterId",
-      );
       const connection = this.db.getOrCreateConnection();
-      console.log(
-        "Repository: Connection established successfully for getChapterId",
-      );
 
-      // Log SQL query details
-      console.log("Repository: Executing getChapterId query");
       const chapter = await connection
         .selectFrom("chapters")
         .where("book_id", "=", book_id)
         .where("chapter_number", "=", chapter_number)
         .select("chapter_id")
         .executeTakeFirst();
-
-      console.log("Repository: getChapterId result:", chapter);
-
-      if (!chapter?.chapter_id) {
-        console.log(
-          "Repository: No chapter_id found for book_id:",
-          book_id,
-          "chapter_number:",
-          chapter_number,
-        );
-      }
 
       return { chapter_id: chapter?.chapter_id ?? null };
     } catch (error) {
@@ -381,13 +354,6 @@ export class BibleRepository {
    */
   async getChapterByBookNameAndNumber(bookName: string, chapterNumber: number) {
     try {
-      console.log(
-        "Repository: Getting chapter for bookName:",
-        bookName,
-        "chapterNumber:",
-        chapterNumber,
-      );
-
       const connection = this.db.getOrCreateConnection();
 
       const chapter = await connection
@@ -397,17 +363,6 @@ export class BibleRepository {
         .where("chapters.chapter_number", "=", chapterNumber)
         .select(["chapters.chapter_id", "chapters.chapter_number"])
         .executeTakeFirst();
-
-      console.log("Repository: getChapterByBookNameAndNumber result:", chapter);
-
-      if (!chapter?.chapter_id) {
-        console.log(
-          "Repository: No chapter found for bookName:",
-          bookName,
-          "chapterNumber:",
-          chapterNumber,
-        );
-      }
 
       return { chapter: chapter ?? null };
     } catch (error) {
@@ -433,13 +388,6 @@ export class BibleRepository {
     versionId: string,
   ) {
     try {
-      console.log(
-        "Repository: Getting chapter verses for bookName:",
-        bookName,
-        "chapterNumber:",
-        chapterNumber,
-      );
-
       const connection = this.db.getOrCreateConnection();
 
       const verses = await connection
@@ -452,11 +400,6 @@ export class BibleRepository {
         .select(["verses.verse_number as verseNumber", "verses.text"])
         .orderBy("verseNumber", "asc")
         .execute();
-
-      console.log(
-        "Repository: getChapterVersesByBookNameAndChapter result count:",
-        verses.length,
-      );
 
       return { verses: verses ?? null };
     } catch (error) {
@@ -724,38 +667,7 @@ export class BibleRepository {
    */
   async getFavorites({ user_id }: { user_id: string }) {
     try {
-      console.log("=== BibleRepository.getFavorites ===");
-      console.log("DATABASE DEBUG: getFavorites for user_id:", user_id);
-
-      // Log database connection details
       const connection = this.db.getOrCreateConnection();
-      console.log("DATABASE DEBUG: Connection info:", {
-        database: process.env.POSTGRES_URL
-          ? process.env.POSTGRES_URL.split("@")[1]
-              ?.split("/")[1]
-              ?.split("?")[0] || "URL parsing failed"
-          : "Not defined in env",
-        connectionType: connection.constructor.name,
-      });
-
-      // Debug SQL query construction
-      console.log(
-        "DATABASE DEBUG: Executing getFavorites query for user:",
-        user_id,
-      );
-      console.log(
-        "DATABASE DEBUG: SQL query will join tables: favorites, chapters, books",
-      );
-      console.log(
-        "DATABASE DEBUG: SQL where conditions: favorites.user_id =",
-        user_id,
-        "AND favorites.type = chapter",
-      );
-
-      // Execute query with detailed logging
-      console.log("DATABASE DEBUG: Executing database query...");
-      const startTime = Date.now();
-
       const favorites = await connection
         .selectFrom("favorites as f")
         .innerJoin("chapters as c", "f.chapter_id", "c.chapter_id")
@@ -769,19 +681,6 @@ export class BibleRepository {
           "b.name as book_name",
         ])
         .execute();
-
-      const endTime = Date.now();
-      console.log(`DATABASE DEBUG: Query executed in ${endTime - startTime}ms`);
-      console.log("DATABASE DEBUG: Found favorites count:", favorites.length);
-
-      if (favorites.length > 0) {
-        console.log(
-          "DATABASE DEBUG: First favorite sample:",
-          JSON.stringify(favorites[0]),
-        );
-      } else {
-        console.log("DATABASE DEBUG: No favorites found for user");
-      }
 
       return { favorites };
     } catch (error) {
@@ -840,24 +739,8 @@ export class BibleRepository {
     insight_type,
   }: UserChapterDto & { insight_type?: string }) {
     try {
-      console.log(
-        "Repository: Adding favorite for user:",
-        user_id,
-        "chapter:",
-        chapter_id,
-        "insight_type:",
-        insight_type,
-      );
-
-      // Log connection attempt
-      console.log("Repository: Attempting database connection for addFavorite");
       const connection = this.db.getOrCreateConnection();
-      console.log(
-        "Repository: Connection established successfully for addFavorite",
-      );
 
-      // Log SQL query details
-      console.log("Repository: Executing addFavorite insert query");
       await connection
         .insertInto("favorites")
         .values({
@@ -868,7 +751,6 @@ export class BibleRepository {
         })
         .execute();
 
-      console.log("Repository: Successfully added favorite");
       return { success: true };
     } catch (error) {
       console.error("Repository: Error adding favorite:", error);
@@ -898,26 +780,8 @@ export class BibleRepository {
     insight_type,
   }: UserChapterDto & { insight_type?: string }) {
     try {
-      console.log(
-        "Repository: Removing favorite for user:",
-        user_id,
-        "chapter:",
-        chapter_id,
-        "insight_type:",
-        insight_type,
-      );
-
-      // Log connection attempt
-      console.log(
-        "Repository: Attempting database connection for removeFavorite",
-      );
       const connection = this.db.getOrCreateConnection();
-      console.log(
-        "Repository: Connection established successfully for removeFavorite",
-      );
 
-      // Log SQL query details
-      console.log("Repository: Executing removeFavorite delete query");
       let query = connection
         .deleteFrom("favorites")
         .where("user_id", "=", user_id)
@@ -931,9 +795,8 @@ export class BibleRepository {
         query = query.where("insight_type", "is", null);
       }
 
-      const result = await query.execute();
+      await query.execute();
 
-      console.log("Repository: Delete result:", result);
       return { success: true };
     } catch (error) {
       console.error("Repository: Error removing favorite:", error);
@@ -1458,9 +1321,6 @@ export class BibleRepository {
    */
   async getNotes({ user_id }: { user_id: string }) {
     try {
-      console.log("=== BibleRepository.getNotes ===");
-      console.log("DATABASE DEBUG: getNotes for user_id:", user_id);
-
       const connection = this.db.getOrCreateConnection();
 
       // TODO: Remove 'as any' once notes table is added to database schema types
@@ -1522,7 +1382,6 @@ export class BibleRepository {
     content: string;
   }) {
     try {
-      console.log("=== BibleRepository.addNote ===");
       const connection = this.db.getOrCreateConnection();
       const now = new Date().toISOString();
 
@@ -1557,7 +1416,6 @@ export class BibleRepository {
 
   async updateNote(noteId: string, content: string, userId: string) {
     try {
-      console.log("=== BibleRepository.updateNote ===");
       const connection = this.db.getOrCreateConnection();
       const now = new Date().toISOString();
 
@@ -1579,7 +1437,6 @@ export class BibleRepository {
 
   async deleteNote(noteId: string, userId: string) {
     try {
-      console.log("=== BibleRepository.deleteNote ===");
       const connection = this.db.getOrCreateConnection();
 
       // TODO: Remove 'as any' once notes table is added to database schema types

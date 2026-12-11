@@ -530,19 +530,11 @@ export class BibleService {
   }
 
   async getBookmarks({ id: user_id }: Pick<UserDto, "id">) {
-    console.log("=== BibleService.getBookmarks ===");
-    console.log("Getting bookmarks for user ID:", user_id);
-
     try {
-      console.log(
-        "Calling bibleRepository.getFavorites with user_id:",
-        user_id,
-      );
       const { favorites } = await this.bibleRepository.getFavorites({
         user_id: user_id,
       });
 
-      console.log("Repository returned favorites count:", favorites.length);
       return { favorites };
     } catch (error) {
       console.error("ERROR in BibleService.getBookmarks:", error);
@@ -567,17 +559,6 @@ export class BibleService {
     chapter_number: number;
     insight_type?: string;
   }) {
-    console.log(
-      "Service: Adding bookmark for user:",
-      user_id,
-      "book:",
-      book_id,
-      "chapter:",
-      chapter_number,
-      "insight_type:",
-      insight_type,
-    );
-
     // Try to get real chapter_id first
     const { chapter_id } = await this.bibleRepository.getChapterId({
       book_id,
@@ -599,7 +580,6 @@ export class BibleService {
 
     // If favorite already exists, return success
     if (favorite) {
-      console.log("Service: Bookmark already exists");
       return { success: true };
     }
 
@@ -643,18 +623,12 @@ export class BibleService {
    * Verse Highlight Methods
    */
   async getUserHighlights({ user_id, chapter_id }: GetHighlightsServiceDto) {
-    console.log("Service: Getting highlights for user:", user_id);
-    if (chapter_id) {
-      console.log("Service: Filtering by chapter:", chapter_id);
-    }
-
     try {
       const { highlights } = await this.bibleRepository.getHighlights({
         user_id,
         chapter_id,
       });
 
-      console.log("Service: Retrieved highlights count:", highlights.length);
       return { highlights };
     } catch (error) {
       console.error("Error in getUserHighlights:", error);
@@ -673,19 +647,6 @@ export class BibleService {
     end_char,
     selected_text,
   }: CreateHighlightServiceDto) {
-    console.log(
-      "Service: Creating highlight for user:",
-      user_id,
-      "book:",
-      book_id,
-      "chapter:",
-      chapter_number,
-      "verses:",
-      start_verse,
-      "-",
-      end_verse,
-    );
-
     // Validate verse range
     if (start_verse > end_verse) {
       return { success: false, error: "Invalid verse range" };
@@ -730,7 +691,6 @@ export class BibleService {
       });
 
     if (hasOverlap) {
-      console.log("Service: Highlight overlap detected");
       return {
         success: false,
         error: "Highlight overlaps with existing highlights",
@@ -760,15 +720,6 @@ export class BibleService {
     user_id,
     color,
   }: UpdateHighlightDto) {
-    console.log(
-      "Service: Updating highlight color:",
-      highlight_id,
-      "for user:",
-      user_id,
-      "to color:",
-      color,
-    );
-
     const { highlight, success } = await this.bibleRepository.updateHighlight({
       highlight_id,
       user_id,
@@ -779,13 +730,6 @@ export class BibleService {
   }
 
   async deleteHighlight({ highlight_id, user_id }: DeleteHighlightDto) {
-    console.log(
-      "Service: Deleting highlight:",
-      highlight_id,
-      "for user:",
-      user_id,
-    );
-
     const { success } = await this.bibleRepository.removeHighlight({
       highlight_id,
       user_id,
@@ -799,15 +743,6 @@ export class BibleService {
     book_id,
     chapter_number,
   }: GetChapterHighlightsServiceDto) {
-    console.log(
-      "Service: Getting chapter highlights for user:",
-      user_id,
-      "book:",
-      book_id,
-      "chapter:",
-      chapter_number,
-    );
-
     // Get chapter_id
     const { chapter_id } = await this.bibleRepository.getChapterId({
       book_id,
@@ -1101,16 +1036,11 @@ export class BibleService {
   }
 
   async getNotes({ id: user_id }: Pick<UserDto, "id">) {
-    console.log("=== BibleService.getNotes ===");
-    console.log("Getting notes for user ID:", user_id);
-
     try {
-      console.log("Calling bibleRepository.getNotes with user_id:", user_id);
       const { notes } = await this.bibleRepository.getNotes({
         user_id: user_id,
       });
 
-      console.log("Repository returned notes count:", notes.length);
       return { notes };
     } catch (error) {
       console.error("ERROR in BibleService.getNotes:", error);
@@ -1131,9 +1061,6 @@ export class BibleService {
     verse_number?: number;
     content: string;
   }) {
-    console.log("=== BibleService.addNote ===");
-    console.log("Adding note for user:", noteData.user_id);
-
     try {
       // Resolve a real chapter_id and fail fast if not found
       const { chapter_id } = await this.bibleRepository.getChapterId({
@@ -1167,7 +1094,6 @@ export class BibleService {
         verse_id,
         content: noteData.content,
       });
-      console.log("Successfully added note with ID:", note.note_id);
       return {
         note: { ...note, verse_number: noteData.verse_number ?? null },
       };
@@ -1178,21 +1104,12 @@ export class BibleService {
   }
 
   async updateNote(noteId: string, content: string, userId: string) {
-    console.log("=== BibleService.updateNote ===");
-    console.log(
-      "Updating note ID:",
-      noteId,
-      "with content length:",
-      content.length,
-    );
-
     try {
       const { success } = await this.bibleRepository.updateNote(
         noteId,
         content,
         userId,
       );
-      console.log("Note update success:", success);
       return { success };
     } catch (error) {
       console.error("ERROR in BibleService.updateNote:", error);
@@ -1201,12 +1118,8 @@ export class BibleService {
   }
 
   async deleteNote(noteId: string, userId: string) {
-    console.log("=== BibleService.deleteNote ===");
-    console.log("Deleting note ID:", noteId);
-
     try {
       const { success } = await this.bibleRepository.deleteNote(noteId, userId);
-      console.log("Note deletion success:", success);
       return { success };
     } catch (error) {
       console.error("ERROR in BibleService.deleteNote:", error);
