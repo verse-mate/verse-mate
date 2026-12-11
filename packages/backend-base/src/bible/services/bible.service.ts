@@ -4,6 +4,7 @@ import type TestamentEnum from "database/src/models/public/TestamentEnum";
 import type { VerseToken } from "database/src/models/public/Verses";
 import { sql } from "kysely";
 import { NotFoundError, ValidationError } from "../../common/errors";
+import { safeDbError } from "../../common/safe-db-error";
 import { resolveLanguageCode, withEnglishFallback } from "../../shared/i18n";
 import type { db } from "../../shared/shared.plugin";
 import { parseAndInjectVerses } from "../../shared/verse-parser";
@@ -537,11 +538,7 @@ export class BibleService {
 
       return { favorites };
     } catch (error) {
-      console.error("ERROR in BibleService.getBookmarks:", error);
-      if (error instanceof Error) {
-        console.error("Error details:", error.message);
-        console.error("Error stack:", error.stack);
-      }
+      console.error("ERROR in BibleService.getBookmarks:", safeDbError(error));
       // Re-throw the error to be handled by the caller
       throw error;
     }
@@ -631,7 +628,7 @@ export class BibleService {
 
       return { highlights };
     } catch (error) {
-      console.error("Error in getUserHighlights:", error);
+      console.error("Error in getUserHighlights:", safeDbError(error));
       return { highlights: [] };
     }
   }
@@ -1043,11 +1040,7 @@ export class BibleService {
 
       return { notes };
     } catch (error) {
-      console.error("ERROR in BibleService.getNotes:", error);
-      if (error instanceof Error) {
-        console.error("Error details:", error.message);
-        console.error("Error stack:", error.stack);
-      }
+      console.error("ERROR in BibleService.getNotes:", safeDbError(error));
       throw error;
     }
   }
@@ -1098,7 +1091,7 @@ export class BibleService {
         note: { ...note, verse_number: noteData.verse_number ?? null },
       };
     } catch (error) {
-      console.error("ERROR in BibleService.addNote:", error);
+      console.error("ERROR in BibleService.addNote:", safeDbError(error));
       throw error;
     }
   }
@@ -1112,7 +1105,7 @@ export class BibleService {
       );
       return { success };
     } catch (error) {
-      console.error("ERROR in BibleService.updateNote:", error);
+      console.error("ERROR in BibleService.updateNote:", safeDbError(error));
       throw error;
     }
   }
@@ -1122,7 +1115,7 @@ export class BibleService {
       const { success } = await this.bibleRepository.deleteNote(noteId, userId);
       return { success };
     } catch (error) {
-      console.error("ERROR in BibleService.deleteNote:", error);
+      console.error("ERROR in BibleService.deleteNote:", safeDbError(error));
       throw error;
     }
   }

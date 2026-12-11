@@ -4,6 +4,7 @@ import type HighlightColorEnum from "database/src/models/public/HighlightColorEn
 import type { NewVerseHighlights } from "database/src/models/public/VerseHighlights";
 import { sql } from "kysely";
 import { NotFoundError } from "../../common/errors";
+import { safeDbError } from "../../common/safe-db-error";
 import type { db } from "../../shared/shared.plugin";
 import type { ChapterDto } from "../dto/book/chapter.dto";
 import type { LastChapterReadDto } from "../dto/book/last-chapter-read.dto";
@@ -337,11 +338,10 @@ export class BibleRepository {
 
       return { chapter_id: chapter?.chapter_id ?? null };
     } catch (error) {
-      console.error("Repository: Error getting chapter_id:", error);
-      if (error instanceof Error) {
-        console.error("Repository: Error details:", error.message);
-        console.error("Repository: Error stack:", error.stack);
-      }
+      console.error(
+        "Repository: Error getting chapter_id:",
+        safeDbError(error),
+      );
       return { chapter_id: null };
     }
   }
@@ -366,11 +366,7 @@ export class BibleRepository {
 
       return { chapter: chapter ?? null };
     } catch (error) {
-      console.error("Repository: Error getting chapter:", error);
-      if (error instanceof Error) {
-        console.error("Repository: Error details:", error.message);
-        console.error("Repository: Error stack:", error.stack);
-      }
+      console.error("Repository: Error getting chapter:", safeDbError(error));
       return { chapter: null };
     }
   }
@@ -403,11 +399,10 @@ export class BibleRepository {
 
       return { verses: verses ?? null };
     } catch (error) {
-      console.error("Repository: Error getting chapter verses:", error);
-      if (error instanceof Error) {
-        console.error("Repository: Error details:", error.message);
-        console.error("Repository: Error stack:", error.stack);
-      }
+      console.error(
+        "Repository: Error getting chapter verses:",
+        safeDbError(error),
+      );
       return { verses: [] };
     }
   }
@@ -684,24 +679,21 @@ export class BibleRepository {
 
       return { favorites };
     } catch (error) {
-      console.error("DATABASE DEBUG: Error getting favorites:", error);
+      console.error("Repository: Error getting favorites:", safeDbError(error));
       if (error instanceof Error) {
-        console.error("DATABASE DEBUG: Error details:", error.message);
-        console.error("DATABASE DEBUG: Error stack:", error.stack);
-
         // Check for common database errors
         if (
           error.message.includes("relation") &&
           error.message.includes("does not exist")
         ) {
-          console.error("DATABASE DEBUG: Schema error - table may not exist");
+          console.error("Repository: Schema error - table may not exist");
         } else if (error.message.includes("permission denied")) {
           console.error(
-            "DATABASE DEBUG: Permission error - check database credentials",
+            "Repository: Permission error - check database credentials",
           );
         } else if (error.message.includes("connect")) {
           console.error(
-            "DATABASE DEBUG: Connection error - check database availability",
+            "Repository: Connection error - check database availability",
           );
         }
       }
@@ -753,11 +745,8 @@ export class BibleRepository {
 
       return { success: true };
     } catch (error) {
-      console.error("Repository: Error adding favorite:", error);
+      console.error("Repository: Error adding favorite:", safeDbError(error));
       if (error instanceof Error) {
-        console.error("Repository: Error details:", error.message);
-        console.error("Repository: Error stack:", error.stack);
-
         // Check for specific error types
         if (error.message.includes("foreign key constraint")) {
           console.error(
@@ -799,11 +788,7 @@ export class BibleRepository {
 
       return { success: true };
     } catch (error) {
-      console.error("Repository: Error removing favorite:", error);
-      if (error instanceof Error) {
-        console.error("Repository: Error details:", error.message);
-        console.error("Repository: Error stack:", error.stack);
-      }
+      console.error("Repository: Error removing favorite:", safeDbError(error));
       return { success: false };
     }
   }
@@ -892,7 +877,7 @@ export class BibleRepository {
     } catch (error) {
       console.error(
         "[Admin Deletion] A critical error occurred during the deletion process:",
-        error,
+        safeDbError(error),
       );
       // Re-throw the error so the service layer can handle it, but now it's logged.
       throw error;
@@ -1082,7 +1067,7 @@ export class BibleRepository {
 
       return { highlights };
     } catch (error) {
-      console.error("Error fetching highlights:", error);
+      console.error("Error fetching highlights:", safeDbError(error));
       return { highlights: [] };
     }
   }
@@ -1128,7 +1113,7 @@ export class BibleRepository {
 
       return { highlight: result, success: true };
     } catch (error) {
-      console.error("Error adding highlight:", error);
+      console.error("Error adding highlight:", safeDbError(error));
       return highlightWriteError(error);
     }
   }
@@ -1215,7 +1200,7 @@ export class BibleRepository {
           return { highlight, success: true as const, merged_highlight_ids };
         });
     } catch (error) {
-      console.error("Error adding char-precise highlight:", error);
+      console.error("Error adding char-precise highlight:", safeDbError(error));
       return highlightWriteError(error);
     }
   }
@@ -1233,7 +1218,7 @@ export class BibleRepository {
 
       return { highlight: result, success: !!result };
     } catch (error) {
-      console.error("Error updating highlight:", error);
+      console.error("Error updating highlight:", safeDbError(error));
       return { highlight: null, success: false };
     }
   }
@@ -1249,7 +1234,7 @@ export class BibleRepository {
 
       return { success: Number(result.numDeletedRows) > 0 };
     } catch (error) {
-      console.error("Error removing highlight:", error);
+      console.error("Error removing highlight:", safeDbError(error));
       return { success: false };
     }
   }
@@ -1311,7 +1296,7 @@ export class BibleRepository {
         .execute();
       return { overlaps, hasOverlap: overlaps.length > 0 };
     } catch (error) {
-      console.error("Error checking highlight overlap:", error);
+      console.error("Error checking highlight overlap:", safeDbError(error));
       return { overlaps: [], hasOverlap: false };
     }
   }
@@ -1345,7 +1330,7 @@ export class BibleRepository {
 
       return { notes };
     } catch (error) {
-      console.error("ERROR in BibleRepository.getNotes:", error);
+      console.error("ERROR in BibleRepository.getNotes:", safeDbError(error));
       throw error;
     }
   }
@@ -1409,7 +1394,7 @@ export class BibleRepository {
 
       return { note: result };
     } catch (error) {
-      console.error("ERROR in BibleRepository.addNote:", error);
+      console.error("ERROR in BibleRepository.addNote:", safeDbError(error));
       throw error;
     }
   }
@@ -1430,7 +1415,7 @@ export class BibleRepository {
       const success = Number(result.numUpdatedRows) > 0;
       return { success };
     } catch (error) {
-      console.error("ERROR in BibleRepository.updateNote:", error);
+      console.error("ERROR in BibleRepository.updateNote:", safeDbError(error));
       throw error;
     }
   }
@@ -1449,7 +1434,7 @@ export class BibleRepository {
       const success = Number(result.numDeletedRows) > 0;
       return { success };
     } catch (error) {
-      console.error("ERROR in BibleRepository.deleteNote:", error);
+      console.error("ERROR in BibleRepository.deleteNote:", safeDbError(error));
       throw error;
     }
   }
@@ -1469,7 +1454,10 @@ export class BibleRepository {
 
       return result || null;
     } catch (error) {
-      console.error("ERROR in BibleRepository.getBookIntroduction:", error);
+      console.error(
+        "ERROR in BibleRepository.getBookIntroduction:",
+        safeDbError(error),
+      );
       throw error;
     }
   }
@@ -1489,7 +1477,7 @@ export class BibleRepository {
     } catch (error) {
       console.error(
         "ERROR in BibleRepository.getUserViewedIntroduction:",
-        error,
+        safeDbError(error),
       );
       throw error;
     }
@@ -1517,7 +1505,7 @@ export class BibleRepository {
     } catch (error) {
       console.error(
         "ERROR in BibleRepository.markIntroductionAsViewed:",
-        error,
+        safeDbError(error),
       );
       throw error;
     }

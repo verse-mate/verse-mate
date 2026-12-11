@@ -9,6 +9,7 @@ type TestUser = Awaited<ReturnType<typeof createTestUser>>;
 
 const plugin = new Elysia().use(Backend).use(authPlugin);
 let reader: TestUser;
+const noteContent = `note-${crypto.randomUUID()}`;
 
 const call = async (method: string, path: string, body?: unknown) => {
   const headers: Record<string, string> = {
@@ -41,6 +42,7 @@ describe("a reader's bookmarks, notes and highlights", () => {
   });
 
   afterAll(async () => {
+    if (!reader) return;
     await plugin.store.db
       .getOrCreateConnection()
       .deleteFrom("user")
@@ -53,6 +55,8 @@ describe("a reader's bookmarks, notes and highlights", () => {
       spyOn(console, "log"),
       spyOn(console, "info"),
       spyOn(console, "debug"),
+      spyOn(console, "warn"),
+      spyOn(console, "error"),
     ];
     let lines: string[] = [];
     try {
@@ -67,14 +71,28 @@ describe("a reader's bookmarks, notes and highlights", () => {
         "DELETE",
         `/bible/book/bookmark/remove?user_id=${user_id}&book_id=1&chapter_number=3`,
       );
+      await call("POST", "/bible/book/bookmark/add", {
+        user_id,
+        book_id: 1,
+        chapter_number: 3,
+      });
+      await call("POST", "/bible/book/bookmark/remove", {
+        user_id,
+        book_id: 1,
+        chapter_number: 3,
+      });
 
       const { note } = await call("POST", "/bible/book/note/add", {
         user_id,
         book_id: 1,
         chapter_number: 2,
-        content: "a note",
+        content: noteContent,
       });
       await call("GET", `/bible/book/notes/${user_id}`);
+      await call("PUT", "/bible/book/note/update", {
+        note_id: note.note_id,
+        content: "an edited note",
+      });
       await call("DELETE", `/bible/book/note/remove?note_id=${note.note_id}`);
 
       const { highlight } = await call("POST", "/bible/highlight/add", {
@@ -85,6 +103,10 @@ describe("a reader's bookmarks, notes and highlights", () => {
         end_verse: 5,
         color: "yellow",
       });
+      await call("PUT", `/bible/highlight/${highlight.highlight_id}`, {
+        user_id,
+        color: "green",
+      });
       await call("GET", `/bible/highlights/${user_id}`);
       await call("GET", `/bible/highlights/${user_id}/2/4`);
       await call("DELETE", `/bible/highlight/${highlight.highlight_id}`);
@@ -93,6 +115,10 @@ describe("a reader's bookmarks, notes and highlights", () => {
       for (const spy of spies) spy.mockRestore();
     }
 
-    expect(lines.filter((line) => line.includes(reader.userId))).toEqual([]);
+    expect(
+      lines.filter(
+        (line) => line.includes(reader.userId) || line.includes(noteContent),
+      ),
+    ).toEqual([]);
   });
 });

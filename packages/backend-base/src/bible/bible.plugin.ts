@@ -922,7 +922,9 @@ const plugin = new Elysia()
           // Check if this is meant to be a DELETE request
           const methodOverride = request.headers.get("x-http-method-override");
           if (methodOverride && methodOverride.toLowerCase() !== "delete") {
-            console.warn(`Unexpected method override: ${methodOverride}`);
+            console.warn(
+              `Unexpected method override: ${JSON.stringify(methodOverride.slice(0, 32))}`,
+            );
           }
 
           if (!body.book_id || body.chapter_number === undefined) {
