@@ -23,8 +23,8 @@ export class PosthogService {
     }
   }
 
-  async disconnect() {
-    await this.client?.shutdown();
+  async disconnect(timeoutMs?: number) {
+    await this.client?.shutdown(timeoutMs);
   }
 
   capture(props: EventMessage) {

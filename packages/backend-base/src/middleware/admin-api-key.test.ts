@@ -1,19 +1,23 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import crypto from "node:crypto";
 import { faker } from "@faker-js/faker";
+import { ElysiaCustomStatusResponse } from "elysia";
 import { adminApiKeyGuard } from "./admin-api-key";
 
 const KEY = faker.string.alphanumeric(40);
 const previous = process.env.ADMIN_API_KEY;
 
 function check(key?: string) {
-  const set: { status?: number } = {};
   const headers = key === undefined ? undefined : { "x-api-key": key };
-  const result = adminApiKeyGuard({
-    request: new Request("http://localhost/", { headers }),
-    set: set as never,
-  });
-  return { result, status: set.status };
+  try {
+    adminApiKeyGuard({
+      request: new Request("http://localhost/", { headers }),
+    });
+    return { result: undefined, status: undefined };
+  } catch (refusal) {
+    if (!(refusal instanceof ElysiaCustomStatusResponse)) throw refusal;
+    return { result: refusal.response, status: refusal.code };
+  }
 }
 
 describe("adminApiKeyGuard", () => {
