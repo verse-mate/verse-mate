@@ -7,6 +7,12 @@ import { answerError, isRouteNotFound } from "../common/error-handler";
 import { batchMonitoringQueue } from "../queue/batch-monitoring.queue";
 import { EmailNotificationConsumer } from "../queue/consumers/email-notification.consumer";
 import { batchMonitoringWorker } from "../queue/queue";
+import {
+  type ReportError,
+  type WatchedWorker,
+  failStartup,
+  watchWorkerErrors,
+} from "./background-errors";
 import bullmqRedisConnection from "./bullmq-redis";
 import { type Logger, PosthogService } from "./posthog.service";
 import redisClient from "./redis-client";
@@ -44,6 +50,12 @@ const logger: Logger = {
 
 // Initialize PostHog service
 const posthogService = new PosthogService({ logger });
+
+export const reportBackgroundError: ReportError = (error, context) => {
+  posthogService.captureException(error, undefined, context);
+};
+
+export const flushErrorReports = () => posthogService.disconnect();
 
 /**
  * Helper to extract user ID from bearer token without requiring auth guard
@@ -178,7 +190,7 @@ import { type WorkerRole, runsWorkers, workerRole } from "./worker-role";
 
 export interface QueueWorkerEntry {
   name: string;
-  worker: { isRunning(): boolean; run(): unknown };
+  worker: WatchedWorker & { isRunning(): boolean; run(): unknown };
   registerCron?: () => Promise<unknown>;
 }
 
@@ -225,11 +237,13 @@ export const QUEUE_WORKERS: QueueWorkerEntry[] = [
 
 export async function startQueueWorkers(
   entries: QueueWorkerEntry[],
+  report: ReportError,
 ): Promise<void> {
   for (const entry of entries) {
     if (entry.worker.isRunning()) {
       console.log(`[QUEUE] ${entry.name} worker already running`);
     } else {
+      watchWorkerErrors(entry.worker, report);
       entry.worker.run();
       console.log(`[QUEUE] ${entry.name} worker started successfully`);
     }
@@ -238,6 +252,7 @@ export async function startQueueWorkers(
       await entry.registerCron();
     } catch (error) {
       console.error(`[QUEUE] Failed to register ${entry.name} cron:`, error);
+      report(error, { source: "cron", queue: entry.worker.name });
     }
   }
 }
@@ -308,6 +323,10 @@ export async function resumeActiveBatchMonitoring(): Promise<void> {
     }
   } catch (error) {
     console.error("[QUEUE] Error checking for active batches:", error);
+    reportBackgroundError(error, {
+      source: "startup",
+      step: "batch monitoring",
+    });
   }
 }
 
@@ -315,12 +334,15 @@ setup.onStart(() => {
   startBackgroundWork(workerRole(), {
     waitForMigrations: () =>
       waitForMigrations(imageMigrator(Database.getOrCreateConnection())),
-    startWorkers: () => startQueueWorkers(QUEUE_WORKERS),
+    startWorkers: () => startQueueWorkers(QUEUE_WORKERS, reportBackgroundError),
     resumeBatchMonitoring: resumeActiveBatchMonitoring,
-  }).catch((error) => {
-    console.error(error);
-    process.exit(1);
-  });
+  }).catch((error) =>
+    failStartup(error, {
+      report: reportBackgroundError,
+      flush: flushErrorReports,
+      exit: (code) => process.exit(code),
+    }),
+  );
 });
 
 setup.onStop(async () => {
