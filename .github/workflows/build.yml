@@ -164,15 +164,7 @@ jobs:
           node-version: 22
 
       - name: Check font files are fonts
-        run: |
-          bad=0
-          while IFS= read -r -d '' f; do
-            case "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" in
-              774f4632|774f4646|00010000|4f54544f|74727565) ;;
-              *) echo "::error file=$f::not a font file"; bad=1 ;;
-            esac
-          done < <(git ls-files -z -- '*.woff2' '*.woff' '*.ttf' '*.otf')
-          exit $bad
+        run: bun scripts/check-font-files.ts
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
