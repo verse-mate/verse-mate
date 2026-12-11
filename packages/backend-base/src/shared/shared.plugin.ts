@@ -1,6 +1,6 @@
 import { jwt as ElysiaJwt } from "@elysiajs/jwt";
 import { db as Database } from "database";
-import { Elysia } from "elysia";
+import { Elysia, ElysiaCustomStatusResponse } from "elysia";
 import { ApiError } from "../common/errors";
 
 import { answerError, isRouteNotFound } from "../common/error-handler";
@@ -78,6 +78,8 @@ const answeredErrors = new Elysia({ name: "answered-errors" }).onError(
 
 const BEARER_PREFIX = "Bearer ";
 
+const ANSWERED_REFUSALS = new Set([401, 403, 429]);
+
 const setup = new Elysia({ name: "shared" })
   .derive({ as: "global" }, ({ headers: { authorization } }) => ({
     bearer: authorization?.startsWith(BEARER_PREFIX)
@@ -96,6 +98,11 @@ const setup = new Elysia({ name: "shared" })
       if (
         code === "NOT_FOUND" &&
         (error instanceof ApiError || isRouteNotFound(error))
+      )
+        return;
+      if (
+        error instanceof ElysiaCustomStatusResponse &&
+        ANSWERED_REFUSALS.has(error.code)
       )
         return;
       if (

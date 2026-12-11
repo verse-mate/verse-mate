@@ -1,28 +1,28 @@
-import type { Context } from "elysia";
+import { status } from "elysia";
 
 import { ForbiddenError, UnauthorizedError } from "../common/errors";
 import cacheConstants from "../shared/cache.constants";
 import type { JWT, cache } from "../shared/shared.plugin";
 
+export const guardRefusal = (code: 401 | 403, message: string) =>
+  status(code, { name: "Error", message });
+
 export const authGuard = {
-  beforeHandle: async ({
+  transform: async ({
     bearer,
-    set,
     jwt,
     store: { cache },
   }: {
     bearer: string | undefined;
-    set: Context["set"];
     jwt: JWT;
     store: {
       cache: cache;
     };
-  }): Promise<Error | undefined> => {
+  }) => {
     const validBearer = await jwt.verify(bearer);
 
     if (!validBearer || !validBearer.sub) {
-      set.status = 401;
-      return new Error("Invalid bearer token");
+      throw guardRefusal(401, "Invalid bearer token");
     }
 
     const allTokens = await cache.get<string[]>(
@@ -30,8 +30,7 @@ export const authGuard = {
     );
     const validToken = allTokens?.includes(bearer ?? "");
     if (!validToken) {
-      set.status = 401;
-      return new Error("Bearer token not in redis");
+      throw guardRefusal(401, "Bearer token not in redis");
     }
   },
 };
@@ -76,6 +75,18 @@ export const authDerive = async ({
     currentUserId: validBearer.sub,
   };
 };
+
+export const requireSession =
+  (message = "Authentication required") =>
+  async (context: {
+    bearer: string | undefined;
+    jwt: JWT;
+    store: { cache: cache };
+  }) => {
+    const { currentUserId } = await authDerive(context);
+    if (!currentUserId)
+      throw status(401, new UnauthorizedError(message).toResponse());
+  };
 
 export const requireCurrentUser = (
   currentUserId: string | null,

@@ -1,7 +1,11 @@
 import type ExplanationTypeEnum from "database/src/models/public/ExplanationTypeEnum";
 import HighlightColorEnum from "database/src/models/public/HighlightColorEnum";
 import { Elysia, t } from "elysia";
-import { authDerive, requireCurrentUser } from "../auth/auth.utils";
+import {
+  authDerive,
+  requireCurrentUser,
+  requireSession,
+} from "../auth/auth.utils";
 import { createErrorHandler } from "../common/error-handler";
 import {
   NotFoundError,
@@ -368,6 +372,9 @@ const plugin = new Elysia()
           return { success: true };
         },
         {
+          transform: requireSession(
+            "Must be logged in to mark introduction as viewed",
+          ),
           params: t.Object({
             bookId: t.Numeric(),
           }),
@@ -560,6 +567,7 @@ const plugin = new Elysia()
           return { result: saveRating };
         },
         {
+          transform: requireSession(),
           body: RatingDto,
           response: {
             200: RatingSaveSchema,
@@ -583,6 +591,7 @@ const plugin = new Elysia()
           return { result: updateRating };
         },
         {
+          transform: requireSession(),
           body: RatingDto,
           response: {
             200: RatingSaveSchema,
@@ -621,6 +630,7 @@ const plugin = new Elysia()
           };
         },
         {
+          transform: requireSession(),
           body: t.Omit(RatingDto, ["rating"]),
           response: {
             200: RatingsSchema,
@@ -642,6 +652,7 @@ const plugin = new Elysia()
           return { result: saveLastChapterRead };
         },
         {
+          transform: requireSession(),
           body: t.Object({
             user_id: t.String({ format: "uuid" }),
             book_id: t.Number(),
@@ -665,6 +676,7 @@ const plugin = new Elysia()
           return { result: lastChapterReadByUser };
         },
         {
+          transform: requireSession(),
           body: t.Object({
             user_id: t.String({ format: "uuid" }),
           }),
@@ -701,6 +713,7 @@ const plugin = new Elysia()
           return { favorites };
         },
         {
+          transform: requireSession(),
           params: t.Object({ user_id: t.String({ format: "uuid" }) }),
           response: {
             200: BookmarksSchema,
@@ -735,6 +748,7 @@ const plugin = new Elysia()
           return { notes: serializedNotes };
         },
         {
+          transform: requireSession(),
           params: t.Object({ user_id: t.String({ format: "uuid" }) }),
           response: {
             200: NotesSchema,
@@ -785,6 +799,7 @@ const plugin = new Elysia()
           return { success: true, note: serializedNote };
         },
         {
+          transform: requireSession(),
           body: t.Object({
             user_id: t.String({ format: "uuid" }),
             book_id: t.Number(),
@@ -822,6 +837,7 @@ const plugin = new Elysia()
           return { success };
         },
         {
+          transform: requireSession(),
           body: t.Object({
             note_id: t.String({ format: "uuid" }),
             content: t.String({ maxLength: NOTE_CONTENT_MAX_LENGTH }),
@@ -852,6 +868,7 @@ const plugin = new Elysia()
           return { success };
         },
         {
+          transform: requireSession(),
           query: t.Object({
             note_id: t.String({ format: "uuid" }),
           }),
@@ -883,6 +900,7 @@ const plugin = new Elysia()
           return { success };
         },
         {
+          transform: requireSession(),
           body: t.Object({
             user_id: t.String({ format: "uuid" }),
             book_id: t.Number(),
@@ -923,6 +941,7 @@ const plugin = new Elysia()
           return { success };
         },
         {
+          transform: requireSession(),
           query: t.Object({
             user_id: t.String({ format: "uuid" }),
             book_id: t.String(),
@@ -963,6 +982,7 @@ const plugin = new Elysia()
           return { success };
         },
         {
+          transform: requireSession(),
           body: t.Object({
             user_id: t.String({ format: "uuid" }),
             book_id: t.Number(),
@@ -1009,6 +1029,7 @@ const plugin = new Elysia()
           return { highlights: serializedHighlights };
         },
         {
+          transform: requireSession(),
           params: t.Object({
             user_id: t.String({ format: "uuid" }),
           }),
@@ -1062,6 +1083,7 @@ const plugin = new Elysia()
           return { highlights: serializedHighlights };
         },
         {
+          transform: requireSession(),
           params: t.Object({
             user_id: t.String({ format: "uuid" }),
             book_id: t.Numeric(),
@@ -1141,6 +1163,7 @@ const plugin = new Elysia()
           };
         },
         {
+          transform: requireSession(),
           body: t.Object({
             user_id: t.String({ format: "uuid" }),
             book_id: t.Number(),
@@ -1198,6 +1221,7 @@ const plugin = new Elysia()
           return { success, highlight: null };
         },
         {
+          transform: requireSession(),
           params: t.Object({
             highlight_id: t.Number(),
           }),
@@ -1229,6 +1253,7 @@ const plugin = new Elysia()
           return { success };
         },
         {
+          transform: requireSession(),
           params: t.Object({
             highlight_id: t.Number(),
           }),
@@ -1365,6 +1390,7 @@ const plugin = new Elysia()
           return { success: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({
             theme_id: t.String(),
           }),

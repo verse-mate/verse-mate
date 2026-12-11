@@ -94,7 +94,7 @@ const plugin = new Elysia().use(shared).group("/api/version-policy", (app) =>
         return policy;
       },
       {
-        beforeHandle: [adminApiKeyGuard],
+        transform: adminApiKeyGuard,
         body: VersionPolicyBody,
       },
     ),

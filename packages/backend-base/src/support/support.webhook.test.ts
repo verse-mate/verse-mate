@@ -17,6 +17,7 @@ import SupportSenderEnum from "database/src/models/public/SupportSenderEnum";
 import SupportStatusEnum from "database/src/models/public/SupportStatusEnum";
 import { Elysia } from "elysia";
 import shared from "../shared/shared.plugin";
+import { createTestUser } from "../shared/test-helpers";
 import { SupportService } from "./services/support.service";
 import supportPlugin from "./support.plugin";
 
@@ -627,11 +628,35 @@ describe("Messages sent to Slack", () => {
 });
 
 describe("Support message limits", () => {
+  let reader: Awaited<ReturnType<typeof createTestUser>>;
+
+  beforeAll(async () => {
+    reader = await createTestUser();
+  });
+
+  beforeEach(() => {
+    spyOn(
+      slackClientOf(supportPlugin.store.supportService).chat,
+      "postMessage",
+    ).mockResolvedValue({ ok: true, ts: nextTs() } as never);
+  });
+
+  afterAll(async () => {
+    await conn
+      .deleteFrom("support_conversations")
+      .where("user_id", "=", reader.userId)
+      .execute();
+    await conn.deleteFrom("user").where("id", "=", reader.userId).execute();
+  });
+
   const send = (path: string, body: Record<string, unknown>) =>
     supportPlugin.handle(
       new Request(`http://localhost${path}`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          authorization: `Bearer ${reader.accessToken}`,
+          "content-type": "application/json",
+        },
         body: JSON.stringify(body),
       }),
     );
