@@ -39,6 +39,8 @@ async function startAs(role: WorkerRole) {
         QUEUE_WORKERS.map((entry) => ({
           ...entry,
           worker: {
+            name: entry.name,
+            on: () => {},
             isRunning: () => false,
             run: () => {
               ran.push(entry.name);
@@ -50,6 +52,7 @@ async function startAs(role: WorkerRole) {
               }
             : undefined,
         })),
+        () => {},
       ),
     resumeBatchMonitoring: async () => {},
   });
@@ -112,35 +115,53 @@ describe("the container starts only the workers its role owns", () => {
 
   it("a worker already running is not started twice", async () => {
     let runs = 0;
-    await startQueueWorkers([
-      {
-        name: "Coach intake",
-        worker: {
-          isRunning: () => true,
-          run: () => {
-            runs += 1;
+    await startQueueWorkers(
+      [
+        {
+          name: "Coach intake",
+          worker: {
+            name: "coach-intake",
+            on: () => {},
+            isRunning: () => true,
+            run: () => {
+              runs += 1;
+            },
           },
         },
-      },
-    ]);
+      ],
+      () => {},
+    );
     expect(runs).toBe(0);
   });
 
   it("a cron that fails to register does not stop the workers after it", async () => {
     const ran: string[] = [];
-    await startQueueWorkers([
-      {
-        name: "First",
-        worker: { isRunning: () => false, run: () => ran.push("First") },
-        registerCron: async () => {
-          throw new Error("redis down");
+    await startQueueWorkers(
+      [
+        {
+          name: "First",
+          worker: {
+            name: "first",
+            on: () => {},
+            isRunning: () => false,
+            run: () => ran.push("First"),
+          },
+          registerCron: async () => {
+            throw new Error("redis down");
+          },
         },
-      },
-      {
-        name: "Second",
-        worker: { isRunning: () => false, run: () => ran.push("Second") },
-      },
-    ]);
+        {
+          name: "Second",
+          worker: {
+            name: "second",
+            on: () => {},
+            isRunning: () => false,
+            run: () => ran.push("Second"),
+          },
+        },
+      ],
+      () => {},
+    );
     expect(ran).toEqual(["First", "Second"]);
   });
 });

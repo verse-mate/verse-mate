@@ -1,5 +1,5 @@
 import { Elysia, t } from "elysia";
-import { authDerive } from "../auth/auth.utils";
+import { authDerive, requireSession } from "../auth/auth.utils";
 import { createErrorHandler } from "../common/error-handler";
 import { UnauthorizedError } from "../common/errors";
 import {
@@ -50,7 +50,7 @@ const plugin = new Elysia()
   })
   .group("/support", (app) =>
     app
-      .resolve({ as: "scoped" }, authDerive)
+      .derive({ as: "scoped" }, authDerive)
       .get(
         "/conversations",
         async ({ store: { supportService }, currentUserId }) => {
@@ -95,6 +95,7 @@ const plugin = new Elysia()
           );
         },
         {
+          transform: requireSession(),
           body: CreateSupportConversationDto,
           response: {
             200: t.Object({ success: t.Boolean(), conversationId: t.String() }),
@@ -116,6 +117,7 @@ const plugin = new Elysia()
           return { messages };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String({ format: "uuid" }) }),
           response: {
             200: SupportMessagesResponseSchema,
@@ -136,6 +138,7 @@ const plugin = new Elysia()
           );
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String({ format: "uuid" }) }),
           body: CreateSupportMessageDto,
           response: {

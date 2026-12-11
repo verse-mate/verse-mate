@@ -1,5 +1,5 @@
-import { Elysia, t } from "elysia";
-import { authDerive } from "../auth/auth.utils";
+import { Elysia, status, t } from "elysia";
+import { authDerive, requireSession } from "../auth/auth.utils";
 import { clientBucket } from "../common/client-ip";
 import { isEmailAddress } from "../common/email-address";
 import { createErrorHandler } from "../common/error-handler";
@@ -101,6 +101,18 @@ const caller = (context: {
 }) =>
   context.currentUserId ??
   `ip:${clientBucket(context.request, context.server)}`;
+
+export const requireNotetaker = ({
+  headers,
+}: {
+  headers: Record<string, string | undefined>;
+}) => {
+  if (!notetakerTokenOk(headers.authorization))
+    throw status(
+      401,
+      new UnauthorizedError("Authentication required").toResponse(),
+    );
+};
 
 const coachRateLimit = createRateLimit({
   windowSeconds: 60,
@@ -396,6 +408,7 @@ const plugin = new Elysia()
           return registered;
         },
         {
+          transform: requireNotetaker,
           body: t.Object({
             classId: t.String({ maxLength: 64 }),
             startedAt: t.String({ maxLength: 40 }),
@@ -495,7 +508,7 @@ const plugin = new Elysia()
           },
         },
       )
-      .resolve({ as: "scoped" }, authDerive)
+      .derive({ as: "scoped" }, authDerive)
       .onBeforeHandle(coachRateLimit)
       .post(
         "/confirm-address/describe",
@@ -596,6 +609,7 @@ const plugin = new Elysia()
           // Validated at the boundary: a non-numeric page input is a CLIENT
           // error. Parsed as strings and coerced with Number() it reached SQL
           // as NaN and returned a 500 quoting Postgres.
+          transform: requireSession(),
           query: t.Object({
             limit: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })),
             offset: t.Optional(t.Numeric({ minimum: 0 })),
@@ -763,6 +777,7 @@ const plugin = new Elysia()
           return parts;
         },
         {
+          transform: requireSession(),
           body: UploadRequestBodySchema,
           response: {
             200: UploadPartsSchema,
@@ -789,6 +804,7 @@ const plugin = new Elysia()
           return parts;
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: UploadPartsSchema,
@@ -814,6 +830,7 @@ const plugin = new Elysia()
           return { status: done.status };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({ status: UploadViewSchema.properties.status }),
@@ -861,6 +878,7 @@ const plugin = new Elysia()
           return data;
         },
         {
+          transform: requireSession(),
           query: t.Object({ month: t.String() }),
           response: {
             200: LeaderMonthlyResponseSchema,
@@ -886,6 +904,7 @@ const plugin = new Elysia()
           return { zoomLink: saved };
         },
         {
+          transform: requireSession(),
           body: UpdateZoomLinkDto,
           response: {
             200: t.Object({ zoomLink: t.String() }),
@@ -910,6 +929,7 @@ const plugin = new Elysia()
           return { affiliatedChurch: saved };
         },
         {
+          transform: requireSession(),
           body: UpdateAffiliatedChurchDto,
           response: {
             200: t.Object({ affiliatedChurch: t.String() }),
@@ -934,6 +954,7 @@ const plugin = new Elysia()
           return { bibleCoach: saved };
         },
         {
+          transform: requireSession(),
           body: UpdateBibleCoachDto,
           response: {
             200: t.Object({ bibleCoach: t.String() }),
@@ -980,6 +1001,7 @@ const plugin = new Elysia()
           return { class: created };
         },
         {
+          transform: requireSession(),
           body: CoachClassDto,
           response: {
             200: t.Object({ class: CoachClassSchema }),
@@ -1012,6 +1034,7 @@ const plugin = new Elysia()
           return { class: updated };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: CoachClassDto,
           response: {
@@ -1045,6 +1068,7 @@ const plugin = new Elysia()
           return { success: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           // "true": the class's Zoom meeting, in the coach's connected account,
           // is deleted first (notetaker D31).
@@ -1079,6 +1103,7 @@ const plugin = new Elysia()
           return { class: updated };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: t.Object({ action: t.UnionEnum(["new", "off"]) }),
           response: {
@@ -1244,6 +1269,7 @@ const plugin = new Elysia()
           };
         },
         {
+          transform: requireSession(),
           body: t.Object({
             score: t.Union([t.Null(), t.Integer({ minimum: 1, maximum: 5 })]),
             rationale: t.String({ maxLength: 4000 }),
@@ -1282,6 +1308,7 @@ const plugin = new Elysia()
           );
         },
         {
+          transform: requireSession(),
           body: t.Object({
             firstLesson: t.Boolean(),
             score: t.Optional(
@@ -1318,6 +1345,7 @@ const plugin = new Elysia()
           );
         },
         {
+          transform: requireSession(),
           body: ImprovementsEditBodySchema,
           response: {
             200: RevisionResultSchema,
@@ -1346,6 +1374,7 @@ const plugin = new Elysia()
           );
         },
         {
+          transform: requireSession(),
           body: AmendmentBodySchema,
           response: {
             200: RevisionResultSchema,
@@ -1461,6 +1490,7 @@ const plugin = new Elysia()
           };
         },
         {
+          transform: requireSession(),
           query: t.Object({
             windowDays: t.Optional(t.Numeric({ minimum: 1, maximum: 365 })),
           }),
@@ -1507,6 +1537,7 @@ const plugin = new Elysia()
           return { attested: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({ attested: t.Boolean() }),
@@ -1538,6 +1569,7 @@ const plugin = new Elysia()
           return { attested: false };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({ attested: t.Boolean() }),
@@ -1563,6 +1595,7 @@ const plugin = new Elysia()
           return { classes };
         },
         {
+          transform: requireSession(),
           query: t.Object({ coachId: t.String({ maxLength: 200 }) }),
           response: {
             200: t.Object({ classes: t.Array(UploadClassSchema) }),
@@ -1585,6 +1618,7 @@ const plugin = new Elysia()
           };
         },
         {
+          transform: requireSession(),
           query: t.Object({
             coachId: t.Optional(t.String({ maxLength: 200 })),
           }),
@@ -1617,6 +1651,7 @@ const plugin = new Elysia()
           return parts;
         },
         {
+          transform: requireSession(),
           body: t.Composite([
             UploadRequestBodySchema,
             t.Object({
@@ -1652,6 +1687,7 @@ const plugin = new Elysia()
           return parts;
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: UploadPartsSchema,
@@ -1678,6 +1714,7 @@ const plugin = new Elysia()
           return { status: done.status };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({ status: UploadViewSchema.properties.status }),
@@ -1728,6 +1765,7 @@ const plugin = new Elysia()
           return { dismissed: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ sourceSessionId: t.String() }),
           response: {
             200: t.Object({ dismissed: t.Boolean() }),
@@ -1756,6 +1794,7 @@ const plugin = new Elysia()
           return { queued: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ sourceSessionId: t.String() }),
           response: {
             200: t.Object({ queued: t.Boolean() }),
@@ -1829,6 +1868,7 @@ const plugin = new Elysia()
           return { granted: true };
         },
         {
+          transform: requireSession(),
           body: t.Object({ email: t.String({ maxLength: 254 }) }),
           response: {
             200: t.Object({ granted: t.Boolean() }),
@@ -1855,6 +1895,7 @@ const plugin = new Elysia()
           return { revoked: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ email: t.String() }),
           response: {
             200: t.Object({ revoked: t.Boolean() }),
@@ -1910,6 +1951,7 @@ const plugin = new Elysia()
           return { reports: rows as never };
         },
         {
+          transform: requireSession(),
           query: t.Object({ month: t.Optional(t.String({ maxLength: 7 })) }),
           response: {
             200: t.Object({ reports: t.Array(MonthlyReportRowSchema) }),
@@ -1942,6 +1984,7 @@ const plugin = new Elysia()
           return { edited: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: MonthlyReportEditSchema,
           response: {
@@ -1977,6 +2020,7 @@ const plugin = new Elysia()
           return { released: true, sent: released.sent };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({ released: t.Boolean(), sent: t.Boolean() }),
@@ -2007,6 +2051,7 @@ const plugin = new Elysia()
           ).produce(body.month);
         },
         {
+          transform: requireSession(),
           body: t.Object({ month: t.String({ maxLength: 7 }) }),
           response: {
             200: t.Object({ produced: t.Number() }),
@@ -2052,6 +2097,7 @@ const plugin = new Elysia()
           return { id: saved.id };
         },
         {
+          transform: requireSession(),
           body: RotatingClassBodySchema,
           response: {
             200: t.Object({ id: t.Number() }),
@@ -2087,6 +2133,7 @@ const plugin = new Elysia()
           return { id: saved.id };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: RotatingClassBodySchema,
           response: {
@@ -2116,6 +2163,7 @@ const plugin = new Elysia()
           return { rotatingOnly: body.rotatingOnly };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: t.Object({ rotatingOnly: t.Boolean() }),
           response: {
@@ -2192,6 +2240,7 @@ const plugin = new Elysia()
           };
         },
         {
+          transform: requireSession(),
           query: t.Object({
             limit: t.Optional(
               t.Numeric({ minimum: 1, maximum: PIPELINE_FAILURES_MAX }),
@@ -2393,6 +2442,7 @@ const plugin = new Elysia()
           );
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           query: PageQuery,
           response: {
@@ -2424,6 +2474,7 @@ const plugin = new Elysia()
           return { report };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String(), reportId: t.String() }),
           response: {
             200: t.Object({ report: ReportSchema }),
@@ -2450,6 +2501,7 @@ const plugin = new Elysia()
           return trends;
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: TrendsSchema,
@@ -2486,6 +2538,7 @@ const plugin = new Elysia()
           return data;
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           query: t.Object({ month: t.String() }),
           response: {
@@ -2536,6 +2589,7 @@ const plugin = new Elysia()
           return { class: created };
         },
         {
+          transform: requireSession(),
           body: AdminCoachClassDto,
           response: {
             200: t.Object({ class: AdminCoachClassSchema }),
@@ -2562,6 +2616,7 @@ const plugin = new Elysia()
           return { class: updated };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: CoachClassDto,
           response: {
@@ -2592,6 +2647,7 @@ const plugin = new Elysia()
           return { class: updated };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: t.Object({ action: t.UnionEnum(["new", "off"]) }),
           response: {
@@ -2615,6 +2671,7 @@ const plugin = new Elysia()
           return { success: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({ success: t.Boolean() }),
@@ -2712,6 +2769,7 @@ const plugin = new Elysia()
           throw refuse("POST /coach/admin/leaders", "email-taken");
         },
         {
+          transform: requireSession(),
           body: AddLeaderDto,
           response: {
             200: t.Object({ coach: CoachSummarySchema }),
@@ -2740,6 +2798,7 @@ const plugin = new Elysia()
           return attribution;
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({
@@ -2807,6 +2866,7 @@ const plugin = new Elysia()
           };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: t.Object({
             titleMatch: t.Array(t.String({ maxLength: 100 }), {
@@ -2859,6 +2919,7 @@ const plugin = new Elysia()
           throw refuse("PUT /coach/admin/leaders/:id/email", result.refusal);
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: t.Object({
             email: t.String({ maxLength: 254 }),
@@ -2898,6 +2959,7 @@ const plugin = new Elysia()
           );
         },
         {
+          transform: requireSession(),
           params: t.Object({ sourceSessionId: t.String() }),
           body: t.Object({
             coachId: t.String({ minLength: 1 }),
@@ -2940,6 +3002,7 @@ const plugin = new Elysia()
           return { recordingUrl: saved };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String(), reportId: t.String() }),
           body: UpdateRecordingLinkDto,
           response: {
@@ -2979,6 +3042,7 @@ const plugin = new Elysia()
           return { note };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String(), reportId: t.String() }),
           body: AddNoteDto,
           response: {
@@ -3005,6 +3069,7 @@ const plugin = new Elysia()
           return coachService.getMonthly(month);
         },
         {
+          transform: requireSession(),
           query: t.Object({ month: t.String() }),
           response: {
             200: MonthlySchema,

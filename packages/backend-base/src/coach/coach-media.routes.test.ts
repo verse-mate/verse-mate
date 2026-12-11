@@ -473,8 +473,13 @@ describe("coach routes are rate limited per caller", () => {
     try {
       for (let i = 0; i < 121; i += 1) {
         const res = await app.handle(
-          new Request("http://localhost/coach/admin/pipeline-failures", {
-            headers: { "x-forwarded-for": `2001:db8:1:2::${i.toString(16)}` },
+          new Request("http://localhost/coach/confirm-address/describe", {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-forwarded-for": `2001:db8:1:2::${i.toString(16)}`,
+            },
+            body: JSON.stringify({ token: "not-a-link" }),
           }),
         );
         statuses.push(res.status);
@@ -485,7 +490,7 @@ describe("coach routes are rate limited per caller", () => {
       else process.env.TRUSTED_PROXY_HOPS = previous;
       await redisClient.delete(bucket);
     }
-    expect(statuses.slice(0, 120).every((s) => s === 401)).toBe(true);
+    expect(statuses.slice(0, 120).every((s) => s !== 429)).toBe(true);
     expect(statuses[120]).toBe(429);
   });
 });
