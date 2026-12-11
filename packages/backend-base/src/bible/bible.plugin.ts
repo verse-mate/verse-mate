@@ -691,25 +691,11 @@ const plugin = new Elysia()
         "/book/bookmarks/:user_id",
         async ({ params, currentUserId, store: { bibleService } }) => {
           const userId = requireCurrentUser(currentUserId, params.user_id);
-          console.log("=== GET /book/bookmarks/:user_id ENDPOINT ===");
-          console.log("Request params:", params);
-          console.log("Environment:", {
-            NODE_ENV: process.env.NODE_ENV,
-            API_URL: process.env.API_URL,
-            POSTGRES_URL: process.env.POSTGRES_URL
-              ? "Set (value hidden)"
-              : "Not set",
-          });
 
-          console.log("Attempting to get bookmarks for user:", params.user_id);
           const { favorites } = await bibleService.getBookmarks({
             id: userId,
           });
 
-          console.log(
-            "Successfully retrieved bookmarks, count:",
-            favorites.length,
-          );
           return { favorites };
         },
         {
@@ -726,10 +712,7 @@ const plugin = new Elysia()
         "/book/notes/:user_id",
         async ({ params, currentUserId, store: { bibleService } }) => {
           const userId = requireCurrentUser(currentUserId, params.user_id);
-          console.log("=== GET /book/notes/:user_id ENDPOINT ===");
-          console.log("Request params:", params);
 
-          console.log("Attempting to get notes for user:", params.user_id);
           const { notes } = await bibleService.getNotes({
             id: userId,
           });
@@ -761,7 +744,6 @@ const plugin = new Elysia()
         "/book/note/add",
         async ({ body, currentUserId, store: { bibleService } }) => {
           const userId = requireCurrentUser(currentUserId, body.user_id);
-          console.log("Adding note for user:", userId);
 
           const content =
             typeof body.content === "string" ? body.content.trim() : "";
@@ -821,7 +803,6 @@ const plugin = new Elysia()
         "/book/note/update",
         async ({ body, currentUserId, store: { bibleService } }) => {
           const userId = requireCurrentUser(currentUserId);
-          console.log("Updating note:", body.note_id);
 
           if (!body.note_id || !body.content) {
             console.error("Missing required fields for updating note");
@@ -853,7 +834,6 @@ const plugin = new Elysia()
         "/book/note/remove",
         async ({ query, currentUserId, store: { bibleService } }) => {
           const userId = requireCurrentUser(currentUserId);
-          console.log("Removing note - query params:", query);
 
           if (!query.note_id) {
             console.error("Missing note_id for removing note");
@@ -883,7 +863,6 @@ const plugin = new Elysia()
         "/book/bookmark/add",
         async ({ body, currentUserId, store: { bibleService } }) => {
           const userId = requireCurrentUser(currentUserId, body.user_id);
-          console.log("Adding bookmark:", body);
 
           if (!body.book_id || body.chapter_number === undefined) {
             console.error("Missing required fields for adding bookmark");
@@ -918,7 +897,6 @@ const plugin = new Elysia()
         "/book/bookmark/remove",
         async ({ query, currentUserId, store: { bibleService } }) => {
           const userId = requireCurrentUser(currentUserId, query.user_id);
-          console.log("Removing bookmark - query params:", query);
 
           const book_id = Number(query.book_id);
           const chapter_number = Number(query.chapter_number);
@@ -959,12 +937,13 @@ const plugin = new Elysia()
         "/book/bookmark/remove",
         async ({ body, request, currentUserId, store: { bibleService } }) => {
           const userId = requireCurrentUser(currentUserId, body.user_id);
-          console.log("POST method for removing bookmark:", body);
 
           // Check if this is meant to be a DELETE request
           const methodOverride = request.headers.get("x-http-method-override");
           if (methodOverride && methodOverride.toLowerCase() !== "delete") {
-            console.warn(`Unexpected method override: ${methodOverride}`);
+            console.warn(
+              `Unexpected method override: ${JSON.stringify(methodOverride.slice(0, 32))}`,
+            );
           }
 
           if (!body.book_id || body.chapter_number === undefined) {
@@ -1001,17 +980,10 @@ const plugin = new Elysia()
         "/highlights/:user_id",
         async ({ params, currentUserId, store: { bibleService } }) => {
           const userId = requireCurrentUser(currentUserId, params.user_id);
-          console.log("=== GET /highlights/:user_id ENDPOINT ===");
-          console.log("Getting all highlights for user:", params.user_id);
 
           const { highlights } = await bibleService.getUserHighlights({
             user_id: userId,
           });
-
-          console.log(
-            "Successfully retrieved highlights, count:",
-            highlights.length,
-          );
 
           // Serialize Date fields to ISO strings with fallback for null
           const serializedHighlights = highlights.map((h) => ({
@@ -1044,28 +1016,12 @@ const plugin = new Elysia()
         "/highlights/:user_id/:book_id/:chapter_number",
         async ({ params, currentUserId, store: { bibleService } }) => {
           const userId = requireCurrentUser(currentUserId, params.user_id);
-          console.log(
-            "=== GET /highlights/:user_id/:book_id/:chapter_number ENDPOINT ===",
-          );
-          console.log(
-            "Getting chapter highlights for user:",
-            params.user_id,
-            "book:",
-            params.book_id,
-            "chapter:",
-            params.chapter_number,
-          );
 
           const { highlights } = await bibleService.getChapterHighlights({
             user_id: userId,
             book_id: params.book_id,
             chapter_number: params.chapter_number,
           });
-
-          console.log(
-            "Successfully retrieved chapter highlights, count:",
-            highlights.length,
-          );
 
           // Serialize Date fields to ISO strings with fallback for null
           const serializedHighlights = highlights.map((h) => ({
@@ -1100,7 +1056,6 @@ const plugin = new Elysia()
         "/highlight/add",
         async ({ body, currentUserId, store: { bibleService } }) => {
           const userId = requireCurrentUser(currentUserId, body.user_id);
-          console.log("Adding highlight for user:", userId);
 
           if (
             !body.book_id ||
@@ -1186,12 +1141,6 @@ const plugin = new Elysia()
         "/highlight/:highlight_id",
         async ({ params, body, currentUserId, store: { bibleService } }) => {
           const userId = requireCurrentUser(currentUserId, body.user_id);
-          console.log(
-            "Updating highlight:",
-            params.highlight_id,
-            "with color:",
-            body.color,
-          );
 
           const { highlight, success } =
             await bibleService.updateHighlightColor({
@@ -1239,8 +1188,6 @@ const plugin = new Elysia()
       .delete(
         "/highlight/:highlight_id",
         async ({ params, currentUserId, store: { bibleService } }) => {
-          console.log("Deleting highlight:", params.highlight_id);
-
           if (!currentUserId) {
             throw new UnauthorizedError("Authentication required");
           }

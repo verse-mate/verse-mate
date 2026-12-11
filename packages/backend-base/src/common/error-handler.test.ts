@@ -1,9 +1,9 @@
 import { describe, expect, it, mock, spyOn } from "bun:test";
-import { Elysia, status, t } from "elysia";
+import { Elysia, ValidationError, status, t } from "elysia";
 
 import { PosthogService } from "../shared/posthog.service";
 import shared from "../shared/shared.plugin";
-import { createErrorHandler } from "./error-handler";
+import { answerError, createErrorHandler } from "./error-handler";
 import {
   InternalServerError,
   NotFoundError,
@@ -527,4 +527,31 @@ describe("what reaches error reporting", () => {
       ).toHaveLength(1);
     });
   }
+});
+
+describe("a response that fails its schema", () => {
+  it("is answered 500 without logging the response it checked", () => {
+    const secret = `note-${crypto.randomUUID()}`;
+    const error = new ValidationError(
+      "response",
+      t.Object({ notes: t.Array(t.Object({ content: t.Number() })) }),
+      { notes: [{ content: secret }] },
+    );
+    const logged = spyOn(console, "error").mockImplementation(() => {});
+    const set: { status?: number | string } = {};
+    let lines: string[];
+    try {
+      expect(answerError("bible plugin", "VALIDATION", error, set)).toEqual({
+        error: "INTERNAL_SERVER_ERROR",
+        message: "An unexpected error occurred",
+      });
+      lines = logged.mock.calls.map((args) => Bun.inspect(args));
+    } finally {
+      logged.mockRestore();
+    }
+
+    expect(set.status).toBe(500);
+    expect(lines.length).toBe(1);
+    expect(lines.filter((line) => line.includes(secret))).toEqual([]);
+  });
 });
