@@ -1,20 +1,35 @@
-import { afterEach, describe, expect, it, mock } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { EventEmitter } from "node:events";
 import { faker } from "@faker-js/faker";
 import { Queue, Worker } from "bullmq";
 
 import {
+  type ExitAfterReport,
   type ReportError,
+  WORKER_ERROR_INTERVAL_MS,
+  type WatchedWorker,
   failStartup,
   watchProcessErrors,
+  watchWorkerErrors,
 } from "./background-errors";
 import bullmqRedisConnection from "./bullmq-redis";
-import { type QueueWorkerEntry, startQueueWorkers } from "./shared.plugin";
+import {
+  type QueueWorkerEntry,
+  startBackgroundOrExit,
+  startQueueWorkers,
+} from "./shared.plugin";
 
+const JOB_TIMEOUT_MS = 20_000;
 const cleanups: (() => Promise<unknown> | unknown)[] = [];
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
+
+function silenceConsoleErrors() {
+  const silenced = spyOn(console, "error").mockImplementation(() => {});
+  cleanups.push(() => silenced.mockRestore());
+}
 
 function recorder() {
   const reports: { error: unknown; context: Record<string, unknown> }[] = [];
@@ -24,7 +39,24 @@ function recorder() {
   return { reports, report };
 }
 
-async function until(condition: () => boolean, timeoutMs = 10_000) {
+function exitRecorder() {
+  const steps: string[] = [];
+  const deps: ExitAfterReport = {
+    report: (_error, context) => {
+      steps.push(`report ${context.source}`);
+    },
+    flush: async () => {
+      await Bun.sleep(5);
+      steps.push("flush");
+    },
+    exit: (code) => {
+      steps.push(`exit ${code}`);
+    },
+  };
+  return { steps, deps };
+}
+
+async function until(condition: () => boolean, timeoutMs = 15_000) {
   const deadline = Date.now() + timeoutMs;
   while (!condition()) {
     if (Date.now() > deadline) throw new Error("condition never held");
@@ -51,26 +83,71 @@ function failingQueue(error: Error) {
 }
 
 describe("queue workers", () => {
-  it("report a job that throws, with its queue, job and attempts", async () => {
-    const thrown = new Error("the lesson video is gone");
-    const { name, queue, worker } = failingQueue(thrown);
+  it(
+    "report each failed attempt of a job, marking the last one final",
+    async () => {
+      const thrown = new Error("the lesson video is gone");
+      const { name, queue, worker } = failingQueue(thrown);
+      const { reports, report } = recorder();
+
+      await startQueueWorkers([{ name: "Test", worker }], report);
+      await queue.add("transcode", {}, { attempts: 2 });
+      await until(() => reports.length === 2);
+
+      expect(reports.map((r) => r.error)).toEqual([thrown, thrown]);
+      expect(reports.map((r) => r.context)).toEqual([
+        {
+          source: "queue",
+          queue: name,
+          job_name: "transcode",
+          job_id: expect.any(String),
+          attempts_made: 1,
+          attempts: 2,
+          final: false,
+        },
+        {
+          source: "queue",
+          queue: name,
+          job_name: "transcode",
+          job_id: expect.any(String),
+          attempts_made: 2,
+          attempts: 2,
+          final: true,
+        },
+      ]);
+    },
+    JOB_TIMEOUT_MS,
+  );
+
+  it("report a worker's own error once a minute per message", () => {
     const { reports, report } = recorder();
+    const worker = Object.assign(new EventEmitter(), {
+      name: "coach-intake",
+    }) as unknown as WatchedWorker & EventEmitter;
+    let clock = 0;
+    watchWorkerErrors(worker, report, () => clock);
 
-    await startQueueWorkers([{ name: "Test", worker }], report);
-    await queue.add("transcode", {}, { attempts: 1 });
-    await until(() => reports.length > 0);
+    const down = () => new Error("connect ECONNREFUSED");
+    worker.emit("error", down());
+    clock = WORKER_ERROR_INTERVAL_MS - 1;
+    worker.emit("error", down());
+    worker.emit("error", new Error("READONLY"));
+    clock = 2 * WORKER_ERROR_INTERVAL_MS;
+    worker.emit("error", down());
 
-    expect(reports[0].error).toBe(thrown);
-    expect(reports[0].context).toMatchObject({
+    expect(reports.map((r) => (r.error as Error).message)).toEqual([
+      "connect ECONNREFUSED",
+      "READONLY",
+      "connect ECONNREFUSED",
+    ]);
+    expect(reports[0].context).toEqual({
       source: "queue",
-      queue: name,
-      job_name: "transcode",
-      attempts_made: 1,
-      attempts: 1,
+      queue: "coach-intake",
     });
   });
 
   it("report a cron that cannot be registered", async () => {
+    silenceConsoleErrors();
     const refused = new Error("cron refused");
     const { reports, report } = recorder();
     const entry: QueueWorkerEntry = {
@@ -96,46 +173,59 @@ describe("queue workers", () => {
 
 describe("start-up", () => {
   it("reports the failure and flushes before exiting", async () => {
-    const steps: string[] = [];
-    const failure = new Error("migrations never finished");
+    silenceConsoleErrors();
+    const { steps, deps } = exitRecorder();
 
-    await failStartup(failure, {
-      report: (error, context) => {
-        expect(error).toBe(failure);
-        steps.push(`report ${context.source}`);
+    await failStartup(new Error("migrations never finished"), deps);
+
+    expect(steps).toEqual(["report startup", "flush", "exit 1"]);
+  });
+
+  it("exits through the report when the background start fails", async () => {
+    silenceConsoleErrors();
+    const { steps, deps } = exitRecorder();
+
+    await startBackgroundOrExit(
+      "worker",
+      {
+        waitForMigrations: async () => {
+          throw new Error("migrations never finished");
+        },
+        startWorkers: async () => {},
+        resumeBatchMonitoring: async () => {},
       },
-      flush: async () => {
-        steps.push("flush");
-      },
-      exit: (code) => {
-        steps.push(`exit ${code}`);
-      },
-    });
+      deps,
+    );
 
     expect(steps).toEqual(["report startup", "flush", "exit 1"]);
   });
 });
 
 describe("the process", () => {
-  it("reports an uncaught exception and an unhandled rejection", () => {
-    const { reports, report } = recorder();
-    const stop = watchProcessErrors(report);
-    cleanups.push(stop);
-    const silence = mock(() => {});
-    const original = console.error;
-    console.error = silence;
-    cleanups.push(() => {
-      console.error = original;
-    });
+  it("reports an uncaught exception, flushes, then exits 1 once", async () => {
+    silenceConsoleErrors();
+    const { steps, deps } = exitRecorder();
+    cleanups.push(watchProcessErrors(deps));
 
-    const uncaught = new Error("uncaught");
-    const rejected = new Error("rejected");
-    process.emit("uncaughtException", uncaught);
-    process.emit("unhandledRejection", rejected, Promise.resolve());
+    process.emit("uncaughtException", new Error("uncaught"));
+    process.emit("unhandledRejection", new Error("late"), Promise.resolve());
+    await until(() => steps.length === 3);
 
-    expect(reports).toEqual([
-      { error: uncaught, context: { source: "uncaughtException" } },
-      { error: rejected, context: { source: "unhandledRejection" } },
-    ]);
+    expect(steps).toEqual(["report uncaughtException", "flush", "exit 1"]);
+  });
+
+  it("reports an unhandled rejection, flushes, then exits 1", async () => {
+    silenceConsoleErrors();
+    const { steps, deps } = exitRecorder();
+    cleanups.push(watchProcessErrors(deps));
+
+    process.emit(
+      "unhandledRejection",
+      new Error("rejected"),
+      Promise.resolve(),
+    );
+    await until(() => steps.length === 3);
+
+    expect(steps).toEqual(["report unhandledRejection", "flush", "exit 1"]);
   });
 });

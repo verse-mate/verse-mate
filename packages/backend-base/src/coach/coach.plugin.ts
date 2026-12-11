@@ -102,7 +102,7 @@ const caller = (context: {
   context.currentUserId ??
   `ip:${clientBucket(context.request, context.server)}`;
 
-const requireNotetaker = ({
+export const requireNotetaker = ({
   headers,
 }: {
   headers: Record<string, string | undefined>;
@@ -508,7 +508,7 @@ const plugin = new Elysia()
           },
         },
       )
-      .resolve({ as: "scoped" }, authDerive)
+      .derive({ as: "scoped" }, authDerive)
       .onBeforeHandle(coachRateLimit)
       .post(
         "/confirm-address/describe",

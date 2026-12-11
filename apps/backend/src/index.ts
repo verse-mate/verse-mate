@@ -7,6 +7,7 @@ import bullmqRedisConnection from "backend-base/src/shared/bullmq-redis";
 import { verifyRedisOrExit } from "backend-base/src/shared/redis-startup-check";
 import { configuredRedisUrl } from "backend-base/src/shared/redis-url";
 import {
+  exitOnFailure,
   flushErrorReports,
   reportBackgroundError,
 } from "backend-base/src/shared/shared.plugin";
@@ -18,7 +19,7 @@ import { db } from "database";
 import { Elysia } from "elysia";
 import redis from "./lib/redis";
 
-watchProcessErrors(reportBackgroundError);
+watchProcessErrors(exitOnFailure);
 
 const role = workerRole();
 

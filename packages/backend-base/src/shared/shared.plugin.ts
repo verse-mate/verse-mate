@@ -8,6 +8,7 @@ import { batchMonitoringQueue } from "../queue/batch-monitoring.queue";
 import { EmailNotificationConsumer } from "../queue/consumers/email-notification.consumer";
 import { batchMonitoringWorker } from "../queue/queue";
 import {
+  type ExitAfterReport,
   type ReportError,
   type WatchedWorker,
   failStartup,
@@ -55,7 +56,16 @@ export const reportBackgroundError: ReportError = (error, context) => {
   posthogService.captureException(error, undefined, context);
 };
 
-export const flushErrorReports = () => posthogService.disconnect();
+const FLUSH_TIMEOUT_MS = 5_000;
+
+export const flushErrorReports = () =>
+  posthogService.disconnect(FLUSH_TIMEOUT_MS);
+
+export const exitOnFailure: ExitAfterReport = {
+  report: reportBackgroundError,
+  flush: flushErrorReports,
+  exit: (code) => process.exit(code),
+};
 
 /**
  * Helper to extract user ID from bearer token without requiring auth guard
@@ -330,18 +340,27 @@ export async function resumeActiveBatchMonitoring(): Promise<void> {
   }
 }
 
+export function startBackgroundOrExit(
+  role: WorkerRole,
+  steps: BackgroundSteps,
+  onFailure: ExitAfterReport,
+): Promise<void> {
+  return startBackgroundWork(role, steps).catch((error) =>
+    failStartup(error, onFailure),
+  );
+}
+
 setup.onStart(() => {
-  startBackgroundWork(workerRole(), {
-    waitForMigrations: () =>
-      waitForMigrations(imageMigrator(Database.getOrCreateConnection())),
-    startWorkers: () => startQueueWorkers(QUEUE_WORKERS, reportBackgroundError),
-    resumeBatchMonitoring: resumeActiveBatchMonitoring,
-  }).catch((error) =>
-    failStartup(error, {
-      report: reportBackgroundError,
-      flush: flushErrorReports,
-      exit: (code) => process.exit(code),
-    }),
+  startBackgroundOrExit(
+    workerRole(),
+    {
+      waitForMigrations: () =>
+        waitForMigrations(imageMigrator(Database.getOrCreateConnection())),
+      startWorkers: () =>
+        startQueueWorkers(QUEUE_WORKERS, reportBackgroundError),
+      resumeBatchMonitoring: resumeActiveBatchMonitoring,
+    },
+    exitOnFailure,
   );
 });
 

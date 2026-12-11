@@ -50,7 +50,7 @@ const plugin = new Elysia()
   })
   .group("/support", (app) =>
     app
-      .resolve({ as: "scoped" }, authDerive)
+      .derive({ as: "scoped" }, authDerive)
       .get(
         "/conversations",
         async ({ store: { supportService }, currentUserId }) => {

@@ -306,7 +306,7 @@ const plugin = new Elysia()
           },
         },
       )
-      .resolve({ as: "scoped" }, authDerive)
+      .derive({ as: "scoped" }, authDerive)
       .get(
         "/book/:bookId/introduction",
         async ({ params, query, store: { bibleService }, currentUserId }) => {

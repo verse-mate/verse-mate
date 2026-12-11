@@ -76,17 +76,16 @@ export const authDerive = async ({
   };
 };
 
-export const requireSession =
-  (message = "Authentication required") =>
-  async (context: {
-    bearer: string | undefined;
-    jwt: JWT;
-    store: { cache: cache };
-  }) => {
-    const { currentUserId } = await authDerive(context);
+export const sessionChecks = new WeakSet<object>();
+
+export const requireSession = (message = "Authentication required") => {
+  const check = ({ currentUserId }: { currentUserId: string | null }) => {
     if (!currentUserId)
       throw status(401, new UnauthorizedError(message).toResponse());
   };
+  sessionChecks.add(check);
+  return check;
+};
 
 export const requireCurrentUser = (
   currentUserId: string | null,

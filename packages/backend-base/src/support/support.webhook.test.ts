@@ -629,16 +629,21 @@ describe("Messages sent to Slack", () => {
 
 describe("Support message limits", () => {
   let reader: Awaited<ReturnType<typeof createTestUser>>;
+  let slackPost: ReturnType<typeof spyOn>;
 
   beforeAll(async () => {
     reader = await createTestUser();
   });
 
   beforeEach(() => {
-    spyOn(
+    slackPost = spyOn(
       slackClientOf(supportPlugin.store.supportService).chat,
       "postMessage",
     ).mockResolvedValue({ ok: true, ts: nextTs() } as never);
+  });
+
+  afterEach(() => {
+    slackPost.mockRestore();
   });
 
   afterAll(async () => {
@@ -662,15 +667,18 @@ describe("Support message limits", () => {
     );
 
   it.each([
-    ["/support/conversations"],
-    [`/support/conversations/${faker.string.uuid()}/messages`],
-  ])("accepts 20,000 characters and refuses more on %s", async (path) => {
-    const atLimit = await send(path, { text: "a".repeat(20_000) });
-    const overLimit = await send(path, { text: "a".repeat(20_001) });
+    ["/support/conversations", 200],
+    [`/support/conversations/${faker.string.uuid()}/messages`, 404],
+  ])(
+    "accepts 20,000 characters and refuses more on %s",
+    async (path, accepted) => {
+      const atLimit = await send(path, { text: "a".repeat(20_000) });
+      const overLimit = await send(path, { text: "a".repeat(20_001) });
 
-    expect(atLimit.status).not.toBe(422);
-    expect(overLimit.status).toBe(422);
-  });
+      expect(atLimit.status).toBe(accepted);
+      expect(overLimit.status).toBe(422);
+    },
+  );
 
   it("refuses a subject longer than the stored column", async () => {
     const res = await send("/support/conversations", {

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import crypto from "node:crypto";
 import { faker } from "@faker-js/faker";
-import type { ElysiaCustomStatusResponse } from "elysia";
+import { ElysiaCustomStatusResponse } from "elysia";
 import { adminApiKeyGuard } from "./admin-api-key";
 
 const KEY = faker.string.alphanumeric(40);
@@ -15,11 +15,8 @@ function check(key?: string) {
     });
     return { result: undefined, status: undefined };
   } catch (refusal) {
-    const { code, response } = refusal as ElysiaCustomStatusResponse<
-      number,
-      { error: string }
-    >;
-    return { result: response, status: code };
+    if (!(refusal instanceof ElysiaCustomStatusResponse)) throw refusal;
+    return { result: refusal.response, status: refusal.code };
   }
 }
 
