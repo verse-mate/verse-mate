@@ -1,7 +1,6 @@
 import { describe, expect, it, mock, spyOn } from "bun:test";
 import { Elysia, ValidationError, status, t } from "elysia";
 
-import { PosthogService } from "../shared/posthog.service";
 import shared from "../shared/shared.plugin";
 import { answerError, createErrorHandler } from "./error-handler";
 import {
@@ -473,7 +472,7 @@ for (const [name, app] of Object.entries(plugins))
 describe("what reaches error reporting", () => {
   const reported = async (withHandler: boolean, thrown: () => unknown) => {
     const captured = spyOn(
-      PosthogService.prototype,
+      shared.decorator.posthog,
       "captureException",
     ).mockImplementation(() => {});
     const quiet = [
