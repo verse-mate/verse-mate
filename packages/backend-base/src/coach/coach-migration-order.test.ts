@@ -31,6 +31,17 @@ describe("the coach migrations deploy after every migration production has run",
   });
 });
 
+describe("every migration has its own timestamp", () => {
+  it("no two migrations share a timestamp", () => {
+    const stamps = readdirSync(MIGRATIONS)
+      .filter((name) => name.endsWith(".ts"))
+      .map((name) => name.split("-")[0]);
+    expect(stamps.filter((stamp, i) => stamps.indexOf(stamp) !== i)).toEqual(
+      [],
+    );
+  });
+});
+
 describe("the coach migrations fail fast instead of making sign-ins wait", () => {
   it("the first coach migration sets a 5 s lock timeout before it touches any table, and it covers the rest of the run", async () => {
     const name = readdirSync(MIGRATIONS).find((n) => n.endsWith(FIRST_COACH));
