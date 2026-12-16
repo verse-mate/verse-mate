@@ -1,9 +1,12 @@
 import { sql } from "kysely";
 import {
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   ValidationError,
 } from "../../common/errors";
+import { FEATURE_FLAGS } from "../../feature-flags/feature-flags.registry";
+import type { FeatureFlagsService } from "../../feature-flags/feature-flags.service";
 import type { db } from "../../shared/shared.plugin";
 import { passageLabel } from "../passage-label";
 import {
@@ -136,7 +139,10 @@ function daySegments(day: DayRow, segments: SegmentRow[]) {
 export class ReadingPlansService {
   readonly repository: ReadingPlansRepository;
 
-  constructor(private readonly database: db) {
+  constructor(
+    private readonly database: db,
+    private readonly flags: Pick<FeatureFlagsService, "isOn">,
+  ) {
     this.repository = new ReadingPlansRepository(database);
   }
 
@@ -319,6 +325,16 @@ export class ReadingPlansService {
         "PLAN_ALREADY_ACTIVE",
       );
     };
+    if (
+      !(await this.repository.activeRun(userId, plan.plan_id)) &&
+      !(await this.flags.isOn(FEATURE_FLAGS.READING_PLANS, userId))
+    )
+      throw withCode(
+        new ForbiddenError(
+          "Reading Plans are not available on this account yet",
+        ),
+        "FEATURE_DISABLED",
+      );
     let opened: { subscriptionId: string; started: number } | null;
     try {
       opened = await this.conn.transaction().execute(async (trx) => {

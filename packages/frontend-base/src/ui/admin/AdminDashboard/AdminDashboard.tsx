@@ -8,6 +8,7 @@ import { BatchOperations } from "../BatchOperations/BatchOperations";
 import { DailyVerses } from "../DailyVerses";
 import { ExplanationRegeneration } from "../ExplanationRegeneration/ExplanationRegeneration";
 import { Explanations } from "../Explanations/Explanations";
+import { FeatureFlags } from "../FeatureFlags";
 import { Notifications } from "../Notifications";
 import { Playground } from "../Playground/Playground";
 import { PromptManagement } from "../PromptManagement/PromptManagement";
@@ -26,7 +27,8 @@ type AdminSection =
   | "auto-highlights"
   | "audio"
   | "daily-verses"
-  | "notifications";
+  | "notifications"
+  | "feature-flags";
 
 export const AdminDashboard = () => {
   const [activeSection, setActiveSection] = useState<AdminSection>("batch");
@@ -55,6 +57,8 @@ export const AdminDashboard = () => {
         return <DailyVerses />;
       case "notifications":
         return <Notifications />;
+      case "feature-flags":
+        return <FeatureFlags />;
       default:
         return <BatchOperations />;
     }
@@ -125,6 +129,14 @@ export const AdminDashboard = () => {
               onClick={() => setActiveSection("notifications")}
             >
               Notifications
+            </Button>
+            <Button
+              variant={
+                activeSection === "feature-flags" ? "contained" : "outlined"
+              }
+              onClick={() => setActiveSection("feature-flags")}
+            >
+              Feature flags
             </Button>
             <Button
               variant={activeSection === "users" ? "contained" : "outlined"}
