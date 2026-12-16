@@ -6,6 +6,7 @@ import { Value } from "@sinclair/typebox/value";
 import type { AiChatOptions, AiChatResponse, AiProvider } from "../shared/ai";
 import { COACH_PIPELINE_LIVE } from "./coach-cutover";
 
+import { CoachHostImportService } from "./coach-host-import.service";
 import { CoachMonthlyService } from "./coach-monthly.service";
 import { isolateTable } from "./coach-test-tables";
 import {
@@ -357,6 +358,27 @@ describe("Each Leader Gets A Monthly Summary (task 6.16)", () => {
         summary: JSON.stringify({ month: "2031-09" }),
       })
       .execute();
+    const mailer = new Mailer();
+    await service(mailer).produce("2031-09");
+    expect((await rows()).some((r) => r.coach_id === ANA)).toBe(false);
+    expect(mailer.to(EMAIL(ANA))).toEqual([]);
+  });
+
+  it("A month the host's import carried keeps the host's summary, and the pipeline sends none", async () => {
+    await sentBefore();
+    await report(ANA, "2031-09-03");
+    const answer = await new CoachHostImportService(
+      Database,
+      () => {},
+    ).importEntry(
+      {
+        slug: ANA,
+        reports: [],
+        monthlySummaries: { "2031-09": { month: "2031-09" } },
+      },
+      "admin-1",
+    );
+    expect(answer.months.added).toEqual(["2031-09"]);
     const mailer = new Mailer();
     await service(mailer).produce("2031-09");
     expect((await rows()).some((r) => r.coach_id === ANA)).toBe(false);
