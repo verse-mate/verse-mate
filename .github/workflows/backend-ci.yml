@@ -57,6 +57,31 @@ jobs:
   # Run in parallel after compile job completes
   # ============================================
 
+  migration-order:
+    name: Migration Order
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: New migrations sort after every migration on main
+        env:
+          LC_ALL: C
+        run: |
+          git fetch --no-tags --depth=1 origin main
+          last=$(git ls-tree --name-only origin/main packages/database/migrations/ | xargs -n1 basename | sort | tail -1)
+          status=0
+          for file in $(git diff --no-renames --diff-filter=A --name-only origin/main HEAD -- packages/database/migrations/); do
+            name=$(basename "$file")
+            if [[ ! "$name" > "$last" ]]; then
+              echo "::error file=$file::$name sorts before $last, which main already has. Give it a later timestamp."
+              status=1
+            fi
+          done
+          exit $status
+
   lint:
     name: Lint
     runs-on: ubuntu-latest

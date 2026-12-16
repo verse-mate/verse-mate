@@ -32,7 +32,7 @@ describe("the coach migrations deploy after every migration production has run",
 });
 
 describe("every migration has its own timestamp", () => {
-  it("no two migrations share a timestamp, so merge order cannot put a new one ahead of one production ran", () => {
+  it("no two migrations share a timestamp", () => {
     const stamps = readdirSync(MIGRATIONS)
       .filter((name) => name.endsWith(".ts"))
       .map((name) => name.split("-")[0]);
