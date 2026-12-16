@@ -49,20 +49,38 @@ export const STALE_DELIVERY_CLAIM = sql<Date>`NOW() - interval '15 minutes'`;
 type Sessions = ExpressionBuilder<Database, "coach_intake_sessions">;
 
 /**
- * The notetaker shadow (COACH_NOTETAKER_SHADOW): sessions the VerseMate
- * notetaker recorded, scored only to compare with the Fireflies recording of
- * the same class. Their ids carry the prefix, so a report row says where it
- * came from without a join.
+ * Sessions the VerseMate notetaker recorded. Their ids carry the prefix, so a
+ * report row says where it came from without a join.
  *
- * NEVER SENT. Every predicate below that leads to a leader's inbox excludes
- * them on `source`, not on `parallel_run` alone: the cutover clears
- * `parallel_run`, and a shadow session must stay unsendable after it too.
+ * A notetaker session is either a shadow (recorded while COACH_NOTETAKER_LIVE
+ * was off, scored only to compare with the Fireflies recording of the same
+ * class) or a session of record that takes the recording bot's road.
+ *
+ * A SHADOW IS NEVER SENT. `shadow` is fixed when the session is recorded, and
+ * every predicate below that leads to a leader's inbox excludes it on that
+ * column, not on `parallel_run` alone: the cutover clears `parallel_run`, and a
+ * shadow session must stay unsendable after it too.
+ *
+ * `fallback_of` names the copy of the same class meeting that goes ahead in
+ * this one's place. A copy with it set waits unretrieved and unscored, and
+ * whatever report it already has is kept unsent: only the head copy of a class
+ * meeting (`fallback_of` null) is retrieved, scored, released or delivered.
  */
 export const NOTETAKER_SOURCE = "notetaker";
 export const NOTETAKER_SESSION_PREFIX = "notetaker:";
 
-export const notNotetaker = (eb: Sessions) =>
-  eb("source", "<>", NOTETAKER_SOURCE);
+export const notShadow = (eb: Sessions) => eb("shadow", "=", false);
+
+export const headCopy = (eb: Sessions) => eb("fallback_of", "is", null);
+
+export const notWaiting = (eb: Sessions) =>
+  eb.or([
+    eb("waiting_until", "is", null),
+    eb("waiting_until", "<=", sql<Date>`NOW()`),
+  ]);
+
+export const retrievable = (eb: Sessions) =>
+  eb.and([headCopy(eb), notWaiting(eb)]);
 
 const CORRECTABLE_STATES: readonly string[] = [
   "scored",
@@ -116,6 +134,7 @@ export const awaitingLeaderCue = (eb: Sessions) =>
 export const scorable = (eb: Sessions) =>
   eb.and([
     eb("state", "=", "retained"),
+    headCopy(eb),
     eb.or([eb("coach_id", "is not", null), awaitingLeaderCue(eb)]),
   ]);
 
@@ -129,7 +148,8 @@ export const claimable = (eb: Sessions) =>
   eb.and([
     eb("release_required", "=", false),
     eb("parallel_run", "=", false),
-    notNotetaker(eb),
+    notShadow(eb),
+    headCopy(eb),
     notHeldForItsVersion(eb),
     eb.or([
       eb("state", "in", ["scored", "delivery_pending"]),
@@ -141,7 +161,8 @@ export const redeliverable = (eb: Sessions) =>
   eb.and([
     eb("report_id", "is not", null),
     eb("parallel_run", "=", false),
-    notNotetaker(eb),
+    notShadow(eb),
+    headCopy(eb),
     notHeldForItsVersion(eb),
     eb.or([eb("state", "=", "delivery_pending"), abandonedClaim(eb)]),
   ]);
@@ -157,7 +178,8 @@ export const unsentAfterPublish = (eb: Sessions) =>
 
 export const releasable = (eb: Sessions) =>
   eb.and([
-    notNotetaker(eb),
+    notShadow(eb),
+    headCopy(eb),
     eb.or([
       eb("state", "=", "scored"),
       eb.and([
@@ -169,7 +191,8 @@ export const releasable = (eb: Sessions) =>
 
 export const requeuable = (eb: Sessions) =>
   eb.and([
-    notNotetaker(eb),
+    notShadow(eb),
+    headCopy(eb),
     eb.or([
       eb("state", "=", "scoring_failed"),
       eb.and([
@@ -197,10 +220,12 @@ export const COLD_RECALL_FEEDBACK = sql<unknown>`(
 )`;
 
 // The shadow's sessions are read through its own comparison, never here: an
-// admin acting on one from this list could only be refused.
+// admin acting on one from this list could only be refused. A copy waiting
+// behind another is not stuck; it is listed by the Duplicates view.
 export const stuck = (eb: Sessions) =>
   eb.and([
-    notNotetaker(eb),
+    notShadow(eb),
+    headCopy(eb),
     eb.or([
       eb("state", "in", [
         "scoring_failed",
@@ -217,6 +242,10 @@ export const stuck = (eb: Sessions) =>
         ]),
       ]),
       eb.and([eb("coach_id", "is", null), eb.not(awaitingLeaderCue(eb))]),
+      eb.and([
+        eb("source", "=", NOTETAKER_SOURCE),
+        eb("state", "=", "retrieval_failed"),
+      ]),
       eb.and([
         eb("state", "=", "delivered"),
         eb(SKIPPED_LEADER_ADDRESS, "is not", null),

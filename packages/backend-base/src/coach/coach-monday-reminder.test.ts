@@ -153,6 +153,7 @@ describe("Leaders Without A Session In The Past Week Are Reminded To Upload (tas
   it("A notetaker shadow session is no sign the leader's session came in: the leader is still reminded", async () => {
     await session("mr-notetaker-1", "mr-ana", "2031-03-08T16:00:00Z", {
       source: "notetaker",
+      shadow: true,
       parallel_run: true,
     });
     const mailer = new Mailer();
@@ -294,6 +295,7 @@ describe("Leaders Without A Session In The Past Week Are Reminded To Upload (tas
       .execute();
     await session("mr-notetaker-2", "mr-ana", "2031-03-05T16:00:00Z", {
       source: "notetaker",
+      shadow: true,
       parallel_run: true,
     });
     const mailer = new Mailer();

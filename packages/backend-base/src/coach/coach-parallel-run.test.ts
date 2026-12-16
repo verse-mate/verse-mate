@@ -451,7 +451,7 @@ describe("Machine Scores Are Compared With The Host's During The Parallel Run", 
     await backend("notetaker:bot_parallel1", A, "2026-10-01", twelve([2]));
     await conn
       .updateTable("coach_intake_sessions")
-      .set({ source: "notetaker" })
+      .set({ source: "notetaker", shadow: true })
       .where("source_session_id", "=", "notetaker:bot_parallel1")
       .execute();
     await host(A, "2026-10-01", 78, twelve([4]));
@@ -520,7 +520,7 @@ describe("ending the parallel run at cutover", () => {
       await backend(id, A, date, twelve([4]));
       await conn
         .updateTable("coach_intake_sessions")
-        .set({ source: "notetaker" })
+        .set({ source: "notetaker", shadow: true })
         .where("source_session_id", "=", id)
         .execute();
     }
@@ -610,7 +610,7 @@ describe("a parallel-run session attributed after cutover leaves the parallel ru
     await unattributed("notetaker:bot_parallelM");
     await conn
       .updateTable("coach_intake_sessions")
-      .set({ source: "notetaker" })
+      .set({ source: "notetaker", shadow: true })
       .where("source_session_id", "like", "notetaker:bot_parallel%")
       .execute();
     await conn

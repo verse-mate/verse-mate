@@ -1,6 +1,7 @@
 import { type ArchiveDeps, pinnedFetch } from "./coach-archive.service";
 import { NOTETAKER_URL } from "./coach-notetaker";
 import { NOTETAKER_SESSION_PREFIX } from "./coach-session-state";
+import { SHARED_LABEL } from "./coach-transcript";
 import {
   type FirefliesDetailClient,
   type FirefliesTranscript,
@@ -36,6 +37,9 @@ import {
 export const COACH_NOTETAKER_SHADOW = "COACH_NOTETAKER_SHADOW";
 export const NOTETAKER_EXPORT_TOKEN = "NOTETAKER_EXPORT_TOKEN";
 export const COACH_NOTETAKER_SINCE = "COACH_NOTETAKER_SINCE";
+export const COACH_NOTETAKER_LIVE = "COACH_NOTETAKER_LIVE";
+export const COACH_NOTETAKER_HOLD_HOURS = "COACH_NOTETAKER_HOLD_HOURS";
+export const COACH_NOTETAKER_ALERT_EMAIL = "COACH_NOTETAKER_ALERT_EMAIL";
 
 export interface NotetakerShadowConfig {
   /** The gateway, no trailing slash. https, default port. */
@@ -63,19 +67,14 @@ export function notetakerSinceSetting(): string | null {
   return isCalendarDate(since) ? since : null;
 }
 
-/**
- * The shadow's settings, or null when it is off.
- *
- * Switched on but misconfigured is also null, and says why on every tick: a
- * shadow that silently records nothing reads exactly like a quiet week. An
- * unreadable COACH_NOTETAKER_SINCE keeps it off rather than falling back to
- * the whole backlog, which is the expensive mistake.
- */
-export function notetakerShadowConfig(): NotetakerShadowConfig | null {
-  const on = (process.env[COACH_NOTETAKER_SHADOW] ?? "").trim().toLowerCase();
+function notetakerConnection(
+  flag: string,
+  tag: string,
+): NotetakerShadowConfig | null {
+  const on = (process.env[flag] ?? "").trim().toLowerCase();
   if (on !== "true") return null;
   const off = (why: string) => {
-    console.error(`[COACH-NOTETAKER-SHADOW] on, but not running: ${why}`);
+    console.error(`[${tag}] on, but not running: ${why}`);
     return null;
   };
   const url = (process.env[NOTETAKER_URL] ?? "").trim().replace(/\/+$/, "");
@@ -101,6 +100,42 @@ export function notetakerShadowConfig(): NotetakerShadowConfig | null {
     token,
     since,
   };
+}
+
+/**
+ * The shadow's settings, or null when it is off.
+ *
+ * Switched on but misconfigured is also null, and says why on every tick: a
+ * shadow that silently records nothing reads exactly like a quiet week. An
+ * unreadable COACH_NOTETAKER_SINCE keeps it off rather than falling back to
+ * the whole backlog, which is the expensive mistake.
+ */
+export function notetakerShadowConfig(): NotetakerShadowConfig | null {
+  return notetakerConnection(COACH_NOTETAKER_SHADOW, "COACH_NOTETAKER_SHADOW");
+}
+
+/**
+ * The live switch's settings, or null when it is off. It needs the shadow's
+ * connection settings and a start date, so turning it on never delivers the
+ * gateway's backlog; without them it counts as off and says why on every run.
+ */
+export function notetakerLiveConfig(): NotetakerShadowConfig | null {
+  return notetakerConnection(COACH_NOTETAKER_LIVE, "COACH_NOTETAKER_LIVE");
+}
+
+export const DEFAULT_HOLD_HOURS = 6;
+
+/** How long a Fireflies copy waits for the notetaker's; 6 when unreadable. */
+export function notetakerHoldHours(): number {
+  const hours = Number((process.env[COACH_NOTETAKER_HOLD_HOURS] ?? "").trim());
+  return Number.isFinite(hours) && hours > 0 ? hours : DEFAULT_HOLD_HOURS;
+}
+
+export function notetakerAlertEmail(): string | null {
+  const email = (process.env[COACH_NOTETAKER_ALERT_EMAIL] ?? "")
+    .trim()
+    .toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : null;
 }
 
 /** Export folder names: no dot, no slash, nothing that walks a path. */
@@ -141,6 +176,9 @@ interface Utterance {
 }
 
 const seconds = (ms: number) => Math.round(ms) / 1000;
+
+const isSharedLabel = (name: string) =>
+  name.trim().toLowerCase() === "participant";
 
 export class NotetakerExportsClient implements FirefliesDetailClient {
   private listed: Promise<FirefliesTranscript[]> | null = null;
@@ -222,6 +260,7 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
           organizer_email: null,
           dateString,
           duration: num(raw.duration_min),
+          classId: str(raw.class_id) || (num(raw.class_id)?.toString() ?? null),
         });
       }
       return out.sort((a, b) =>
@@ -293,7 +332,10 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
       const name = str(u.speaker_name).trim();
       const key = str(u.speaker_uuid).trim() || `name:${name.toLowerCase()}`;
       if (!pseudonyms.has(key)) {
-        pseudonyms.set(key, `speaker-${pseudonyms.size + 1}`);
+        pseudonyms.set(
+          key,
+          isSharedLabel(name) ? SHARED_LABEL : `speaker-${pseudonyms.size + 1}`,
+        );
         names.set(key, name);
       }
       if (u.speaker_is_host === true) hosts.add(key);
@@ -321,6 +363,9 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
         index,
         speakerId: pseudonyms.get(s.key) as string,
         isLeader: leaders.has(s.key),
+        ...(pseudonyms.get(s.key) === SHARED_LABEL
+          ? { sharedLabel: true }
+          : {}),
         text: s.text,
         start_time: at,
         end_time:
@@ -337,6 +382,7 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
       organizer_email: null,
       dateString: str(meta.date_string),
       duration: num(meta.duration_min),
+      classId: str(meta.class_id) || (num(meta.class_id)?.toString() ?? null),
       meeting_link: str(meta.meeting_url) || null,
       audio_url: null,
       video_url: `${this.cfg.url}${folder}/recording.mp4`,

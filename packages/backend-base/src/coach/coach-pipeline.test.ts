@@ -1201,6 +1201,7 @@ describe("a retained session reaches a delivered report", () => {
       .values({
         source_session_id: "notetaker:bot_pipe_prior",
         source: "notetaker",
+        shadow: true,
         coach_id: COACH,
         matched_by: "title_match",
         title: "t",

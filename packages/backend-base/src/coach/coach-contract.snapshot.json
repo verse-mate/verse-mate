@@ -229,6 +229,18 @@
       "already-delivered": {
         "status": 409,
         "message": "The upload's report was already delivered, so the recording-bot session cannot replace it"
+      },
+      "shown-to-leader": {
+        "status": 409,
+        "message": "A leader can already see the copy of record's report, so another copy cannot replace it"
+      },
+      "notetaker-off": {
+        "status": 409,
+        "message": "The notetaker's copies cannot become the copy of record while the notetaker switch is off"
+      },
+      "copy-of-record": {
+        "status": 409,
+        "message": "That copy is already the copy of record of its class meeting"
       }
     },
     "POST /coach/admin/classes": {
@@ -492,6 +504,10 @@
         "status": 404,
         "message": "No report held for review"
       },
+      "superseded": {
+        "status": 409,
+        "message": "This is not the copy of record of its class meeting: only the copy of record is released, requeued, redelivered or re-shared"
+      },
       "parallel-run-session": {
         "status": 409,
         "message": "This session was observed during the parallel run: it is kept for admin comparison and never sent"
@@ -510,12 +526,20 @@
         "status": 409,
         "message": "This session was observed during the parallel run: it is kept for admin comparison and never sent"
       },
+      "superseded": {
+        "status": 409,
+        "message": "This is not the copy of record of its class meeting: only the copy of record is released, requeued, redelivered or re-shared"
+      },
       "not-parked": {
         "status": 404,
         "message": "No parked session"
       }
     },
     "POST /coach/admin/reshares/:sourceSessionId/send": {
+      "superseded": {
+        "status": 409,
+        "message": "This is not the copy of record of its class meeting: only the copy of record is released, requeued, redelivered or re-shared"
+      },
       "parallel-run": {
         "status": 409,
         "message": "The pipeline is in its parallel run: nothing is sent until cutover"
@@ -4935,6 +4959,10 @@
                       {
                         "const": "upload",
                         "type": "string"
+                      },
+                      {
+                        "const": "notetaker",
+                        "type": "string"
                       }
                     ]
                   },
@@ -4982,6 +5010,10 @@
                       },
                       {
                         "const": "host-report",
+                        "type": "string"
+                      },
+                      {
+                        "const": "another-copy",
                         "type": "string"
                       }
                     ]

@@ -249,7 +249,13 @@ export class CoachArchiveService {
     const conn = this.db.getOrCreateConnection();
     const session = await conn
       .selectFrom("coach_intake_sessions")
-      .select(["source_session_id", "coach_id", "rotating_class_id"])
+      .select([
+        "source_session_id",
+        "coach_id",
+        "rotating_class_id",
+        "class_key",
+        "source",
+      ])
       .where("source_session_id", "=", sourceSessionId)
       .executeTakeFirst();
     if (!session) return { retained: false, reason: "unknown-session" };
@@ -379,11 +385,21 @@ export class CoachArchiveService {
         state: "retained",
         retry_count: 0,
         meeting_link: detail.meeting_link ?? null,
-        class_key: await botClassKey(writer, {
-          coachId: session.coach_id,
-          rotatingClassId: session.rotating_class_id,
-          meetingLink: detail.meeting_link ?? null,
-        }),
+        class_key:
+          session.source === "notetaker"
+            ? session.class_key ??
+              (detail.classId && session.rotating_class_id === null
+                ? `class:${detail.classId}`
+                : await botClassKey(writer, {
+                    coachId: session.coach_id,
+                    rotatingClassId: session.rotating_class_id,
+                    meetingLink: detail.meeting_link ?? null,
+                  }))
+            : await botClassKey(writer, {
+                coachId: session.coach_id,
+                rotatingClassId: session.rotating_class_id,
+                meetingLink: detail.meeting_link ?? null,
+              }),
         updated_at: sql`NOW()`,
       })
       .where("source_session_id", "=", sourceSessionId)

@@ -120,7 +120,12 @@ describe("recordings are bounded per leader", () => {
       await seed(A, n);
       await conn
         .updateTable("coach_intake_sessions")
-        .set({ source: "notetaker", parallel_run: true, state: "scored" })
+        .set({
+          source: "notetaker",
+          shadow: true,
+          parallel_run: true,
+          state: "scored",
+        })
         .where("source_session_id", "=", `ff-${A}-${n}`)
         .execute();
     };

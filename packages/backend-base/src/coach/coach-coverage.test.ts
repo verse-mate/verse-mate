@@ -151,6 +151,7 @@ describe("bot coverage is OBSERVED, never inferred from configuration", () => {
       .values({
         source_session_id: "notetaker:bot_cov-silent",
         source: "notetaker",
+        shadow: true,
         coach_id: "cov-silent",
         matched_by: "title_match",
         title: "s",
@@ -198,6 +199,7 @@ describe("bot coverage is OBSERVED, never inferred from configuration", () => {
         .values({
           source_session_id: shadowId,
           source: "notetaker",
+          shadow: true,
           coach_id: null,
           rotating_class_id: saved.id,
           matched_by: "rotating_class",

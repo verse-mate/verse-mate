@@ -41,6 +41,7 @@ const exportsList = [
     participants: NAMES,
     speakers: NAMES,
     source: "notetaker",
+    class_id: 12,
   },
   {
     bot: "bot_AbC123",
@@ -306,6 +307,7 @@ describe("the notetaker's exports read as the bot's transcripts", () => {
         title: "Philippians, Lesson 4",
         host_email: null,
         organizer_email: null,
+        classId: null,
         dateString: "2026-11-13T01:00:00.000Z",
         duration: 61.5,
       },
@@ -314,6 +316,7 @@ describe("the notetaker's exports read as the bot's transcripts", () => {
         title: "Philippians, Lesson 5",
         host_email: null,
         organizer_email: null,
+        classId: "12",
         dateString: "2026-11-20T01:00:00.000Z",
         duration: 58,
       },
