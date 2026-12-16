@@ -1,0 +1,6497 @@
+{
+  "slug": "bible-in-90-days",
+  "title": "Bible in 90 Days",
+  "description": "Read the whole Bible in canonical order, from Genesis to Revelation, in 90 days of about the same length, around 13 chapters a day.",
+  "language_code": "en",
+  "duration_days": 90,
+  "cover_style": "ink",
+  "publisher_name": "VerseMate",
+  "publisher_url": null,
+  "days": [
+    {
+      "day_number": 1,
+      "title": "Genesis 1-13",
+      "segments": [
+        {
+          "book_id": 1,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 13,
+          "chapter_end": 13
+        }
+      ]
+    },
+    {
+      "day_number": 2,
+      "title": "Genesis 14-25",
+      "segments": [
+        {
+          "book_id": 1,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 25,
+          "chapter_end": 25
+        }
+      ]
+    },
+    {
+      "day_number": 3,
+      "title": "Genesis 26-35",
+      "segments": [
+        {
+          "book_id": 1,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 29,
+          "chapter_end": 29
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 30,
+          "chapter_end": 30
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 31,
+          "chapter_end": 31
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 32,
+          "chapter_end": 32
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 33,
+          "chapter_end": 33
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 34,
+          "chapter_end": 34
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 35,
+          "chapter_end": 35
+        }
+      ]
+    },
+    {
+      "day_number": 4,
+      "title": "Genesis 36-45",
+      "segments": [
+        {
+          "book_id": 1,
+          "chapter_start": 36,
+          "chapter_end": 36
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 37,
+          "chapter_end": 37
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 38,
+          "chapter_end": 38
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 39,
+          "chapter_end": 39
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 40,
+          "chapter_end": 40
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 41,
+          "chapter_end": 41
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 42,
+          "chapter_end": 42
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 43,
+          "chapter_end": 43
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 44,
+          "chapter_end": 44
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 45,
+          "chapter_end": 45
+        }
+      ]
+    },
+    {
+      "day_number": 5,
+      "title": "Genesis 46-50, Exodus 1-8",
+      "segments": [
+        {
+          "book_id": 1,
+          "chapter_start": 46,
+          "chapter_end": 46
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 47,
+          "chapter_end": 47
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 48,
+          "chapter_end": 48
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 49,
+          "chapter_end": 49
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 50,
+          "chapter_end": 50
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 8,
+          "chapter_end": 8
+        }
+      ]
+    },
+    {
+      "day_number": 6,
+      "title": "Exodus 9-20",
+      "segments": [
+        {
+          "book_id": 2,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 20,
+          "chapter_end": 20
+        }
+      ]
+    },
+    {
+      "day_number": 7,
+      "title": "Exodus 21-30",
+      "segments": [
+        {
+          "book_id": 2,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 29,
+          "chapter_end": 29
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 30,
+          "chapter_end": 30
+        }
+      ]
+    },
+    {
+      "day_number": 8,
+      "title": "Exodus 31-40, Leviticus 1",
+      "segments": [
+        {
+          "book_id": 2,
+          "chapter_start": 31,
+          "chapter_end": 31
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 32,
+          "chapter_end": 32
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 33,
+          "chapter_end": 33
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 34,
+          "chapter_end": 34
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 35,
+          "chapter_end": 35
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 36,
+          "chapter_end": 36
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 37,
+          "chapter_end": 37
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 38,
+          "chapter_end": 38
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 39,
+          "chapter_end": 39
+        },
+        {
+          "book_id": 2,
+          "chapter_start": 40,
+          "chapter_end": 40
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 1,
+          "chapter_end": 1
+        }
+      ]
+    },
+    {
+      "day_number": 9,
+      "title": "Leviticus 2-13",
+      "segments": [
+        {
+          "book_id": 3,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 13,
+          "chapter_end": 13
+        }
+      ]
+    },
+    {
+      "day_number": 10,
+      "title": "Leviticus 14-24",
+      "segments": [
+        {
+          "book_id": 3,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 24,
+          "chapter_end": 24
+        }
+      ]
+    },
+    {
+      "day_number": 11,
+      "title": "Leviticus 25-27, Numbers 1-5",
+      "segments": [
+        {
+          "book_id": 3,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 3,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 5,
+          "chapter_end": 5
+        }
+      ]
+    },
+    {
+      "day_number": 12,
+      "title": "Numbers 6-15",
+      "segments": [
+        {
+          "book_id": 4,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 15,
+          "chapter_end": 15
+        }
+      ]
+    },
+    {
+      "day_number": 13,
+      "title": "Numbers 16-26",
+      "segments": [
+        {
+          "book_id": 4,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 26,
+          "chapter_end": 26
+        }
+      ]
+    },
+    {
+      "day_number": 14,
+      "title": "Numbers 27-36",
+      "segments": [
+        {
+          "book_id": 4,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 29,
+          "chapter_end": 29
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 30,
+          "chapter_end": 30
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 31,
+          "chapter_end": 31
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 32,
+          "chapter_end": 32
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 33,
+          "chapter_end": 33
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 34,
+          "chapter_end": 34
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 35,
+          "chapter_end": 35
+        },
+        {
+          "book_id": 4,
+          "chapter_start": 36,
+          "chapter_end": 36
+        }
+      ]
+    },
+    {
+      "day_number": 15,
+      "title": "Deuteronomy 1-11",
+      "segments": [
+        {
+          "book_id": 5,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 11,
+          "chapter_end": 11
+        }
+      ]
+    },
+    {
+      "day_number": 16,
+      "title": "Deuteronomy 12-26",
+      "segments": [
+        {
+          "book_id": 5,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 26,
+          "chapter_end": 26
+        }
+      ]
+    },
+    {
+      "day_number": 17,
+      "title": "Deuteronomy 27-34, Joshua 1-4",
+      "segments": [
+        {
+          "book_id": 5,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 29,
+          "chapter_end": 29
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 30,
+          "chapter_end": 30
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 31,
+          "chapter_end": 31
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 32,
+          "chapter_end": 32
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 33,
+          "chapter_end": 33
+        },
+        {
+          "book_id": 5,
+          "chapter_start": 34,
+          "chapter_end": 34
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 4,
+          "chapter_end": 4
+        }
+      ]
+    },
+    {
+      "day_number": 18,
+      "title": "Joshua 5-16",
+      "segments": [
+        {
+          "book_id": 6,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 16,
+          "chapter_end": 16
+        }
+      ]
+    },
+    {
+      "day_number": 19,
+      "title": "Joshua 17-24, Judges 1-4",
+      "segments": [
+        {
+          "book_id": 6,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 6,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 4,
+          "chapter_end": 4
+        }
+      ]
+    },
+    {
+      "day_number": 20,
+      "title": "Judges 5-16",
+      "segments": [
+        {
+          "book_id": 7,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 16,
+          "chapter_end": 16
+        }
+      ]
+    },
+    {
+      "day_number": 21,
+      "title": "Judges 17-21, Ruth 1-4, 1 Samuel 1-5",
+      "segments": [
+        {
+          "book_id": 7,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 7,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 8,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 8,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 8,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 8,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 5,
+          "chapter_end": 5
+        }
+      ]
+    },
+    {
+      "day_number": 22,
+      "title": "1 Samuel 6-17",
+      "segments": [
+        {
+          "book_id": 9,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 17,
+          "chapter_end": 17
+        }
+      ]
+    },
+    {
+      "day_number": 23,
+      "title": "1 Samuel 18-31",
+      "segments": [
+        {
+          "book_id": 9,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 29,
+          "chapter_end": 29
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 30,
+          "chapter_end": 30
+        },
+        {
+          "book_id": 9,
+          "chapter_start": 31,
+          "chapter_end": 31
+        }
+      ]
+    },
+    {
+      "day_number": 24,
+      "title": "2 Samuel 1-13",
+      "segments": [
+        {
+          "book_id": 10,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 13,
+          "chapter_end": 13
+        }
+      ]
+    },
+    {
+      "day_number": 25,
+      "title": "2 Samuel 14-23",
+      "segments": [
+        {
+          "book_id": 10,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 10,
+          "chapter_start": 23,
+          "chapter_end": 23
+        }
+      ]
+    },
+    {
+      "day_number": 26,
+      "title": "2 Samuel 24, 1 Kings 1-8",
+      "segments": [
+        {
+          "book_id": 10,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 8,
+          "chapter_end": 8
+        }
+      ]
+    },
+    {
+      "day_number": 27,
+      "title": "1 Kings 9-19",
+      "segments": [
+        {
+          "book_id": 11,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 19,
+          "chapter_end": 19
+        }
+      ]
+    },
+    {
+      "day_number": 28,
+      "title": "1 Kings 20-22, 2 Kings 1-8",
+      "segments": [
+        {
+          "book_id": 11,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 11,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 8,
+          "chapter_end": 8
+        }
+      ]
+    },
+    {
+      "day_number": 29,
+      "title": "2 Kings 9-19",
+      "segments": [
+        {
+          "book_id": 12,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 19,
+          "chapter_end": 19
+        }
+      ]
+    },
+    {
+      "day_number": 30,
+      "title": "2 Kings 20-25, 1 Chronicles 1-5",
+      "segments": [
+        {
+          "book_id": 12,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 12,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 5,
+          "chapter_end": 5
+        }
+      ]
+    },
+    {
+      "day_number": 31,
+      "title": "1 Chronicles 6-15",
+      "segments": [
+        {
+          "book_id": 13,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 15,
+          "chapter_end": 15
+        }
+      ]
+    },
+    {
+      "day_number": 32,
+      "title": "1 Chronicles 16-28",
+      "segments": [
+        {
+          "book_id": 13,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 13,
+          "chapter_start": 28,
+          "chapter_end": 28
+        }
+      ]
+    },
+    {
+      "day_number": 33,
+      "title": "1 Chronicles 29, 2 Chronicles 1-16",
+      "segments": [
+        {
+          "book_id": 13,
+          "chapter_start": 29,
+          "chapter_end": 29
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 16,
+          "chapter_end": 16
+        }
+      ]
+    },
+    {
+      "day_number": 34,
+      "title": "2 Chronicles 17-31",
+      "segments": [
+        {
+          "book_id": 14,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 29,
+          "chapter_end": 29
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 30,
+          "chapter_end": 30
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 31,
+          "chapter_end": 31
+        }
+      ]
+    },
+    {
+      "day_number": 35,
+      "title": "2 Chronicles 32-36, Ezra 1-8",
+      "segments": [
+        {
+          "book_id": 14,
+          "chapter_start": 32,
+          "chapter_end": 32
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 33,
+          "chapter_end": 33
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 34,
+          "chapter_end": 34
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 35,
+          "chapter_end": 35
+        },
+        {
+          "book_id": 14,
+          "chapter_start": 36,
+          "chapter_end": 36
+        },
+        {
+          "book_id": 15,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 15,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 15,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 15,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 15,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 15,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 15,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 15,
+          "chapter_start": 8,
+          "chapter_end": 8
+        }
+      ]
+    },
+    {
+      "day_number": 36,
+      "title": "Ezra 9-10, Nehemiah 1-10",
+      "segments": [
+        {
+          "book_id": 15,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 15,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 16,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 16,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 16,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 16,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 16,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 16,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 16,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 16,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 16,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 16,
+          "chapter_start": 10,
+          "chapter_end": 10
+        }
+      ]
+    },
+    {
+      "day_number": 37,
+      "title": "Nehemiah 11-13, Esther 1-10, Job 1-3",
+      "segments": [
+        {
+          "book_id": 16,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 16,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 16,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 17,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 17,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 17,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 17,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 17,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 17,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 17,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 17,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 17,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 17,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 3,
+          "chapter_end": 3
+        }
+      ]
+    },
+    {
+      "day_number": 38,
+      "title": "Job 4-17",
+      "segments": [
+        {
+          "book_id": 18,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 17,
+          "chapter_end": 17
+        }
+      ]
+    },
+    {
+      "day_number": 39,
+      "title": "Job 18-31",
+      "segments": [
+        {
+          "book_id": 18,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 29,
+          "chapter_end": 29
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 30,
+          "chapter_end": 30
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 31,
+          "chapter_end": 31
+        }
+      ]
+    },
+    {
+      "day_number": 40,
+      "title": "Job 32-42, Psalms 1-5",
+      "segments": [
+        {
+          "book_id": 18,
+          "chapter_start": 32,
+          "chapter_end": 32
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 33,
+          "chapter_end": 33
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 34,
+          "chapter_end": 34
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 35,
+          "chapter_end": 35
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 36,
+          "chapter_end": 36
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 37,
+          "chapter_end": 37
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 38,
+          "chapter_end": 38
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 39,
+          "chapter_end": 39
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 40,
+          "chapter_end": 40
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 41,
+          "chapter_end": 41
+        },
+        {
+          "book_id": 18,
+          "chapter_start": 42,
+          "chapter_end": 42
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 5,
+          "chapter_end": 5
+        }
+      ]
+    },
+    {
+      "day_number": 41,
+      "title": "Psalms 6-30",
+      "segments": [
+        {
+          "book_id": 19,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 29,
+          "chapter_end": 29
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 30,
+          "chapter_end": 30
+        }
+      ]
+    },
+    {
+      "day_number": 42,
+      "title": "Psalms 31-50",
+      "segments": [
+        {
+          "book_id": 19,
+          "chapter_start": 31,
+          "chapter_end": 31
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 32,
+          "chapter_end": 32
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 33,
+          "chapter_end": 33
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 34,
+          "chapter_end": 34
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 35,
+          "chapter_end": 35
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 36,
+          "chapter_end": 36
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 37,
+          "chapter_end": 37
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 38,
+          "chapter_end": 38
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 39,
+          "chapter_end": 39
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 40,
+          "chapter_end": 40
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 41,
+          "chapter_end": 41
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 42,
+          "chapter_end": 42
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 43,
+          "chapter_end": 43
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 44,
+          "chapter_end": 44
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 45,
+          "chapter_end": 45
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 46,
+          "chapter_end": 46
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 47,
+          "chapter_end": 47
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 48,
+          "chapter_end": 48
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 49,
+          "chapter_end": 49
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 50,
+          "chapter_end": 50
+        }
+      ]
+    },
+    {
+      "day_number": 43,
+      "title": "Psalms 51-73",
+      "segments": [
+        {
+          "book_id": 19,
+          "chapter_start": 51,
+          "chapter_end": 51
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 52,
+          "chapter_end": 52
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 53,
+          "chapter_end": 53
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 54,
+          "chapter_end": 54
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 55,
+          "chapter_end": 55
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 56,
+          "chapter_end": 56
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 57,
+          "chapter_end": 57
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 58,
+          "chapter_end": 58
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 59,
+          "chapter_end": 59
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 60,
+          "chapter_end": 60
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 61,
+          "chapter_end": 61
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 62,
+          "chapter_end": 62
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 63,
+          "chapter_end": 63
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 64,
+          "chapter_end": 64
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 65,
+          "chapter_end": 65
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 66,
+          "chapter_end": 66
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 67,
+          "chapter_end": 67
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 68,
+          "chapter_end": 68
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 69,
+          "chapter_end": 69
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 70,
+          "chapter_end": 70
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 71,
+          "chapter_end": 71
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 72,
+          "chapter_end": 72
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 73,
+          "chapter_end": 73
+        }
+      ]
+    },
+    {
+      "day_number": 44,
+      "title": "Psalms 74-90",
+      "segments": [
+        {
+          "book_id": 19,
+          "chapter_start": 74,
+          "chapter_end": 74
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 75,
+          "chapter_end": 75
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 76,
+          "chapter_end": 76
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 77,
+          "chapter_end": 77
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 78,
+          "chapter_end": 78
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 79,
+          "chapter_end": 79
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 80,
+          "chapter_end": 80
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 81,
+          "chapter_end": 81
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 82,
+          "chapter_end": 82
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 83,
+          "chapter_end": 83
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 84,
+          "chapter_end": 84
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 85,
+          "chapter_end": 85
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 86,
+          "chapter_end": 86
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 87,
+          "chapter_end": 87
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 88,
+          "chapter_end": 88
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 89,
+          "chapter_end": 89
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 90,
+          "chapter_end": 90
+        }
+      ]
+    },
+    {
+      "day_number": 45,
+      "title": "Psalms 91-107",
+      "segments": [
+        {
+          "book_id": 19,
+          "chapter_start": 91,
+          "chapter_end": 91
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 92,
+          "chapter_end": 92
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 93,
+          "chapter_end": 93
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 94,
+          "chapter_end": 94
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 95,
+          "chapter_end": 95
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 96,
+          "chapter_end": 96
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 97,
+          "chapter_end": 97
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 98,
+          "chapter_end": 98
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 99,
+          "chapter_end": 99
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 100,
+          "chapter_end": 100
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 101,
+          "chapter_end": 101
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 102,
+          "chapter_end": 102
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 103,
+          "chapter_end": 103
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 104,
+          "chapter_end": 104
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 105,
+          "chapter_end": 105
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 106,
+          "chapter_end": 106
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 107,
+          "chapter_end": 107
+        }
+      ]
+    },
+    {
+      "day_number": 46,
+      "title": "Psalms 108-121",
+      "segments": [
+        {
+          "book_id": 19,
+          "chapter_start": 108,
+          "chapter_end": 108
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 109,
+          "chapter_end": 109
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 110,
+          "chapter_end": 110
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 111,
+          "chapter_end": 111
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 112,
+          "chapter_end": 112
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 113,
+          "chapter_end": 113
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 114,
+          "chapter_end": 114
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 115,
+          "chapter_end": 115
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 116,
+          "chapter_end": 116
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 117,
+          "chapter_end": 117
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 118,
+          "chapter_end": 118
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 119,
+          "chapter_end": 119
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 120,
+          "chapter_end": 120
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 121,
+          "chapter_end": 121
+        }
+      ]
+    },
+    {
+      "day_number": 47,
+      "title": "Psalms 122-150, Proverbs 1",
+      "segments": [
+        {
+          "book_id": 19,
+          "chapter_start": 122,
+          "chapter_end": 122
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 123,
+          "chapter_end": 123
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 124,
+          "chapter_end": 124
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 125,
+          "chapter_end": 125
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 126,
+          "chapter_end": 126
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 127,
+          "chapter_end": 127
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 128,
+          "chapter_end": 128
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 129,
+          "chapter_end": 129
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 130,
+          "chapter_end": 130
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 131,
+          "chapter_end": 131
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 132,
+          "chapter_end": 132
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 133,
+          "chapter_end": 133
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 134,
+          "chapter_end": 134
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 135,
+          "chapter_end": 135
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 136,
+          "chapter_end": 136
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 137,
+          "chapter_end": 137
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 138,
+          "chapter_end": 138
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 139,
+          "chapter_end": 139
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 140,
+          "chapter_end": 140
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 141,
+          "chapter_end": 141
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 142,
+          "chapter_end": 142
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 143,
+          "chapter_end": 143
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 144,
+          "chapter_end": 144
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 145,
+          "chapter_end": 145
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 146,
+          "chapter_end": 146
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 147,
+          "chapter_end": 147
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 148,
+          "chapter_end": 148
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 149,
+          "chapter_end": 149
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 150,
+          "chapter_end": 150
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 1,
+          "chapter_end": 1
+        }
+      ]
+    },
+    {
+      "day_number": 48,
+      "title": "Proverbs 2-13",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 13,
+          "chapter_end": 13
+        }
+      ]
+    },
+    {
+      "day_number": 49,
+      "title": "Proverbs 14-24",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 24,
+          "chapter_end": 24
+        }
+      ]
+    },
+    {
+      "day_number": 50,
+      "title": "Proverbs 25-31, Ecclesiastes 1-7",
+      "segments": [
+        {
+          "book_id": 20,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 29,
+          "chapter_end": 29
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 30,
+          "chapter_end": 30
+        },
+        {
+          "book_id": 20,
+          "chapter_start": 31,
+          "chapter_end": 31
+        },
+        {
+          "book_id": 21,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 21,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 21,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 21,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 21,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 21,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 21,
+          "chapter_start": 7,
+          "chapter_end": 7
+        }
+      ]
+    },
+    {
+      "day_number": 51,
+      "title": "Ecclesiastes 8-12, Song of Solomon 1-8, Isaiah 1-7",
+      "segments": [
+        {
+          "book_id": 21,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 21,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 21,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 21,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 21,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 22,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 22,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 22,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 22,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 22,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 22,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 22,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 22,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 7,
+          "chapter_end": 7
+        }
+      ]
+    },
+    {
+      "day_number": 52,
+      "title": "Isaiah 8-26",
+      "segments": [
+        {
+          "book_id": 23,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 26,
+          "chapter_end": 26
+        }
+      ]
+    },
+    {
+      "day_number": 53,
+      "title": "Isaiah 27-42",
+      "segments": [
+        {
+          "book_id": 23,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 29,
+          "chapter_end": 29
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 30,
+          "chapter_end": 30
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 31,
+          "chapter_end": 31
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 32,
+          "chapter_end": 32
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 33,
+          "chapter_end": 33
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 34,
+          "chapter_end": 34
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 35,
+          "chapter_end": 35
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 36,
+          "chapter_end": 36
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 37,
+          "chapter_end": 37
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 38,
+          "chapter_end": 38
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 39,
+          "chapter_end": 39
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 40,
+          "chapter_end": 40
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 41,
+          "chapter_end": 41
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 42,
+          "chapter_end": 42
+        }
+      ]
+    },
+    {
+      "day_number": 54,
+      "title": "Isaiah 43-61",
+      "segments": [
+        {
+          "book_id": 23,
+          "chapter_start": 43,
+          "chapter_end": 43
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 44,
+          "chapter_end": 44
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 45,
+          "chapter_end": 45
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 46,
+          "chapter_end": 46
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 47,
+          "chapter_end": 47
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 48,
+          "chapter_end": 48
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 49,
+          "chapter_end": 49
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 50,
+          "chapter_end": 50
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 51,
+          "chapter_end": 51
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 52,
+          "chapter_end": 52
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 53,
+          "chapter_end": 53
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 54,
+          "chapter_end": 54
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 55,
+          "chapter_end": 55
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 56,
+          "chapter_end": 56
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 57,
+          "chapter_end": 57
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 58,
+          "chapter_end": 58
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 59,
+          "chapter_end": 59
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 60,
+          "chapter_end": 60
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 61,
+          "chapter_end": 61
+        }
+      ]
+    },
+    {
+      "day_number": 55,
+      "title": "Isaiah 62-66, Jeremiah 1-9",
+      "segments": [
+        {
+          "book_id": 23,
+          "chapter_start": 62,
+          "chapter_end": 62
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 63,
+          "chapter_end": 63
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 64,
+          "chapter_end": 64
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 65,
+          "chapter_end": 65
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 66,
+          "chapter_end": 66
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 9,
+          "chapter_end": 9
+        }
+      ]
+    },
+    {
+      "day_number": 56,
+      "title": "Jeremiah 10-24",
+      "segments": [
+        {
+          "book_id": 24,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 24,
+          "chapter_end": 24
+        }
+      ]
+    },
+    {
+      "day_number": 57,
+      "title": "Jeremiah 25-36",
+      "segments": [
+        {
+          "book_id": 24,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 29,
+          "chapter_end": 29
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 30,
+          "chapter_end": 30
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 31,
+          "chapter_end": 31
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 32,
+          "chapter_end": 32
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 33,
+          "chapter_end": 33
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 34,
+          "chapter_end": 34
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 35,
+          "chapter_end": 35
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 36,
+          "chapter_end": 36
+        }
+      ]
+    },
+    {
+      "day_number": 58,
+      "title": "Jeremiah 37-50",
+      "segments": [
+        {
+          "book_id": 24,
+          "chapter_start": 37,
+          "chapter_end": 37
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 38,
+          "chapter_end": 38
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 39,
+          "chapter_end": 39
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 40,
+          "chapter_end": 40
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 41,
+          "chapter_end": 41
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 42,
+          "chapter_end": 42
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 43,
+          "chapter_end": 43
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 44,
+          "chapter_end": 44
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 45,
+          "chapter_end": 45
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 46,
+          "chapter_end": 46
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 47,
+          "chapter_end": 47
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 48,
+          "chapter_end": 48
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 49,
+          "chapter_end": 49
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 50,
+          "chapter_end": 50
+        }
+      ]
+    },
+    {
+      "day_number": 59,
+      "title": "Jeremiah 51-52, Lamentations 1-5, Ezekiel 1-4",
+      "segments": [
+        {
+          "book_id": 24,
+          "chapter_start": 51,
+          "chapter_end": 51
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 52,
+          "chapter_end": 52
+        },
+        {
+          "book_id": 25,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 25,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 25,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 25,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 25,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 4,
+          "chapter_end": 4
+        }
+      ]
+    },
+    {
+      "day_number": 60,
+      "title": "Ezekiel 5-19",
+      "segments": [
+        {
+          "book_id": 26,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 19,
+          "chapter_end": 19
+        }
+      ]
+    },
+    {
+      "day_number": 61,
+      "title": "Ezekiel 20-30",
+      "segments": [
+        {
+          "book_id": 26,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 29,
+          "chapter_end": 29
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 30,
+          "chapter_end": 30
+        }
+      ]
+    },
+    {
+      "day_number": 62,
+      "title": "Ezekiel 31-42",
+      "segments": [
+        {
+          "book_id": 26,
+          "chapter_start": 31,
+          "chapter_end": 31
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 32,
+          "chapter_end": 32
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 33,
+          "chapter_end": 33
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 34,
+          "chapter_end": 34
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 35,
+          "chapter_end": 35
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 36,
+          "chapter_end": 36
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 37,
+          "chapter_end": 37
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 38,
+          "chapter_end": 38
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 39,
+          "chapter_end": 39
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 40,
+          "chapter_end": 40
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 41,
+          "chapter_end": 41
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 42,
+          "chapter_end": 42
+        }
+      ]
+    },
+    {
+      "day_number": 63,
+      "title": "Ezekiel 43-48, Daniel 1-5",
+      "segments": [
+        {
+          "book_id": 26,
+          "chapter_start": 43,
+          "chapter_end": 43
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 44,
+          "chapter_end": 44
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 45,
+          "chapter_end": 45
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 46,
+          "chapter_end": 46
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 47,
+          "chapter_end": 47
+        },
+        {
+          "book_id": 26,
+          "chapter_start": 48,
+          "chapter_end": 48
+        },
+        {
+          "book_id": 27,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 27,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 27,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 27,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 27,
+          "chapter_start": 5,
+          "chapter_end": 5
+        }
+      ]
+    },
+    {
+      "day_number": 64,
+      "title": "Daniel 6-12, Hosea 1-11",
+      "segments": [
+        {
+          "book_id": 27,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 27,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 27,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 27,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 27,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 27,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 27,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 28,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 28,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 28,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 28,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 28,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 28,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 28,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 28,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 28,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 28,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 28,
+          "chapter_start": 11,
+          "chapter_end": 11
+        }
+      ]
+    },
+    {
+      "day_number": 65,
+      "title": "Hosea 12-14, Joel 1-3, Amos 1-9, Obadiah 1, Jonah 1-4, Micah 1",
+      "segments": [
+        {
+          "book_id": 28,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 28,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 28,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 29,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 29,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 29,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 30,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 30,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 30,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 30,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 30,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 30,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 30,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 30,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 30,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 31,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 32,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 32,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 32,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 32,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 33,
+          "chapter_start": 1,
+          "chapter_end": 1
+        }
+      ]
+    },
+    {
+      "day_number": 66,
+      "title": "Micah 2-7, Nahum 1-3, Habakkuk 1-3, Zephaniah 1-3, Haggai 1-2, Zechariah 1-4",
+      "segments": [
+        {
+          "book_id": 33,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 33,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 33,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 33,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 33,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 33,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 34,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 34,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 34,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 35,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 35,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 35,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 36,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 36,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 36,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 37,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 37,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 4,
+          "chapter_end": 4
+        }
+      ]
+    },
+    {
+      "day_number": 67,
+      "title": "Zechariah 5-14, Malachi 1-4, Matthew 1-5",
+      "segments": [
+        {
+          "book_id": 38,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 39,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 39,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 39,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 39,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 5,
+          "chapter_end": 5
+        }
+      ]
+    },
+    {
+      "day_number": 68,
+      "title": "Matthew 6-14",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 14,
+          "chapter_end": 14
+        }
+      ]
+    },
+    {
+      "day_number": 69,
+      "title": "Matthew 15-23",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 23,
+          "chapter_end": 23
+        }
+      ]
+    },
+    {
+      "day_number": 70,
+      "title": "Matthew 24-28, Mark 1-2",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 40,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 2,
+          "chapter_end": 2
+        }
+      ]
+    },
+    {
+      "day_number": 71,
+      "title": "Mark 3-10",
+      "segments": [
+        {
+          "book_id": 41,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 10,
+          "chapter_end": 10
+        }
+      ]
+    },
+    {
+      "day_number": 72,
+      "title": "Mark 11-16, Luke 1",
+      "segments": [
+        {
+          "book_id": 41,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 41,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 1,
+          "chapter_end": 1
+        }
+      ]
+    },
+    {
+      "day_number": 73,
+      "title": "Luke 2-8",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 8,
+          "chapter_end": 8
+        }
+      ]
+    },
+    {
+      "day_number": 74,
+      "title": "Luke 9-16",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 16,
+          "chapter_end": 16
+        }
+      ]
+    },
+    {
+      "day_number": 75,
+      "title": "Luke 17-23",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 23,
+          "chapter_end": 23
+        }
+      ]
+    },
+    {
+      "day_number": 76,
+      "title": "Luke 24, John 1-6",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 6,
+          "chapter_end": 6
+        }
+      ]
+    },
+    {
+      "day_number": 77,
+      "title": "John 7-13",
+      "segments": [
+        {
+          "book_id": 43,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 13,
+          "chapter_end": 13
+        }
+      ]
+    },
+    {
+      "day_number": 78,
+      "title": "John 14-21, Acts 1-3",
+      "segments": [
+        {
+          "book_id": 43,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 3,
+          "chapter_end": 3
+        }
+      ]
+    },
+    {
+      "day_number": 79,
+      "title": "Acts 4-12",
+      "segments": [
+        {
+          "book_id": 44,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 12,
+          "chapter_end": 12
+        }
+      ]
+    },
+    {
+      "day_number": 80,
+      "title": "Acts 13-21",
+      "segments": [
+        {
+          "book_id": 44,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 21,
+          "chapter_end": 21
+        }
+      ]
+    },
+    {
+      "day_number": 81,
+      "title": "Acts 22-28, Romans 1-4",
+      "segments": [
+        {
+          "book_id": 44,
+          "chapter_start": 22,
+          "chapter_end": 22
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 23,
+          "chapter_end": 23
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 24,
+          "chapter_end": 24
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 25,
+          "chapter_end": 25
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 26,
+          "chapter_end": 26
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 27,
+          "chapter_end": 27
+        },
+        {
+          "book_id": 44,
+          "chapter_start": 28,
+          "chapter_end": 28
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 4,
+          "chapter_end": 4
+        }
+      ]
+    },
+    {
+      "day_number": 82,
+      "title": "Romans 5-16, 1 Corinthians 1",
+      "segments": [
+        {
+          "book_id": 45,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 1,
+          "chapter_end": 1
+        }
+      ]
+    },
+    {
+      "day_number": 83,
+      "title": "1 Corinthians 2-14",
+      "segments": [
+        {
+          "book_id": 46,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 14,
+          "chapter_end": 14
+        }
+      ]
+    },
+    {
+      "day_number": 84,
+      "title": "1 Corinthians 15-16, 2 Corinthians 1-13",
+      "segments": [
+        {
+          "book_id": 46,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 46,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 47,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 47,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 47,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 47,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 47,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 47,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 47,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 47,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 47,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 47,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 47,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 47,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 47,
+          "chapter_start": 13,
+          "chapter_end": 13
+        }
+      ]
+    },
+    {
+      "day_number": 85,
+      "title": "Galatians 1-6, Ephesians 1-6, Philippians 1",
+      "segments": [
+        {
+          "book_id": 48,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 48,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 48,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 48,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 48,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 48,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 49,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 49,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 49,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 49,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 49,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 49,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 50,
+          "chapter_start": 1,
+          "chapter_end": 1
+        }
+      ]
+    },
+    {
+      "day_number": 86,
+      "title": "Philippians 2-4, Colossians 1-4, 1 Thessalonians 1-5, 2 Thessalonians 1-3, 1 Timothy 1-2",
+      "segments": [
+        {
+          "book_id": 50,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 50,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 50,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 51,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 51,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 51,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 51,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 52,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 52,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 52,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 52,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 52,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 53,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 53,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 53,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 54,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 54,
+          "chapter_start": 2,
+          "chapter_end": 2
+        }
+      ]
+    },
+    {
+      "day_number": 87,
+      "title": "1 Timothy 3-6, 2 Timothy 1-4, Titus 1-3, Philemon 1, Hebrews 1-6",
+      "segments": [
+        {
+          "book_id": 54,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 54,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 54,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 54,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 55,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 55,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 55,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 55,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 56,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 56,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 56,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 57,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 58,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 58,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 58,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 58,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 58,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 58,
+          "chapter_start": 6,
+          "chapter_end": 6
+        }
+      ]
+    },
+    {
+      "day_number": 88,
+      "title": "Hebrews 7-13, James 1-5, 1 Peter 1",
+      "segments": [
+        {
+          "book_id": 58,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 58,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 58,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 58,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 58,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 58,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 58,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 59,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 59,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 59,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 59,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 59,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 60,
+          "chapter_start": 1,
+          "chapter_end": 1
+        }
+      ]
+    },
+    {
+      "day_number": 89,
+      "title": "1 Peter 2-5, 2 Peter 1-3, 1 John 1-5, 2 John 1, 3 John 1, Jude 1, Revelation 1-2",
+      "segments": [
+        {
+          "book_id": 60,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 60,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 60,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 60,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 61,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 61,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 61,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 62,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 62,
+          "chapter_start": 2,
+          "chapter_end": 2
+        },
+        {
+          "book_id": 62,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 62,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 62,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 63,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 64,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 65,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 1,
+          "chapter_end": 1
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 2,
+          "chapter_end": 2
+        }
+      ]
+    },
+    {
+      "day_number": 90,
+      "title": "Revelation 3-22",
+      "segments": [
+        {
+          "book_id": 66,
+          "chapter_start": 3,
+          "chapter_end": 3
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 4,
+          "chapter_end": 4
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 5,
+          "chapter_end": 5
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 6,
+          "chapter_end": 6
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 7,
+          "chapter_end": 7
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 8,
+          "chapter_end": 8
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 9,
+          "chapter_end": 9
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 10,
+          "chapter_end": 10
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 11,
+          "chapter_end": 11
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 12,
+          "chapter_end": 12
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 13,
+          "chapter_end": 13
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 14,
+          "chapter_end": 14
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 15,
+          "chapter_end": 15
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 16,
+          "chapter_end": 16
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 17,
+          "chapter_end": 17
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 18,
+          "chapter_end": 18
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 19,
+          "chapter_end": 19
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 20,
+          "chapter_end": 20
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 21,
+          "chapter_end": 21
+        },
+        {
+          "book_id": 66,
+          "chapter_start": 22,
+          "chapter_end": 22
+        }
+      ]
+    }
+  ]
+}
