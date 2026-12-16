@@ -150,6 +150,20 @@ describe("Leaders Without A Session In The Past Week Are Reminded To Upload (tas
     });
   });
 
+  it("A live notetaker session, or a Fireflies copy waiting for it, is a session that came in: no reminder", async () => {
+    await session("mr-notetaker-live", "mr-ana", "2031-03-08T16:00:00Z", {
+      source: "notetaker",
+      parallel_run: false,
+    });
+    await session("mr-waiting-copy", "mr-ben", "2031-03-08T16:00:00Z", {
+      waiting_until: new Date("2031-03-09T00:00:00Z"),
+    });
+    const mailer = new Mailer();
+    await run(mailer);
+    expect(mailer.to(EMAIL("mr-ana"))).toEqual([]);
+    expect(mailer.to(EMAIL("mr-ben"))).toEqual([]);
+  });
+
   it("A notetaker shadow session is no sign the leader's session came in: the leader is still reminded", async () => {
     await session("mr-notetaker-1", "mr-ana", "2031-03-08T16:00:00Z", {
       source: "notetaker",

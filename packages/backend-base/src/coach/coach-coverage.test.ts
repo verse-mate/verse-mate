@@ -169,6 +169,50 @@ describe("bot coverage is OBSERVED, never inferred from configuration", () => {
     expect(row?.basis).toBe("no-observation");
   });
 
+  it("a live notetaker session covers the leader, and a Fireflies copy waiting for it counts as observed", async () => {
+    await leader("cov-silent", "cov-silent@example.test");
+    await conn
+      .insertInto("coach_intake_sessions")
+      .values({
+        source_session_id: "notetaker:bot_cov-live",
+        source: "notetaker",
+        coach_id: "cov-silent",
+        matched_by: "title_match",
+        title: "s",
+        session_date: new Date().toISOString().slice(0, 10),
+        parallel_run: false,
+      })
+      .execute();
+    const report = await new CoachCoverageService(Database).assess({
+      windowDays: 30,
+    });
+    const row = report.leaders.find((l) => l.coachId === "cov-silent");
+    expect(row).toMatchObject({
+      covered: true,
+      observedSessions: 1,
+      basis: "observed",
+    });
+    await conn
+      .deleteFrom("coach_intake_sessions")
+      .where("source_session_id", "=", "notetaker:bot_cov-live")
+      .execute();
+    await conn
+      .insertInto("coach_intake_sessions")
+      .values({
+        source_session_id: "ff-cov-waiting",
+        coach_id: "cov-silent",
+        matched_by: "title_match",
+        title: "s",
+        session_date: new Date().toISOString().slice(0, 10),
+        waiting_until: new Date(Date.now() + 3_600_000),
+      })
+      .execute();
+    const waiting = (
+      await new CoachCoverageService(Database).assess({ windowDays: 30 })
+    ).leaders.find((l) => l.coachId === "cov-silent");
+    expect(waiting).toMatchObject({ covered: true, basis: "observed" });
+  });
+
   it("a notetaker shadow session of a rotating class does not cover that class's leaders", async () => {
     const group = "cov-rotating@example.test";
     const shadowId = "notetaker:bot_cov-rotating";

@@ -41,12 +41,14 @@ export function notetakerSinceSetting(): string | null {
 }
 
 function notetakerConnection(
-  flag: string,
+  flag: string | null,
   tag: string,
   quiet = false,
 ): NotetakerShadowConfig | null {
-  const on = (process.env[flag] ?? "").trim().toLowerCase();
-  if (on !== "true") return null;
+  if (flag !== null) {
+    const on = (process.env[flag] ?? "").trim().toLowerCase();
+    if (on !== "true") return null;
+  }
   const off = (why: string) => {
     if (!quiet) console.error(`[${tag}] on, but not running: ${why}`);
     return null;
@@ -105,6 +107,14 @@ export function notetakerLiveConfig(
 
 export const notetakerLiveOn = (): boolean =>
   notetakerLiveConfig(true) !== null;
+
+/**
+ * The gateway's connection settings whatever the switches say, or null when
+ * they are incomplete. With the live switch turned off, copies recorded while
+ * it was on still need the gateway to be retrieved.
+ */
+export const notetakerGatewayConfig = (): NotetakerShadowConfig | null =>
+  notetakerConnection(null, "COACH_NOTETAKER", true);
 
 export const DEFAULT_HOLD_HOURS = 6;
 

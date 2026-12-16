@@ -57,8 +57,8 @@ export async function alertNotetakerFailures(
   ].filter(Boolean);
 
   for (const session of failed) {
-    const classId = session.class_key
-      ? session.class_key.slice(session.class_key.indexOf(":") + 1)
+    const classId = /^(class|rotating):/.test(session.class_key ?? "")
+      ? (session.class_key as string)
       : "not established";
     const reason =
       session.hold_reason ??

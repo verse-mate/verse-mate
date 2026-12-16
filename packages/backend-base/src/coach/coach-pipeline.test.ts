@@ -459,6 +459,66 @@ describe("a retained session reaches a delivered report", () => {
     expect(JSON.stringify(row.body)).toContain(`"Attendees: 21"`);
   });
 
+  it("members who share one speaker label are counted as the people they are, not as one speaker", async () => {
+    const MEMBERS = Array.from({ length: 17 }, (_, i) => `Member${i + 1}`);
+    class SharedRoomClient extends FakeClient {
+      override async getTranscript() {
+        const base = (await super.getTranscript()) as FirefliesTranscriptDetail;
+        return {
+          ...base,
+          sentences: [
+            ...base.sentences,
+            ...MEMBERS.map((name, i) => ({
+              index: 1000 + i,
+              speakerId: "room-shared",
+              isLeader: false,
+              text: `Thanks ${name}, here is my answer.`,
+              start_time: 3000 + i,
+              end_time: null,
+              sharedLabel: true,
+            })),
+          ],
+        };
+      }
+    }
+    class CountsNamedPeople extends FakeAi {
+      override async chatComplete(opts: AiChatOptions) {
+        const answer = await super.chatComplete(opts);
+        if (isBodyCall(opts) || opts.messages.some((m) => m.images?.length))
+          return answer;
+        const text = opts.messages.map((m) => String(m.content)).join("\n");
+        const sharedLabelIsFlagged = text.includes(
+          "room-shared is the label the recorder gives every person",
+        );
+        const named = new Set(text.match(/Thanks Member\d+/g)).size;
+        return {
+          ...answer,
+          content: JSON.stringify({
+            ...JSON.parse(answer.content),
+            attendees: sharedLabelIsFlagged ? named + 1 : 2,
+          }),
+        };
+      }
+    }
+    const svc = new CoachPipelineService(
+      Database,
+      new SharedRoomClient(),
+      null,
+      {
+        scoring: new CoachScoringService(Database, new CountsNamedPeople()),
+        frames: noFrames as any,
+      },
+    );
+    const [result] = await svc.run();
+    const row = await conn
+      .selectFrom("coach_reports")
+      .select(["summary", "metrics"])
+      .where("id", "=", result.reportId as string)
+      .executeTakeFirstOrThrow();
+    expect((row.summary as { attendees: number }).attendees).toBe(18);
+    expect((row.metrics as { sizeBonus: number }).sizeBonus).toBe(1.5);
+  });
+
   it("with no frames there is no head count: no Attendees row and no size bonus", async () => {
     const [result] = await pipeline(null).run();
     const row = await conn
@@ -1214,6 +1274,83 @@ describe("a retained session reaches a delivered report", () => {
     await pipeline(new FakeMailer()).run();
     expect(await storedAuthenticity()).toMatchObject({ score: 4 });
     expect((await storedAuthenticity()).rationale).not.toContain("held at");
+  });
+
+  it("a live notetaker session is scored and delivered like the bot's, and a fallback copy of its class meeting is neither scored nor delivered", async () => {
+    await conn
+      .deleteFrom("coach_intake_sessions")
+      .where("source_session_id", "=", "ff-pipe-1")
+      .execute();
+    await conn
+      .insertInto("coach_intake_sessions")
+      .values({
+        source_session_id: "notetaker:bot_pipe_live",
+        source: "notetaker",
+        coach_id: COACH,
+        matched_by: "title_match",
+        title: "Obadiah, Lesson 4",
+        session_date: "2026-08-22",
+        state: "retained",
+        parallel_run: false,
+      })
+      .execute();
+    await seedRetained("ff-pipe-fallback");
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ fallback_of: "notetaker:bot_pipe_live" })
+      .where("source_session_id", "=", "ff-pipe-fallback")
+      .execute();
+    const mailer = new FakeMailer();
+    const stored = {
+      getGlobalObjectText: async () =>
+        JSON.stringify({ sentences: bodySentences(), duration: 62 }),
+    };
+    const results = await new CoachPipelineService(
+      Database,
+      new FakeClient(),
+      mailer as any,
+      {
+        scoring: new CoachScoringService(Database, new FakeAi()),
+        frames: noFrames as any,
+        publish: new RationaleMomentsPublish(Database),
+        storage: stored,
+      },
+    ).run();
+    expect(results.map((r) => [r.sourceSessionId, r.outcome])).toEqual([
+      ["notetaker:bot_pipe_live", "scored-and-delivered"],
+    ]);
+    expect(mailer.sent.length).toBeGreaterThan(0);
+    const fallback = await conn
+      .selectFrom("coach_intake_sessions")
+      .select(["state", "report_id"])
+      .where("source_session_id", "=", "ff-pipe-fallback")
+      .executeTakeFirstOrThrow();
+    expect(fallback).toEqual({ state: "retained", report_id: null });
+  });
+
+  it("a copy taken over while it is being scored is kept for admins: its report is held, never published or delivered", async () => {
+    class TakenOverWhileScoring extends FakeAi {
+      override async chatComplete(opts: AiChatOptions) {
+        if (!isBodyCall(opts) && !opts.messages.some((m) => m.images?.length))
+          await conn
+            .updateTable("coach_intake_sessions")
+            .set({ fallback_of: "ff-pipe-other" })
+            .where("source_session_id", "=", "ff-pipe-1")
+            .execute();
+        return super.chatComplete(opts);
+      }
+    }
+    const mailer = new FakeMailer();
+    const [result] = await pipeline(mailer, new TakenOverWhileScoring()).run();
+    expect(result.outcome).toBe("scored-awaiting-review");
+    expect(mailer.sent).toEqual([]);
+    const row = await conn
+      .selectFrom("coach_intake_sessions")
+      .select(["state", "published", "delivered_to"])
+      .where("source_session_id", "=", "ff-pipe-1")
+      .executeTakeFirstOrThrow();
+    expect(row).toMatchObject({ state: "scored", published: false });
+    expect(row.delivered_to).toEqual([]);
   });
 
   it("a later session is not a baseline for an earlier one", async () => {

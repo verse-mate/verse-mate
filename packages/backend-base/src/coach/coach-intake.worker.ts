@@ -39,6 +39,7 @@ import {
   NotetakerExportsClient,
   type NotetakerShadowConfig,
   notetakerArchiveDeps,
+  notetakerGatewayConfig,
   notetakerHoldHours,
   notetakerLiveConfig,
   notetakerShadowConfig,
@@ -136,6 +137,18 @@ export interface CoachIntakeRunResult {
   };
 }
 
+async function liveCopiesPending(): Promise<boolean> {
+  const row = await Database.getOrCreateConnection()
+    .selectFrom("coach_intake_sessions")
+    .select("source_session_id")
+    .where("source", "=", NOTETAKER_SOURCE)
+    .where("shadow", "=", false)
+    .where("state", "in", ["observed", "held"])
+    .limit(1)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
 /**
  * One tick, as a plain function.
  *
@@ -197,7 +210,9 @@ export async function runCoachIntakeTick(
 
   const live = notetakerLiveConfig();
   const shadow = live ? null : notetakerShadowConfig();
-  const liveClient = live ? notetakerClient(live) : null;
+  const gateway =
+    live ?? ((await liveCopiesPending()) ? notetakerGatewayConfig() : null);
+  const liveClient = gateway ? notetakerClient(gateway) : null;
   let livePoll = {
     observed: 0,
     alreadySeen: 0,
@@ -256,14 +271,14 @@ export async function runCoachIntakeTick(
       console.error("[COACH-INTAKE] retrieval phase failed:", error);
     }
   }
-  if (liveClient && live) {
+  if (liveClient && gateway) {
     try {
       liveSweep = await new CoachRetrievalService(
         Database,
         new CoachArchiveService(
           Database,
           liveClient,
-          notetakerArchiveDeps(live),
+          notetakerArchiveDeps(gateway),
         ),
         NOTETAKER_SOURCE,
       ).sweep();
@@ -277,7 +292,9 @@ export async function runCoachIntakeTick(
   let pipeline: PipelineResult[] = [];
   try {
     pipeline = await pipelineFor(client, mailer, liveClient ?? undefined).run(
-      configured ? {} : { uploadsOnly: true, includeNotetaker: live !== null },
+      configured
+        ? {}
+        : { uploadsOnly: true, includeNotetaker: liveClient !== null },
     );
   } catch (error) {
     console.error("[COACH-INTAKE] pipeline phase failed:", error);
