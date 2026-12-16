@@ -7,6 +7,7 @@ import { runCoachIntakeTick } from "./coach-intake.worker";
 import { NOTETAKER_URL } from "./coach-notetaker";
 import { alertNotetakerFailures } from "./coach-notetaker-alert.service";
 import { CoachNotetakerIntakeService } from "./coach-notetaker-intake.service";
+import { CoachReshareService } from "./coach-reshare.service";
 import {
   CoachRetrievalService,
   RETRIEVAL_ATTEMPT_LIMIT,
@@ -23,7 +24,6 @@ import {
   COACH_NOTETAKER_LIVE,
   COACH_NOTETAKER_SHADOW,
   COACH_NOTETAKER_SINCE,
-  DEFAULT_HOLD_HOURS,
   NOTETAKER_EXPORT_TOKEN,
   notetakerAlertEmail,
   notetakerHoldHours,
@@ -149,9 +149,33 @@ const row = (id: string) =>
     .where("source_session_id", "=", id)
     .executeTakeFirstOrThrow();
 
+const poll = (
+  items: FirefliesTranscript[],
+  since: string | null = "2026-12-01",
+) =>
+  new CoachNotetakerIntakeService(
+    Database,
+    new Listed(items),
+    since,
+    true,
+  ).poll();
+
 beforeEach(async () => {
   await clear();
   await leaders();
+  await conn
+    .insertInto("coach_intake_sessions")
+    .values({
+      source_session_id: "ff-ntl-floor",
+      source: "bot",
+      coach_id: LEADER,
+      matched_by: "title_match",
+      title: "t",
+      session_date: "2026-12-01",
+      observed_at: "2026-12-01 12:00:00",
+      state: "delivered",
+    })
+    .execute();
 });
 afterEach(clear);
 
@@ -180,7 +204,6 @@ describe("the live switch needs the shadow's settings and a start date", () => {
   });
 
   it("the hold window defaults to 6 hours, and an unreadable one falls back to it", async () => {
-    expect(DEFAULT_HOLD_HOURS).toBe(6);
     for (const bad of ["", "abc", "0", "-3"])
       expect(
         await withEnv({ [COACH_NOTETAKER_HOLD_HOURS]: bad }, async () =>
@@ -211,17 +234,6 @@ describe("the live switch needs the shadow's settings and a start date", () => {
 });
 
 describe("live intake records sessions of record", () => {
-  const poll = (
-    items: FirefliesTranscript[],
-    since: string | null = "2026-12-01",
-  ) =>
-    new CoachNotetakerIntakeService(
-      Database,
-      new Listed(items),
-      since,
-      true,
-    ).poll();
-
   it("records a session that is not a shadow, held in the parallel run until the pipeline is live", async () => {
     await withEnv({}, async () => {
       await poll([exported("a")]);
@@ -315,6 +327,65 @@ describe("live intake records sessions of record", () => {
       state: "duplicate",
       duplicate_of: "ntl-host-report",
     });
+  });
+});
+
+describe("live intake applies the date floor Fireflies intake uses", () => {
+  const hostReport = (date: string) =>
+    conn
+      .insertInto("coach_reports")
+      .values({
+        id: `ntl-host-${date}`,
+        coach_id: LEADER,
+        session_date: date,
+        source_session_id: `legacy:${LEADER}:${date}`,
+        legacy_ids: [],
+        summary: {},
+        metrics: {},
+        body: {},
+      })
+      .execute();
+
+  it("a session older than the first session Fireflies intake saw is left out", async () => {
+    const result = await withEnv({}, () =>
+      poll([exported("old", { dateString: "2020-01-01T01:00:00.000Z" })], null),
+    );
+    expect(result).toMatchObject({ observed: 0, floorSkipped: 1 });
+  });
+
+  it("a session not after the host's newest report for the leader is left out, a later one is recorded", async () => {
+    await hostReport("2026-12-12");
+    const result = await withEnv({}, () =>
+      poll([
+        exported("before", { dateString: "2026-12-10T01:00:00.000Z" }),
+        exported("after", { dateString: "2026-12-14T01:00:00.000Z" }),
+      ]),
+    );
+    expect(result).toMatchObject({ observed: 1, floorSkipped: 1 });
+    expect((await row("notetaker:ntl-after")).state).toBe("observed");
+  });
+
+  it("during the parallel run a class meeting the host reported is recorded, not marked a duplicate", async () => {
+    await hostReport("2026-12-09");
+    await withEnv({}, async () => {
+      await poll([exported("same")]);
+    });
+    expect(await row("notetaker:ntl-same")).toMatchObject({
+      state: "observed",
+      duplicate_of: null,
+      parallel_run: true,
+    });
+  });
+
+  it("one export that cannot be recorded does not stop the ones after it", async () => {
+    const result = await withEnv({ [COACH_PIPELINE_LIVE]: "true" }, () =>
+      poll([
+        exported("bad", { classId: "12" }),
+        exported("good", { dateString: "2026-12-11T01:00:00.000Z" }),
+      ]),
+    );
+    expect(result.observed).toBe(2);
+    expect((await row("notetaker:ntl-bad")).coach_id).toBe(LEADER);
   });
 });
 
@@ -439,6 +510,17 @@ describe("a copy that cannot be retrieved for good", () => {
     expect(listed).toMatchObject({ state: "retrieval_failed", action: null });
   });
 
+  it("an admin's re-share send for a live notetaker copy is refused", async () => {
+    await seed("notetaker:ntl-send", { state: "retrieval_failed" });
+    await withEnv({ [COACH_PIPELINE_LIVE]: "true" }, async () => {
+      expect(
+        await new CoachReshareService(Database, {
+          sendEmail: async () => ({ delivered: true }),
+        } as never).send("notetaker:ntl-send"),
+      ).toEqual({ sent: false, refusal: "not-pending" });
+    });
+  });
+
   it("a Fireflies copy whose class meeting has a notetaker copy asks no leader to re-share; one without does", async () => {
     await seed("ff-ntl-1", { fallback_of: "notetaker:ntl-1" });
     await seed("notetaker:ntl-1", { state: "observed", retry_count: 0 });
@@ -449,6 +531,36 @@ describe("a copy that cannot be retrieved for good", () => {
     await new CoachRetrievalService(Database, new FakeArchive(FAILS)).sweep();
     expect((await row("ff-ntl-1")).reshare_requested_at).toBeNull();
     expect((await row("ff-ntl-2")).reshare_requested_at).not.toBeNull();
+  });
+
+  it("a Fireflies copy that failed beside a notetaker copy is asked about once that copy ends without a report", async () => {
+    await seed("ff-ntl-1", { state: "retrieval_failed" });
+    await seed("notetaker:ntl-1", { state: "observed", retry_count: 0 });
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ fallback_of: "notetaker:ntl-1" })
+      .where("source_session_id", "=", "ff-ntl-1")
+      .execute();
+    await new CoachRetrievalService(Database, new FakeArchive(FAILS)).sweep();
+    expect((await row("ff-ntl-1")).reshare_requested_at).toBeNull();
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ state: "retrieval_failed" })
+      .where("source_session_id", "=", "notetaker:ntl-1")
+      .execute();
+    await new CoachRetrievalService(Database, new FakeArchive(FAILS)).sweep();
+    expect((await row("ff-ntl-1")).reshare_requested_at).not.toBeNull();
+  });
+
+  it("a Fireflies copy that goes ahead with a notetaker copy as its fallback asks no leader either", async () => {
+    await seed("ff-ntl-1", { state: "held" });
+    await seed("notetaker:ntl-1", {
+      state: "observed",
+      retry_count: 0,
+      fallback_of: "ff-ntl-1",
+    });
+    await new CoachRetrievalService(Database, new FakeArchive(FAILS)).sweep();
+    expect((await row("ff-ntl-1")).reshare_requested_at).toBeNull();
   });
 
   it("a copy waiting for the notetaker's is not retrieved until the wait ends", async () => {

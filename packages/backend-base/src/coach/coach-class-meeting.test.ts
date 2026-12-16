@@ -16,7 +16,11 @@ import type { CoachReportsWriter } from "./repository/coach-reports.repository";
 const conn = Database.getOrCreateConnection();
 const A = "cmr-a";
 const B = "cmr-b";
-const DATE = "2026-12-10";
+const shiftDays = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+const DATE = shiftDays(new Date().toISOString().slice(0, 10), -3);
 const KEY = "class:cmr-1";
 let tick = 0;
 
@@ -58,7 +62,7 @@ async function copy(id: string, over: Record<string, unknown> = {}) {
       session_date: DATE,
       state: "observed",
       class_key: KEY,
-      observed_at: new Date(Date.UTC(2026, 11, 11, 0, tick)),
+      observed_at: new Date(Date.parse(`${DATE}T00:00:00Z`) + tick * 60_000),
       ...over,
     })
     .execute();
@@ -163,6 +167,17 @@ describe("which copy of a class meeting goes ahead", () => {
     expect(await headOf(ff("1"), nt("1"))).toEqual([ff("1")]);
   });
 
+  it("a Fireflies copy waiting for the notetaker stops waiting when a short notetaker copy arrives", async () => {
+    await copy(ff("1"), {
+      duration_minutes: 100,
+      waiting_until: new Date(Date.now() + 3_600_000),
+    });
+    await copy(nt("1"), { duration_minutes: 50 });
+    await settle();
+    expect(await headOf(ff("1"), nt("1"))).toEqual([ff("1")]);
+    expect((await row(ff("1"))).waiting_until).toBeNull();
+  });
+
   it("a report already made stands, whatever the lengths", async () => {
     await copy(nt("1"), { duration_minutes: 50 });
     await reported(nt("1"));
@@ -210,6 +225,73 @@ describe("which copy of a class meeting goes ahead", () => {
       .execute();
     await settle();
     expect(await headOf(nt("1"))).toEqual([nt("1")]);
+  });
+});
+
+describe("copies the reconcile must not get wrong", () => {
+  it("the copy a leader was already shown stands over an earlier copy only reported", async () => {
+    await copy(nt("1"));
+    await copy(ff("1"));
+    await reported(nt("1"));
+    await reported(ff("1"), "delivered");
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ published: true, delivered_to: ["cmr-a@example.test"] })
+      .where("source_session_id", "=", ff("1"))
+      .execute();
+    await settle();
+    expect(await headOf(ff("1"), nt("1"))).toEqual([ff("1")]);
+  });
+
+  it("a copy marked a duplicate of an upload is not revived when the copy of record has no report", async () => {
+    await copy(nt("1"));
+    await copy(ff("1"), {
+      state: "duplicate",
+      duplicate_of: "cmr-upload",
+      fallback_of: nt("1"),
+    });
+    await settle();
+    expect(await row(ff("1"))).toMatchObject({
+      state: "duplicate",
+      duplicate_of: "cmr-upload",
+    });
+  });
+
+  it("a rotating class's copy the model could not attribute hands the class meeting to the other copy", async () => {
+    const made = await conn
+      .insertInto("coach_rotating_classes")
+      .values({ name: "Harbor cmr", group_email: "cmr-group@example.test" })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    const rotating = {
+      coach_id: null,
+      rotating_class_id: made.id,
+      class_key: `rotating:${made.id}`,
+    };
+    await copy(nt("1"), {
+      ...rotating,
+      state: "retained",
+      leader_cue: "none",
+    });
+    await copy(ff("1"), rotating);
+    await settle();
+    expect(await headOf(ff("1"), nt("1"))).toEqual([ff("1")]);
+    await conn
+      .deleteFrom("coach_intake_sessions")
+      .where("source_session_id", "like", "%cmr-%")
+      .execute();
+    await conn
+      .deleteFrom("coach_rotating_classes")
+      .where("id", "=", made.id)
+      .execute();
+  });
+
+  it("a copy older than the reconcile's look-back is left as it was", async () => {
+    const old = shiftDays(DATE, -130);
+    await copy(nt("1"), { session_date: old });
+    await copy(ff("1"), { session_date: old });
+    await settle();
+    expect(await headOf(ff("1"), nt("1"))).toEqual([ff("1"), nt("1")]);
   });
 });
 
@@ -287,7 +369,7 @@ describe("which copies are one class meeting", () => {
 
   it("another leader's copy, and another date's, is a different class meeting", async () => {
     await copy(ff("1"), { coach_id: B });
-    await copy(ff("2"), { session_date: "2026-12-03" });
+    await copy(ff("2"), { session_date: shiftDays(DATE, -7) });
     await copy(nt("1"));
     await settle();
     expect(await headOf(ff("1"), ff("2"), nt("1"))).toEqual([
@@ -338,6 +420,37 @@ describe("re-attribution and the switch", () => {
       fallback_of: null,
       duplicate_of: null,
     });
+  });
+
+  it("the admin's re-attribution of a copy onto a delivered class meeting supersedes it, whatever the copy's source", async () => {
+    const made = await conn
+      .insertInto("coach_classes")
+      .values({
+        name: "cmr class",
+        coach_id: A,
+        zoom_link: "https://zoom.example/cmr-a",
+        notetaker: true,
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    const key = `class:${made.id}`;
+    await copy(ff("1"), { class_key: key });
+    await reported(ff("1"), "delivered");
+    await copy(nt("1"), { coach_id: null, class_key: null });
+    const moved = await new CoachService(Database).reattributeSession(
+      nt("1"),
+      A,
+      null,
+    );
+    expect(moved.ok).toBe(true);
+    expect(await row(nt("1"))).toMatchObject({
+      coach_id: A,
+      class_key: key,
+      fallback_of: ff("1"),
+      state: "duplicate",
+      duplicate_of: ff("1"),
+    });
+    expect((await row(ff("1"))).state).toBe("delivered");
   });
 
   it("a copy assigned onto a delivered class meeting is superseded and sends nothing more", async () => {
@@ -429,7 +542,6 @@ describe("the admin swap", () => {
       fallback_of: null,
       state: "scored",
     });
-    expect((await row(ff("1"))).reshare_requested_at).toBeNull();
   });
 
   it("is refused once a leader can see the report, naming that copy", async () => {
@@ -489,7 +601,18 @@ describe("the admin swap", () => {
       against: "another-copy",
       duplicateOf: nt("1"),
       canScoreInstead: true,
+      canDismiss: true,
     });
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ state: "retained" })
+      .where("source_session_id", "=", ff("1"))
+      .execute();
+    expect(
+      (await service.uploads().likelyDuplicates()).find(
+        (d) => d.sourceSessionId === ff("1"),
+      )?.canDismiss,
+    ).toBe(false);
     await conn
       .updateTable("coach_intake_sessions")
       .set({ published: true })
@@ -504,12 +627,22 @@ describe("the admin swap", () => {
 
   it("is refused as a superseded copy's release, requeue and re-share, naming the copy of record", async () => {
     await pair();
+    await reported(ff("1"), "duplicate");
     await conn
       .updateTable("coach_intake_sessions")
       .set({ state: "duplicate" })
       .where("source_session_id", "=", ff("1"))
       .execute();
     const service = new CoachService(Database);
+    expect(
+      await service.releaseHeldReport(
+        `cmr-${ff("1").replace(/[^a-z0-9]/gi, "")}`,
+      ),
+    ).toMatchObject({
+      delivered: false,
+      refusal: "superseded",
+      copyOfRecord: nt("1"),
+    });
     expect(await service.requeuePipelineFailure(ff("1"))).toEqual({
       supersededBy: nt("1"),
     });

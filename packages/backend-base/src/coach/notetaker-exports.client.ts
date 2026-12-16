@@ -61,6 +61,12 @@ const MAX_LIST_BYTES = 5 * 1024 * 1024;
 const MAX_TRANSCRIPT_BYTES = 50 * 1024 * 1024;
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const CLASS_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const classIdOf = (v: unknown): string | null => {
+  const id = str(v).trim().toLowerCase();
+  return CLASS_ID.test(id) ? id : null;
+};
 const num = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) ? v : null;
 
@@ -158,7 +164,7 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
           organizer_email: null,
           dateString,
           duration: num(raw.duration_min),
-          classId: str(raw.class_id) || (num(raw.class_id)?.toString() ?? null),
+          classId: classIdOf(raw.class_id),
         });
       }
       return out.sort((a, b) =>
@@ -280,7 +286,7 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
       organizer_email: null,
       dateString: str(meta.date_string),
       duration: num(meta.duration_min),
-      classId: str(meta.class_id) || (num(meta.class_id)?.toString() ?? null),
+      classId: classIdOf(meta.class_id),
       meeting_link: str(meta.meeting_url) || null,
       audio_url: null,
       video_url: `${this.cfg.url}${folder}/recording.mp4`,

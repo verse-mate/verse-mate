@@ -27,6 +27,7 @@ import {
  * GET /exports/<bot>/<file>, behind the export token. The real notetaker is
  * never called.
  */
+const CLASS_ID = "0b3c5f1e-1111-4222-8333-444455556666";
 const TOKEN = "export-token";
 const NAMES = ["Avery Lane", "Morgan Reed", "Jordan Pike"];
 
@@ -41,7 +42,7 @@ const exportsList = [
     participants: NAMES,
     speakers: NAMES,
     source: "notetaker",
-    class_id: 12,
+    class_id: CLASS_ID,
   },
   {
     bot: "bot_AbC123",
@@ -337,7 +338,7 @@ describe("the notetaker's exports read as the bot's transcripts", () => {
         title: "Philippians, Lesson 5",
         host_email: null,
         organizer_email: null,
-        classId: "12",
+        classId: CLASS_ID,
         dateString: "2026-11-20T01:00:00.000Z",
         duration: 58,
       },

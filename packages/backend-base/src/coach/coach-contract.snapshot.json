@@ -5020,6 +5020,9 @@
                   },
                   "canScoreInstead": {
                     "type": "boolean"
+                  },
+                  "canDismiss": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -5031,7 +5034,8 @@
                   "sessionDate",
                   "duplicateOf",
                   "against",
-                  "canScoreInstead"
+                  "canScoreInstead",
+                  "canDismiss"
                 ]
               }
             }

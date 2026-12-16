@@ -1553,6 +1553,7 @@ export const LikelyDuplicateSchema = t.Object({
     t.Literal("another-copy"),
   ]),
   canScoreInstead: t.Boolean(),
+  canDismiss: t.Boolean(),
 });
 
 const monthlyReportRow = {

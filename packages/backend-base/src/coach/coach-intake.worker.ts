@@ -143,7 +143,7 @@ async function liveCopiesPending(): Promise<boolean> {
     .select("source_session_id")
     .where("source", "=", NOTETAKER_SOURCE)
     .where("shadow", "=", false)
-    .where("state", "in", ["observed", "held"])
+    .where("state", "in", ["observed", "held", "retained"])
     .limit(1)
     .executeTakeFirst();
   return row !== undefined;

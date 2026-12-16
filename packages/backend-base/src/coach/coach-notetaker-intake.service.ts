@@ -63,6 +63,9 @@ export interface NotetakerPollResult {
   floorSkipped?: number;
 }
 
+const CLASS_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export class CoachNotetakerIntakeService {
   /**
    * @param since YYYY-MM-DD in America/Chicago, or null for every session.
@@ -76,6 +79,7 @@ export class CoachNotetakerIntakeService {
   ) {}
 
   private async classOwner(classId: string): Promise<string | null> {
+    if (!CLASS_ID.test(classId)) return null;
     const conn = this.db.getOrCreateConnection();
     const row = await conn
       .selectFrom("coach_classes")
@@ -177,52 +181,53 @@ export class CoachNotetakerIntakeService {
     const pipelineStart = this.live ? await pipelineStartFloor(this.db) : "";
     const joined = this.live ? await rosterJoinDates(this.db) : new Map();
     for (const t of fresh) {
-      const started = new Date(t.dateString);
-      if (Number.isNaN(started.getTime())) {
-        console.error(
-          `[${tag}] skipping ${t.id}: unparseable date ${JSON.stringify(t.dateString)}`,
-        );
-        continue;
-      }
-      const date = calendarDate(started);
-      if (this.since && date < this.since) {
-        result.beforeSince += 1;
-        continue;
-      }
-      const { match, classKey } = await this.attribute(t, roster, rotating);
-      let duplicateOf: string | null = null;
-      if (this.live) {
-        const host = await hostCoverage(
-          this.db,
-          match.coachId
-            ? [match.coachId]
-            : rotating.find((c) => c.id === match.rotatingClassId)?.leaders ??
-                [],
-          date,
-        );
-        const leaderJoined = match.coachId ? joined.get(match.coachId) : null;
-        const floor =
-          host.newest ??
-          (leaderJoined && leaderJoined > pipelineStart
-            ? leaderJoined
-            : pipelineStart);
-        if (date < floor) {
-          result.floorSkipped = (result.floorSkipped ?? 0) + 1;
+      try {
+        const started = new Date(t.dateString);
+        if (Number.isNaN(started.getTime())) {
+          console.error(
+            `[${tag}] skipping ${t.id}: unparseable date ${JSON.stringify(t.dateString)}`,
+          );
           continue;
         }
-        duplicateOf = parallelRun ? null : host.sameDay;
-      }
-      const title = (t.title ?? "").replace(/\p{Cc}+/gu, " ").trim();
-      const key =
-        classKey ??
-        (this.live && (match.coachId || match.rotatingClassId !== undefined)
-          ? await botClassKey(conn as unknown as CoachReportsWriter, {
-              coachId: match.coachId,
-              rotatingClassId: match.rotatingClassId ?? null,
-              meetingLink: null,
-            })
-          : null);
-      const inserted = await sql`
+        const date = calendarDate(started);
+        if (this.since && date < this.since) {
+          result.beforeSince += 1;
+          continue;
+        }
+        const { match, classKey } = await this.attribute(t, roster, rotating);
+        let duplicateOf: string | null = null;
+        if (this.live) {
+          const host = await hostCoverage(
+            this.db,
+            match.coachId
+              ? [match.coachId]
+              : rotating.find((c) => c.id === match.rotatingClassId)?.leaders ??
+                  [],
+            date,
+          );
+          const leaderJoined = match.coachId ? joined.get(match.coachId) : null;
+          const floor =
+            host.newest ??
+            (leaderJoined && leaderJoined > pipelineStart
+              ? leaderJoined
+              : pipelineStart);
+          if (date < floor) {
+            result.floorSkipped = (result.floorSkipped ?? 0) + 1;
+            continue;
+          }
+          duplicateOf = parallelRun ? null : host.sameDay;
+        }
+        const title = (t.title ?? "").replace(/\p{Cc}+/gu, " ").trim();
+        const key =
+          classKey ??
+          (this.live && (match.coachId || match.rotatingClassId !== undefined)
+            ? await botClassKey(conn as unknown as CoachReportsWriter, {
+                coachId: match.coachId,
+                rotatingClassId: match.rotatingClassId ?? null,
+                meetingLink: null,
+              })
+            : null);
+        const inserted = await sql`
         INSERT INTO coach_intake_sessions
           (source_session_id, source, coach_id, matched_by, title, host_email,
            session_date, session_started_at, duration_minutes, parallel_run,
@@ -236,9 +241,14 @@ export class CoachNotetakerIntakeService {
         )
         ON CONFLICT (source_session_id) DO NOTHING
       `.execute(conn);
-      if (Number(inserted.numAffectedRows ?? 0) === 0) continue;
-      result.observed += 1;
-      if (match.matchedBy === "unresolved") result.unresolved += 1;
+        if (Number(inserted.numAffectedRows ?? 0) === 0) continue;
+        result.observed += 1;
+        if (match.matchedBy === "unresolved") result.unresolved += 1;
+      } catch (error) {
+        console.error(
+          `[${tag}] skipping ${t.id}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }
     return result;
   }

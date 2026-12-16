@@ -84,6 +84,8 @@ export class CoachRetrievalService {
    */
   async sweep(): Promise<SweepResult> {
     const conn = this.db.getOrCreateConnection();
+    if (this.source !== NOTETAKER_SOURCE && !this.shadow)
+      await this.askLeadersWhoseOtherCopyFailed();
     const due = await conn
       .selectFrom("coach_intake_sessions")
       .select(["source_session_id", "retry_count"])
@@ -170,6 +172,29 @@ export class CoachRetrievalService {
       else result.held += 1;
     }
     return result;
+  }
+
+  /**
+   * A Fireflies copy that failed while a notetaker copy was going ahead asked
+   * no leader. When that notetaker copy ends without a report too, the class
+   * meeting has no copy left and the leader is asked after all.
+   */
+  private async askLeadersWhoseOtherCopyFailed() {
+    await sql`
+      UPDATE coach_intake_sessions b
+      SET reshare_requested_at = NOW(), reshare_sent_at = NULL, updated_at = NOW()
+      WHERE b.state = 'retrieval_failed'
+        AND b.source = 'bot'
+        AND NOT b.shadow
+        AND b.reshare_requested_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM coach_intake_sessions n
+          WHERE n.source = ${NOTETAKER_SOURCE}
+            AND NOT n.shadow
+            AND n.state NOT IN ('retrieval_failed', 'scoring_failed')
+            AND (n.fallback_of = b.source_session_id OR b.fallback_of = n.source_session_id)
+        )
+    `.execute(this.db.getOrCreateConnection());
   }
 
   private async notetakerCopyBesides(sourceSessionId: string) {

@@ -531,6 +531,7 @@ export class CoachUploadService {
         "s.coach_id as coachId",
         "s.class_key as classKey",
         "s.title as title",
+        "s.state as state",
         "s.fallback_of as copyOfRecord",
         "record.state as recordState",
         "record.published as published",
@@ -555,6 +556,7 @@ export class CoachUploadService {
         sessionDate: r.date,
         duplicateOf: r.copyOfRecord,
         against: "another-copy" as const,
+        canDismiss: r.state === "duplicate",
         canScoreInstead:
           (r.source !== "notetaker" || live) &&
           r.recordState !== "delivered" &&
@@ -578,6 +580,7 @@ export class CoachUploadService {
           r.otherState === null
             ? ("host-report" as const)
             : ("upload" as const),
+        canDismiss: true,
         canScoreInstead:
           (r.source === "bot" || (r.source === "notetaker" && live)) &&
           r.otherState !== null &&

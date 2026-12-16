@@ -1328,6 +1328,53 @@ describe("a retained session reaches a delivered report", () => {
     expect(fallback).toEqual({ state: "retained", report_id: null });
   });
 
+  it("a live notetaker session is read from the gateway for the leader it is attributed to now, not from the stored lines of the leader it had", async () => {
+    await conn
+      .deleteFrom("coach_intake_sessions")
+      .where("source_session_id", "=", "ff-pipe-1")
+      .execute();
+    await conn
+      .insertInto("coach_intake_sessions")
+      .values({
+        source_session_id: "notetaker:bot_pipe_moved",
+        source: "notetaker",
+        coach_id: COACH,
+        matched_by: "title_match",
+        title: "Obadiah, Lesson 4",
+        session_date: "2026-08-22",
+        state: "retained",
+        parallel_run: false,
+      })
+      .execute();
+    const asked: Array<[string, string | undefined]> = [];
+    const gateway: FirefliesDetailClient = {
+      listTranscripts: async () => [],
+      getTranscript: async (id, leader) => {
+        asked.push([id, leader ?? undefined]);
+        return new FakeClient().getTranscript();
+      },
+    };
+    const stored = {
+      getGlobalObjectText: async () => {
+        throw new Error("the stored lines carry the earlier leader's flags");
+      },
+    };
+    const [result] = await new CoachPipelineService(
+      Database,
+      new FakeClient(),
+      new FakeMailer() as any,
+      {
+        scoring: new CoachScoringService(Database, new FakeAi()),
+        frames: noFrames as any,
+        publish: new RationaleMomentsPublish(Database),
+        storage: stored,
+        notetaker: gateway,
+      },
+    ).run();
+    expect(result.outcome).toBe("scored-and-delivered");
+    expect(asked).toEqual([["notetaker:bot_pipe_moved", expect.any(String)]]);
+  });
+
   it("a copy taken over while it is being scored is kept for admins: its report is held, never published or delivered", async () => {
     class TakenOverWhileScoring extends FakeAi {
       override async chatComplete(opts: AiChatOptions) {
@@ -2326,6 +2373,35 @@ describe("a failure after scoring leaves the session somewhere a queue reads", (
     const retried = await pipeline(mailer).run();
     expect(retried.map((r) => r.outcome)).toEqual(["scored-and-delivered"]);
     expect(mailer.sent.length).toBeGreaterThan(0);
+  });
+
+  it("a published session queued for redelivery that has since been displaced by another copy is not delivered", async () => {
+    const throwing = {
+      deliver: async () => {
+        throw new Error("the governance read timed out");
+      },
+    };
+    await new CoachPipelineService(
+      Database,
+      new FakeClient(),
+      new FakeMailer() as any,
+      {
+        scoring: new CoachScoringService(Database, new FakeAi()),
+        frames: noFrames as any,
+        delivery: throwing as any,
+      },
+    ).run();
+    expect((await intakeRow("ff-pipe-1")).state).toBe("delivery_pending");
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ fallback_of: "notetaker:bot_pipe_other" })
+      .where("source_session_id", "=", "ff-pipe-1")
+      .execute();
+
+    const mailer = new FakeMailer();
+    expect(await pipeline(mailer).run()).toEqual([]);
+    expect(mailer.sent).toEqual([]);
+    expect((await intakeRow("ff-pipe-1")).state).toBe("delivery_pending");
   });
 
   it("a redelivery that throws is reported and does not stop the tick", async () => {

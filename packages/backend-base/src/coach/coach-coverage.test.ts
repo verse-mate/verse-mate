@@ -263,6 +263,56 @@ describe("bot coverage is OBSERVED, never inferred from configuration", () => {
     }
   });
 
+  it("a live notetaker session of a rotating class covers that class's leaders", async () => {
+    const group = "cov-rotating-live@example.test";
+    const shadowId = "notetaker:bot_cov-rotating-live";
+    const cleanup = async () => {
+      await conn
+        .deleteFrom("coach_intake_sessions")
+        .where("source_session_id", "=", shadowId)
+        .execute();
+      await conn
+        .deleteFrom("coach_rotating_classes")
+        .where("group_email", "=", group)
+        .execute();
+    };
+    await cleanup();
+    try {
+      await leader("cov-silent", "cov-silent@example.test", {
+        rotating_only: true,
+      });
+      const saved = await saveRotatingClass(Database, {
+        name: "Coverage live rotating class",
+        groupEmail: group,
+        titleMatch: ["coverage live rotating"],
+        leaders: ["cov-silent"],
+      });
+      if (!saved.ok) throw new Error(saved.refusal);
+      await conn
+        .insertInto("coach_intake_sessions")
+        .values({
+          source_session_id: shadowId,
+          source: "notetaker",
+          shadow: false,
+          coach_id: null,
+          rotating_class_id: saved.id,
+          matched_by: "rotating_class",
+          title: "s",
+          session_date: new Date().toISOString().slice(0, 10),
+          observed_at: new Date(),
+          parallel_run: false,
+        })
+        .execute();
+
+      const report = await assessOnly(["cov-silent"]);
+      const row = report.leaders.find((l) => l.coachId === "cov-silent");
+      expect(row?.covered).toBe(true);
+      expect(row?.basis).toBe("rotating-class");
+    } finally {
+      await cleanup();
+    }
+  });
+
   it("a session OLDER than the window does not count as coverage", async () => {
     await leader("cov-silent", "cov-silent@example.test");
     await observed("cov-silent", 90);

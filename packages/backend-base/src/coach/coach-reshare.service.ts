@@ -66,6 +66,7 @@ export class CoachReshareService {
         "reshare_resolved_at",
         "reshare_sent_at",
         "parallel_run",
+        "shadow",
         "source",
         "fallback_of",
       ])
@@ -81,8 +82,10 @@ export class CoachReshareService {
       };
     // A notetaker session's recording is ours to fetch again, never the
     // leader's to re-share.
-    if (session.parallel_run || session.source === NOTETAKER_SOURCE)
+    if (session.parallel_run || session.shadow)
       return { sent: false, refusal: "parallel-run-session" };
+    if (session.source === NOTETAKER_SOURCE)
+      return { sent: false, refusal: "not-pending" };
 
     // Only a session that actually ran out of retries. Sending on any other
     // state would ask a leader to re-share a recording the system either

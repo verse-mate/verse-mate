@@ -569,6 +569,51 @@ describe("A Leader Can Upload A Session Video (task 4.13)", () => {
     });
   });
 
+  it("with the switch on, a notetaker copy arriving after an upload can be scored instead of it", async () => {
+    const id = await uploadComplete();
+    await botSession(
+      "up-nt-live",
+      "retained",
+      `class:${classIds[0]}`,
+      LEADER,
+      "2026-10-02",
+      { source: "notetaker" },
+    );
+    await markLikelyDuplicate(conn as CoachReportsWriter, "up-nt-live");
+    const saved = {
+      COACH_NOTETAKER_LIVE: process.env.COACH_NOTETAKER_LIVE,
+      NOTETAKER_URL: process.env.NOTETAKER_URL,
+      NOTETAKER_EXPORT_TOKEN: process.env.NOTETAKER_EXPORT_TOKEN,
+      COACH_NOTETAKER_SINCE: process.env.COACH_NOTETAKER_SINCE,
+    };
+    Object.assign(process.env, {
+      COACH_NOTETAKER_LIVE: "true",
+      NOTETAKER_URL: "https://notetaker.example",
+      NOTETAKER_EXPORT_TOKEN: "export-token",
+      COACH_NOTETAKER_SINCE: "2026-10-01",
+    });
+    try {
+      expect(
+        (await uploads.likelyDuplicates()).find(
+          (d) => d.sourceSessionId === "up-nt-live",
+        ),
+      ).toMatchObject({ source: "notetaker", canScoreInstead: true });
+      expect(await uploads.scoreInstead("up-nt-live")).toEqual({ ok: true });
+      expect((await session("up-nt-live")).state).toBe("retained");
+    } finally {
+      for (const [name, value] of Object.entries(saved))
+        if (value === undefined) Reflect.deleteProperty(process.env, name);
+        else process.env[name] = value;
+    }
+    expect(
+      await conn
+        .selectFrom("coach_intake_sessions")
+        .select("state")
+        .where("source_session_id", "=", uploadSessionId(id))
+        .executeTakeFirst(),
+    ).toBeUndefined();
+  });
+
   it("An admin scores the bot session instead of the upload: the upload and its report are discarded and the bot session is scored", async () => {
     const id = await uploadComplete();
     await botSession("up-bot-late", "retained", `class:${classIds[0]}`);

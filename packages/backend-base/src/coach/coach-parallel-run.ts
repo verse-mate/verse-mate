@@ -322,11 +322,10 @@ export async function endParallelRun(
     SET parallel_run = false, updated_at = now()
     WHERE s.parallel_run
       -- A notetaker shadow session stays a parallel run for good: neither the
-      -- cutover nor a re-attribution may make it sendable. Neither does a copy
-      -- waiting behind another copy of its class meeting: only the copy of
-      -- record leaves the parallel run.
+      -- cutover nor a re-attribution may make it sendable. A copy waiting
+      -- behind another copy of its class meeting leaves with it, so it can go
+      -- ahead if the copy of record fails; only the copy of record is ever sent.
       AND NOT s.shadow
-      AND s.fallback_of IS NULL
       AND (s.coach_id IS NOT NULL OR s.rotating_class_id IS NOT NULL)
       ${only ? sql`AND s.source_session_id IN (${sql.join(only)})` : sql``}
       AND NOT EXISTS (

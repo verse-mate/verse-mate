@@ -450,12 +450,8 @@ export class CoachPipelineService {
         session.source_session_id,
         leaderName,
       );
-    if (
-      session.source === "notetaker" &&
-      leaderName &&
-      session.rotating_class_id != null
-    ) {
-      const read = await (this.notetaker ?? this.fireflies).getTranscript(
+    if (session.source === "notetaker" && leaderName && this.notetaker) {
+      const read = await this.notetaker.getTranscript(
         session.source_session_id,
         leaderName,
       );

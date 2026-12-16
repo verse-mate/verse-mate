@@ -61,10 +61,9 @@ export async function alertNotetakerFailures(
       ? (session.class_key as string)
       : "not established";
     const reason =
-      session.hold_reason ??
-      (session.state === "scoring_failed"
+      session.state === "scoring_failed"
         ? `scoring failed after ${session.retry_count} attempts`
-        : "the recording could not be retrieved");
+        : session.hold_reason ?? "the recording could not be retrieved";
     const text = [
       "A notetaker copy could not become a report.",
       `Session: ${session.source_session_id}`,

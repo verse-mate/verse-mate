@@ -442,6 +442,7 @@ export async function reattributeSession(
           ...(rescore
             ? {
                 retry_count: 0,
+                alerted_at: null,
                 hold_reason: null,
                 hold_kind: null,
                 delivered_to: sql`ARRAY[]::text[]`,

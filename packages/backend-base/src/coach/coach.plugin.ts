@@ -1835,7 +1835,9 @@ const plugin = new Elysia()
             throw refuse(
               "POST /coach/admin/duplicates/:sourceSessionId/score",
               scored.refusal,
-              "copyOfRecord" in scored && scored.copyOfRecord
+              scored.refusal === "shown-to-leader" &&
+                "copyOfRecord" in scored &&
+                scored.copyOfRecord
                 ? {
                     message: `A leader can already see the report of ${scored.copyOfRecord}, the class meeting's copy of record, so another copy cannot replace it`,
                   }

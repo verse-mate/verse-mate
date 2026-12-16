@@ -23,6 +23,10 @@ const FAILED_STATES = ["retrieval_failed", "scoring_failed"];
 const UNTOUCHABLE_STATES = ["delivered", "delivering"];
 const LOOKBACK_DAYS = 120;
 
+const working = (c: Copy) =>
+  !FAILED_STATES.includes(c.state) &&
+  !(c.coachId === null && c.rotatingClassId !== null && c.leaderCue === "none");
+
 type Row = Selectable<Database["coach_intake_sessions"]>;
 
 export interface Copy {
@@ -38,6 +42,9 @@ export interface Copy {
   duration: number | null;
   observedAt: number;
   supersededFrom: string | null;
+  waiting: boolean;
+  leaderCue: string | null;
+  shown: boolean;
 }
 
 const copyOf = (r: Row & { date: string }): Copy => ({
@@ -53,6 +60,16 @@ const copyOf = (r: Row & { date: string }): Copy => ({
   duration: r.duration_minutes === null ? null : Number(r.duration_minutes),
   observedAt: new Date(r.observed_at as unknown as string).getTime(),
   supersededFrom: r.superseded_from,
+  waiting: r.waiting_until !== null,
+  leaderCue: r.leader_cue as string | null,
+  shown:
+    UNTOUCHABLE_STATES.includes(r.state) ||
+    shownToAnyone({
+      published: r.published,
+      deliveredTo: r.delivered_to,
+      attemptedTo: r.attempted_to,
+      sendUnconfirmed: r.send_unconfirmed,
+    }),
 });
 
 function groupKey(c: Copy): string {
@@ -79,7 +96,9 @@ export function isPartial(notetaker: Copy, fireflies: Copy): boolean {
 }
 
 function preferred(copies: Copy[], live: boolean): Copy | null {
-  const reported = copies.filter((c) => c.reportId !== null).sort(earlier);
+  const reported = copies
+    .filter((c) => c.reportId !== null)
+    .sort((a, b) => Number(b.shown) - Number(a.shown) || earlier(a, b));
   if (reported.length) return reported[0];
   const notetaker = copies
     .filter((c) => c.source === NOTETAKER_SOURCE)
@@ -133,11 +152,28 @@ async function loadCopies(conn: ReturnType<db["getOrCreateConnection"]>) {
   return groups;
 }
 
+const MEETING_LOCK = 7_400_001;
+
+const lockMeetings = (trx: Parameters<typeof loadCopies>[0]) =>
+  sql`SELECT pg_advisory_xact_lock(${MEETING_LOCK})`.execute(trx);
+
 export async function reconcileClassMeetings(
   database: db,
   opts: { live: boolean },
 ): Promise<number> {
-  const conn = database.getOrCreateConnection();
+  return database
+    .getOrCreateConnection()
+    .transaction()
+    .execute(async (trx) => {
+      await lockMeetings(trx);
+      return reconcileWith(trx, opts);
+    });
+}
+
+async function reconcileWith(
+  conn: Parameters<typeof loadCopies>[0],
+  opts: { live: boolean },
+): Promise<number> {
   if (!opts.live)
     await conn
       .updateTable("coach_intake_sessions")
@@ -146,7 +182,6 @@ export async function reconcileClassMeetings(
       .execute();
   let changed = 0;
   for (const group of await loadCopies(conn)) {
-    const working = (c: Copy) => !FAILED_STATES.includes(c.state);
     const anyFireflies = group.some(
       (c) => c.source !== NOTETAKER_SOURCE && working(c),
     );
@@ -189,6 +224,9 @@ export async function reconcileClassMeetings(
           : {}),
       });
       changed += 1;
+    } else if (head.waiting && group.length > 1) {
+      await update(head, { waiting_until: null });
+      changed += 1;
     }
     for (const other of group) {
       if (other.id === head.id) continue;
@@ -196,7 +234,7 @@ export async function reconcileClassMeetings(
       if (other.fallbackOf !== head.id) set.fallback_of = head.id;
       if (
         (headReported || dropped(other)) &&
-        !FAILED_STATES.includes(other.state) &&
+        working(other) &&
         !UNTOUCHABLE_STATES.includes(other.state) &&
         other.state !== "duplicate"
       ) {
@@ -207,7 +245,8 @@ export async function reconcileClassMeetings(
       } else if (
         !headReported &&
         !dropped(other) &&
-        other.state === "duplicate"
+        other.state === "duplicate" &&
+        other.supersededFrom !== null
       ) {
         set.state = other.supersededFrom ?? "observed";
         set.duplicate_of = null;
@@ -315,6 +354,7 @@ export async function swapCopyOfRecord(
     .getOrCreateConnection()
     .transaction()
     .execute(async (trx) => {
+      await lockMeetings(trx);
       const target = await trx
         .selectFrom("coach_intake_sessions")
         .selectAll()
@@ -382,24 +422,11 @@ export async function swapCopyOfRecord(
           duplicate_of: null,
           superseded_from: null,
           retry_count: 0,
+          alerted_at: null,
           updated_at: sql`NOW()`,
         })
         .where("source_session_id", "=", target.source_session_id)
         .execute();
       return { ok: true } as const;
     });
-}
-
-export async function copyOfRecordOf(
-  database: db,
-  sourceSessionId: string,
-): Promise<string | null> {
-  const row = await database
-    .getOrCreateConnection()
-    .selectFrom("coach_intake_sessions")
-    .select("fallback_of")
-    .where("source_session_id", "=", sourceSessionId)
-    .where("shadow", "=", false)
-    .executeTakeFirst();
-  return row?.fallback_of ?? null;
 }
