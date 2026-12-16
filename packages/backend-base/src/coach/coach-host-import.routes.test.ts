@@ -173,6 +173,30 @@ describe("POST /coach/admin/host-reports/import", () => {
     ).toEqual([]);
   });
 
+  it("an admin asks whether a report opens: an imported one does, an unknown one does not", async () => {
+    const get = async (id: string, email?: string) => {
+      const res = await app.handle(
+        new Request(
+          `http://localhost/coach/admin/host-reports/${id}/live`,
+          email
+            ? { headers: { authorization: `Bearer ${tokens[email]}` } }
+            : {},
+        ),
+      );
+      return { status: res.status, body: await res.json() };
+    };
+    expect(await get("host-route-a", ADMIN_EMAIL)).toEqual({
+      status: 200,
+      body: { live: true, leader: LEADER },
+    });
+    expect(await get("host-route-none", ADMIN_EMAIL)).toEqual({
+      status: 200,
+      body: { live: false, leader: null },
+    });
+    expect((await get("host-route-a", PLAIN_EMAIL)).status).toBe(403);
+    expect((await get("host-route-a")).status).toBe(401);
+  });
+
   it("a signed-in user who is not a program admin is refused", async () => {
     const res = await post(entry, PLAIN_EMAIL);
     expect(res.status).toBe(403);

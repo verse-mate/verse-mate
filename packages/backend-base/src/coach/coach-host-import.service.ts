@@ -269,6 +269,27 @@ export class CoachHostImportService {
     return answer;
   }
 
+  async isLive(
+    reportId: string,
+  ): Promise<{ live: boolean; leader: string | null }> {
+    const row = await this.database
+      .getOrCreateConnection()
+      .selectFrom("coach_reports")
+      .select(["coach_id", "held"])
+      .where((eb) =>
+        eb.or([
+          eb("id", "=", reportId),
+          eb(sql`${reportId}`, "=", sql`any(legacy_ids)`),
+        ]),
+      )
+      .where("source_session_id", "not like", "notetaker:%")
+      .executeTakeFirst();
+    return {
+      live: row !== undefined && !row.held,
+      leader: row?.coach_id ?? null,
+    };
+  }
+
   async importNarratives(
     body: HostNarratives,
     caller: string,

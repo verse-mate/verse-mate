@@ -1993,6 +1993,29 @@ const plugin = new Elysia()
           },
         },
       )
+      .get(
+        "/admin/host-reports/:reportId/live",
+        async ({ params, store, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          if (!(await store.coachService.isAdmin(currentUserId)))
+            throw new ForbiddenError("Admin access required");
+          return new CoachHostImportService(store.db).isLive(params.reportId);
+        },
+        {
+          transform: requireSession(),
+          params: t.Object({ reportId: t.String({ maxLength: 300 }) }),
+          response: {
+            200: t.Object({
+              live: t.Boolean(),
+              leader: t.Union([t.String(), t.Null()]),
+            }),
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
+      )
       .post(
         "/admin/identity-nudges",
         async ({ store, currentUserId }) => {
