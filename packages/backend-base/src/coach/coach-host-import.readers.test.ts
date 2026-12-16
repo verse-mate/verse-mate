@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { db as Database } from "database";
+import { sql } from "kysely";
 
 import { fixtureReport } from "./coach-fixture";
 import { CoachHostImportService } from "./coach-host-import.service";
@@ -54,6 +55,17 @@ describe("an imported host report is a host report to every reader", () => {
     );
   });
   afterEach(clear);
+
+  it("carries the leader, date and prefix the upload rule and the intake floor read", async () => {
+    const row = await conn
+      .selectFrom("coach_reports")
+      .select("id")
+      .where("source_session_id", "like", "legacy:%")
+      .where("coach_id", "=", SLUG)
+      .where("session_date", "=", sql<Date>`${"2033-11-05"}::date`)
+      .executeTakeFirst();
+    expect(row?.id).toBe("host-readers-a");
+  });
 
   it("is a legacy report, so an admin amendment is refused", async () => {
     expect(await isLegacyReport(Database, "host-readers-a")).toBe(true);
