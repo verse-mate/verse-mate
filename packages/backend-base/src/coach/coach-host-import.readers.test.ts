@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { db as Database } from "database";
-import { sql } from "kysely";
 
 import { fixtureReport } from "./coach-fixture";
 import { CoachHostImportService } from "./coach-host-import.service";
 import { endParallelRun, parallelRunComparison } from "./coach-parallel-run";
 import { isLegacyReport } from "./coach-review.service";
+import { isolateTable } from "./coach-test-tables";
 
 const conn = Database.getOrCreateConnection();
+isolateTable("coach_dataset_meta");
 const SLUG = "host-readers-leader";
 const EMAIL = "host-readers-leader@example.test";
 const SESSION_WITH_HOST = "ff-host-readers-with";
@@ -56,18 +57,7 @@ describe("an imported host report is a host report to every reader", () => {
   });
   afterEach(clear);
 
-  it("carries the leader, date and prefix the upload rule and the intake floor read", async () => {
-    const row = await conn
-      .selectFrom("coach_reports")
-      .select("id")
-      .where("source_session_id", "like", "legacy:%")
-      .where("coach_id", "=", SLUG)
-      .where("session_date", "=", sql<Date>`${"2033-11-05"}::date`)
-      .executeTakeFirst();
-    expect(row?.id).toBe("host-readers-a");
-  });
-
-  it("is a legacy report, so an admin amendment is refused", async () => {
+  it("is a legacy report", async () => {
     expect(await isLegacyReport(Database, "host-readers-a")).toBe(true);
   });
 
@@ -91,11 +81,29 @@ describe("an imported host report is a host report to every reader", () => {
     ).toEqual({ [SESSION_WITH_HOST]: true, [SESSION_WITHOUT_HOST]: false });
   });
 
-  it("the parallel-run comparison reads it as the host's side", async () => {
+  it("the parallel-run comparison pairs it with the pipeline's report of the same session", async () => {
+    await conn
+      .insertInto("coach_reports")
+      .values({
+        id: "pipeline-readers-a",
+        coach_id: SLUG,
+        session_date: "2033-11-05",
+        source_session_id: SESSION_WITH_HOST,
+        legacy_ids: [],
+        summary: {},
+        metrics: {},
+        body: {},
+      })
+      .execute();
     await parallelSession(SESSION_WITH_HOST, "2033-11-05");
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ report_id: "pipeline-readers-a" })
+      .where("source_session_id", "=", SESSION_WITH_HOST)
+      .execute();
     const comparison = await parallelRunComparison(Database);
-    expect(comparison.unmatched.host.filter((h) => h.coachId === SLUG)).toEqual(
-      [{ coachId: SLUG, date: "2033-11-05", reportId: "host-readers-a" }],
-    );
+    const paired = comparison.sessions.filter((s) => s.coachId === SLUG);
+    expect(paired.map((s) => s.host.reportId)).toEqual(["host-readers-a"]);
+    expect(paired[0].backend.reportId).toBe("pipeline-readers-a");
   });
 });

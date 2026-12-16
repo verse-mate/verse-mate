@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { db as Database } from "database";
 
 import { COACH_PIPELINE_LIVE } from "./coach-cutover";
-import { fixtureReport } from "./coach-fixture";
+import { fixtureLeaderSummary, fixtureReport } from "./coach-fixture";
 import { CoachHostImportService } from "./coach-host-import.service";
 import { isolateTable } from "./coach-test-tables";
+import { CoachService } from "./coach.service";
 import type { CoachReport } from "./coach.service";
 
 const conn = Database.getOrCreateConnection();
@@ -15,6 +16,12 @@ const OTHER = "host-import-other";
 const EMAIL = "host-import-leader@example.test";
 const OTHER_EMAIL = "host-import-other@example.test";
 const MONTH = "2033-09";
+
+const summaryFor = (composite: number) => ({
+  ...fixtureLeaderSummary(),
+  month: MONTH,
+  composite,
+});
 
 const lines: string[] = [];
 const service = new CoachHostImportService(Database, (l) => lines.push(l));
@@ -100,6 +107,7 @@ describe("a host entry is imported as host reports", () => {
       entry([report("host-a", "2033-09-03")]),
       "admin-1",
     );
+    expect(first.version).not.toBeNull();
     expect(second.added).toEqual([]);
     expect(second.changed).toEqual([]);
     expect(second.unchanged).toEqual(["host-a"]);
@@ -117,6 +125,12 @@ describe("a host entry is imported as host reports", () => {
       "admin-1",
     );
     expect(answer.changed).toEqual(["host-a"]);
+    const repeat = await service.importEntry(
+      entry([report("host-a", "2033-09-03", { topic: "After" })]),
+      "admin-1",
+    );
+    expect(Number(answer.version)).toBeGreaterThan(0);
+    expect(repeat.version).toBe(answer.version);
     const rows = await conn
       .selectFrom("coach_reports")
       .select("summary")
@@ -254,6 +268,109 @@ describe("a host entry is imported as host reports", () => {
     expect((await stored()).map((r) => r.id)).toEqual(["host-a"]);
   });
 
+  it("a report loaded earlier under an ordinal source id is matched by its id, not added again", async () => {
+    await conn
+      .insertInto("coach_reports")
+      .values({
+        id: "host-old",
+        coach_id: SLUG,
+        session_date: "2033-09-03",
+        source_session_id: `legacy:${SLUG}:2033-09-03#1`,
+        legacy_ids: [],
+        summary: {},
+        metrics: {},
+        body: {},
+      })
+      .execute();
+    const answer = await service.importEntry(
+      entry([
+        report("host-old", "2033-09-03"),
+        report("host-new", "2033-09-03"),
+      ]),
+      "admin-1",
+    );
+    expect(answer.changed).toEqual(["host-old"]);
+    expect(answer.added).toEqual(["host-new"]);
+    const rows = await stored();
+    expect(rows.find((r) => r.id === "host-old")?.source_session_id).toBe(
+      `legacy:${SLUG}:2033-09-03#1`,
+    );
+    expect(rows.find((r) => r.id === "host-new")?.source_session_id).toBe(
+      `legacy:${SLUG}:2033-09-03`,
+    );
+  });
+
+  it("an id held by a pipeline report is not overwritten", async () => {
+    await conn
+      .insertInto("coach_reports")
+      .values({
+        id: "pipeline-1",
+        coach_id: SLUG,
+        session_date: "2033-09-03",
+        source_session_id: "ff-host-import-2",
+        legacy_ids: [],
+        summary: { session: "pipeline" },
+        metrics: {},
+        body: {},
+      })
+      .execute();
+    const answer = await service.importEntry(
+      entry([report("pipeline-1", "2033-09-03")]),
+      "admin-1",
+    );
+    expect(answer.notWritten).toEqual([
+      { id: "pipeline-1", reason: "not-a-host-report" },
+    ]);
+    const row = await conn
+      .selectFrom("coach_reports")
+      .select("summary")
+      .where("id", "=", "pipeline-1")
+      .executeTakeFirstOrThrow();
+    expect(row.summary).toEqual({ session: "pipeline" });
+  });
+
+  it("a date that does not exist, an id with a line break and a duplicate id each refuse the leader", async () => {
+    for (const bad of [
+      report("host-a", "2033-02-31"),
+      report("host\nforged", "2033-09-03"),
+    ]) {
+      const answer = await service.importEntry(entry([bad]), "admin-1");
+      expect(answer.refusal).toContain("report-without-valid-id-or-date");
+    }
+    const twice = await service.importEntry(
+      entry([report("host-a", "2033-09-03"), report("host-a", "2033-09-04")]),
+      "admin-1",
+    );
+    expect(twice.refusal).toContain("duplicate-id");
+    expect(await stored()).toEqual([]);
+  });
+
+  it("an entry over the report limit is refused before anything is read", async () => {
+    const many = Array.from({ length: 2001 }, (_, i) => ({ id: `h-${i}` }));
+    const answer = await service.importEntry(entry(many), "admin-1");
+    expect(answer.refusal).toContain("too-many-reports");
+  });
+
+  it("two imports of one entry at the same time write it once and neither fails", async () => {
+    const both = await Promise.all([
+      service.importEntry(entry([report("host-a", "2033-09-03")]), "admin-1"),
+      service.importEntry(entry([report("host-a", "2033-09-03")]), "admin-2"),
+    ]);
+    expect(both.flatMap((a) => a.added)).toEqual(["host-a"]);
+    expect(both.flatMap((a) => a.unchanged)).toEqual(["host-a"]);
+    expect(await stored()).toHaveLength(1);
+  });
+
+  it("an empty report list against a leader with reports removes nothing and names them all", async () => {
+    await service.importEntry(
+      entry([report("host-a", "2033-09-03"), report("host-b", "2033-09-10")]),
+      "admin-1",
+    );
+    const answer = await service.importEntry(entry([]), "admin-1");
+    expect(answer.storeOnly).toEqual(["host-a", "host-b"]);
+    expect(await stored()).toHaveLength(2);
+  });
+
   it("the import is recorded with its caller and what it wrote", async () => {
     await service.importEntry(
       entry([report("host-a", "2033-09-03")]),
@@ -274,17 +391,17 @@ describe("the host's monthly summaries and narratives", () => {
 
   it("a leader's month is written, replaced on change and never removed", async () => {
     const first = await service.importEntry(
-      entry([], SLUG, { [MONTH]: { headline: "one" } }),
+      entry([], SLUG, { [MONTH]: summaryFor(70) }),
       "admin-1",
     );
     expect(first.months.added).toEqual([MONTH]);
     const same = await service.importEntry(
-      entry([], SLUG, { [MONTH]: { headline: "one" } }),
+      entry([], SLUG, { [MONTH]: summaryFor(70) }),
       "admin-1",
     );
     expect(same.months.unchanged).toEqual([MONTH]);
     const changed = await service.importEntry(
-      entry([], SLUG, { [MONTH]: { headline: "two" } }),
+      entry([], SLUG, { [MONTH]: summaryFor(71) }),
       "admin-1",
     );
     expect(changed.months.changed).toEqual([MONTH]);
@@ -296,7 +413,7 @@ describe("the host's monthly summaries and narratives", () => {
       .where("coach_id", "=", SLUG)
       .execute();
     expect(rows).toHaveLength(1);
-    expect(rows[0].summary).toEqual({ headline: "two" });
+    expect(rows[0].summary).toEqual(summaryFor(71));
   });
 
   it("a program narrative is written and replaced per month", async () => {
@@ -312,11 +429,106 @@ describe("the host's monthly summaries and narratives", () => {
     expect(again.months.changed).toEqual([MONTH]);
   });
 
+  it("a month summary that the portal could not read is refused and nothing is written", async () => {
+    const answer = await service.importEntry(
+      entry([report("host-a", "2033-09-03")], SLUG, {
+        [MONTH]: { month: MONTH },
+      }),
+      "admin-1",
+    );
+    expect(answer.refusal).toBe(`bad-summary: ${MONTH}`);
+    expect(await stored()).toEqual([]);
+  });
+
+  it("a narrative that is not lists of text is refused", async () => {
+    const answer = await service.importNarratives(
+      { narratives: { [MONTH]: { executiveSummary: "one paragraph" } } },
+      "admin-1",
+    );
+    expect(answer.refusal).toBe(`bad-narrative: ${MONTH}`);
+  });
+
+  it("a written narrative advances the dataset version and a repeat does not", async () => {
+    const first = await service.importNarratives(
+      { narratives: { [MONTH]: { executiveSummary: ["a"], trends: [] } } },
+      "admin-1",
+    );
+    const again = await service.importNarratives(
+      { narratives: { [MONTH]: { executiveSummary: ["a"], trends: [] } } },
+      "admin-1",
+    );
+    expect(first.version).not.toBeNull();
+    expect(again.months.unchanged).toEqual([MONTH]);
+    expect(again.version).toBe(first.version);
+  });
+
+  it("an imported summary is the one the leader's monthly view returns", async () => {
+    await service.importEntry(
+      entry([], SLUG, { [MONTH]: summaryFor(77) }),
+      "admin-1",
+    );
+    const view = await new CoachService(Database).getMonthlySummaryById(
+      SLUG,
+      MONTH,
+    );
+    expect(view?.summary?.composite).toBe(77);
+  });
+
   it("a month that is not yyyy-mm is refused and nothing is written", async () => {
     const answer = await service.importEntry(
-      entry([], SLUG, { "2033-13": { headline: "x" } }),
+      entry([], SLUG, { "2033-13": summaryFor(70) }),
       "admin-1",
     );
     expect(answer.refusal).toContain("2033-13");
+  });
+});
+
+describe("whether a report opens for its leader", () => {
+  beforeEach(async () => {
+    await clear();
+    await seedLeader();
+  });
+  afterEach(clear);
+
+  const base = {
+    coach_id: SLUG,
+    session_date: "2033-09-03",
+    legacy_ids: [] as string[],
+    summary: {},
+    metrics: {},
+    body: {},
+  };
+
+  it("answers as the leader's own reader does: held is not live, an alias is, a pipeline report is", async () => {
+    await conn
+      .insertInto("coach_reports")
+      .values([
+        { ...base, id: "live-host", source_session_id: `legacy:${SLUG}:a` },
+        {
+          ...base,
+          id: "held-host",
+          source_session_id: `legacy:${SLUG}:b`,
+          held: true,
+        },
+        {
+          ...base,
+          id: "aliased-host",
+          source_session_id: `legacy:${SLUG}:c`,
+          legacy_ids: ["old-alias"],
+        },
+        { ...base, id: "pipeline-live", source_session_id: "ff-host-import-3" },
+      ])
+      .execute();
+    const reader = new CoachService(Database);
+    for (const [id, live] of [
+      ["live-host", true],
+      ["held-host", false],
+      ["old-alias", true],
+      ["pipeline-live", true],
+      ["no-such-report", false],
+    ] as const) {
+      expect((await service.isLive(id)).live).toBe(live);
+      expect(Boolean(await reader.getReportDetail(SLUG, id))).toBe(live);
+    }
   });
 });

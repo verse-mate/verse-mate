@@ -6,6 +6,7 @@ import { Value } from "@sinclair/typebox/value";
 import type { AiChatOptions, AiChatResponse, AiProvider } from "../shared/ai";
 import { COACH_PIPELINE_LIVE } from "./coach-cutover";
 
+import { fixtureLeaderSummary } from "./coach-fixture";
 import { CoachHostImportService } from "./coach-host-import.service";
 import { CoachMonthlyService } from "./coach-monthly.service";
 import { isolateTable } from "./coach-test-tables";
@@ -24,6 +25,7 @@ import {
 
 const conn = Database.getOrCreateConnection();
 isolateTable("coach_admins");
+isolateTable("coach_dataset_meta");
 isolateTable("coach_monthly_reports");
 
 const ANA = "mon-ana";
@@ -374,7 +376,9 @@ describe("Each Leader Gets A Monthly Summary (task 6.16)", () => {
       {
         slug: ANA,
         reports: [],
-        monthlySummaries: { "2031-09": { month: "2031-09" } },
+        monthlySummaries: {
+          "2031-09": { ...fixtureLeaderSummary(), month: "2031-09" },
+        },
       },
       "admin-1",
     );

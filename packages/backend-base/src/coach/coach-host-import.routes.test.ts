@@ -5,7 +5,7 @@ import { Elysia } from "elysia";
 
 import cacheConstants from "../shared/cache.constants";
 import redisClient from "../shared/redis-client";
-import { fixtureReport } from "./coach-fixture";
+import { fixtureLeaderSummary, fixtureReport } from "./coach-fixture";
 import { isolateTable } from "./coach-test-tables";
 import coachPlugin from "./coach.plugin";
 
@@ -43,7 +43,7 @@ async function clear() {
     .execute();
   await conn
     .deleteFrom("user")
-    .where("email", "in", [ADMIN_EMAIL, PLAIN_EMAIL])
+    .where("email", "in", [ADMIN_EMAIL, PLAIN_EMAIL, LEADER_EMAIL])
     .execute();
 }
 
@@ -80,6 +80,7 @@ beforeAll(async () => {
     .values({ email: ADMIN_EMAIL, user_id: adminId as never })
     .execute();
   await signIn(PLAIN_EMAIL);
+  await signIn(LEADER_EMAIL);
   await conn
     .insertInto("coach_leaders")
     .values({ slug: LEADER, email: LEADER_EMAIL, name: "Routes Leader" })
@@ -109,24 +110,35 @@ async function post(body: unknown, email?: string) {
   return { status: res.status, body: text ? JSON.parse(text) : null };
 }
 
+async function storedIds() {
+  const rows = await conn
+    .selectFrom("coach_reports")
+    .select("id")
+    .where("coach_id", "=", LEADER)
+    .orderBy("id")
+    .execute();
+  return rows.map((r) => r.id);
+}
+
 const entry = {
   slug: LEADER,
   reports: [fixtureReport("host-route-a", "2033-10-01", 72)],
-  monthlySummaries: { [MONTH]: { headline: "October" } },
+  monthlySummaries: { [MONTH]: { ...fixtureLeaderSummary(), month: MONTH } },
 };
 
 describe("POST /coach/admin/host-reports/import", () => {
-  it("a program admin imports a leader's entry and the report opens by its id", async () => {
+  it("a program admin imports a leader's entry and the leader opens the report by its id", async () => {
     const res = await post(entry, ADMIN_EMAIL);
     expect(res.status).toBe(200);
     expect(res.body.added).toEqual(["host-route-a"]);
     expect(res.body.months.added).toEqual([MONTH]);
-    const stored = await conn
-      .selectFrom("coach_reports")
-      .select("source_session_id")
-      .where("id", "=", "host-route-a")
-      .executeTakeFirstOrThrow();
-    expect(stored.source_session_id).toStartWith("legacy:");
+    const opened = await app.handle(
+      new Request("http://localhost/coach/reports/host-route-a", {
+        headers: { authorization: `Bearer ${tokens[LEADER_EMAIL]}` },
+      }),
+    );
+    expect(opened.status).toBe(200);
+    expect((await opened.json()).report.id).toBe("host-route-a");
   });
 
   it("the same entry again changes nothing", async () => {
@@ -152,25 +164,19 @@ describe("POST /coach/admin/host-reports/import", () => {
     expect(res.body.leader).toBe("nobody-here");
   });
 
-  it("a body that is not one entry is refused and writes nothing", async () => {
+  it("a body that is not one entry is refused with a validation error and writes nothing", async () => {
     for (const body of [{}, { slug: LEADER }, { narratives: "no" }]) {
       const res = await post(body, ADMIN_EMAIL);
-      expect(res.status).toBeGreaterThanOrEqual(400);
-      expect(res.status).toBeLessThan(500);
+      expect(res.status).toBe(422);
     }
+    expect(await storedIds()).toEqual(["host-route-a"]);
   });
 
-  it("a report list that is not reports writes nothing and names the reason", async () => {
+  it("a report list that is not a list is refused with the reason and writes nothing", async () => {
     const res = await post({ slug: LEADER, reports: "no" }, ADMIN_EMAIL);
-    expect(res.status === 200 ? res.body.refusal : res.status).toBeTruthy();
-    expect(
-      await conn
-        .selectFrom("coach_reports")
-        .select("id")
-        .where("coach_id", "=", LEADER)
-        .where("id", "!=", "host-route-a")
-        .execute(),
-    ).toEqual([]);
+    expect(res.status).toBe(200);
+    expect(res.body.refusal).toContain("report-without-valid-id-or-date");
+    expect(await storedIds()).toEqual(["host-route-a"]);
   });
 
   it("an admin asks whether a report opens: an imported one does, an unknown one does not", async () => {
@@ -197,9 +203,16 @@ describe("POST /coach/admin/host-reports/import", () => {
     expect((await get("host-route-a")).status).toBe(401);
   });
 
-  it("a signed-in user who is not a program admin is refused", async () => {
-    const res = await post(entry, PLAIN_EMAIL);
+  it("a signed-in user who is not a program admin is refused and writes nothing", async () => {
+    const res = await post(
+      {
+        ...entry,
+        reports: [fixtureReport("host-route-plain", "2033-10-08", 72)],
+      },
+      PLAIN_EMAIL,
+    );
     expect(res.status).toBe(403);
+    expect(await storedIds()).toEqual(["host-route-a"]);
   });
 
   it("a signed-out caller is refused", async () => {
