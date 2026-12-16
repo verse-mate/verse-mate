@@ -126,6 +126,12 @@ beforeAll(() => {
         return Response.json(transcript);
       if (path === "/exports/bot_Broken/meta.json")
         return new Response("down", { status: 502 });
+      if (path === "/exports/bot_Moved/meta.json")
+        return Response.redirect(`${base}/exports/bot_AbC123/meta.json`, 302);
+      if (path === "/exports/bot_Huge/meta.json")
+        return new Response(`{"pad":"${"x".repeat(6 * 1024 * 1024)}"}`, {
+          headers: { "content-type": "application/json" },
+        });
       return new Response("missing", { status: 404 });
     },
   });
@@ -334,6 +340,20 @@ describe("the notetaker's exports read as the bot's transcripts", () => {
     expect(seen).toEqual([]);
     expect(notetakerBot("notetaker:bot_AbC123")).toBe("bot_AbC123");
     expect(notetakerBot("upload:bot_AbC123")).toBeNull();
+  });
+
+  it("a redirect from the gateway is refused, not followed to wherever it points", async () => {
+    seen.length = 0;
+    await expect(
+      client().getTranscript("notetaker:bot_Moved", null),
+    ).rejects.toThrow();
+    expect(seen.map((s) => s.path)).toEqual(["/exports/bot_Moved/meta.json"]);
+  });
+
+  it("a JSON file larger than the gateway could plausibly serve is refused, not buffered", async () => {
+    await expect(
+      client().getTranscript("notetaker:bot_Huge", null),
+    ).rejects.toThrow("too large");
   });
 });
 

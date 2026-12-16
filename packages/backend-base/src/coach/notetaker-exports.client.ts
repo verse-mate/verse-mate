@@ -121,6 +121,8 @@ export class NotetakerExportsError extends Error {}
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 const TIMEOUT_MS = 30_000;
+const MAX_LIST_BYTES = 5 * 1024 * 1024;
+const MAX_TRANSCRIPT_BYTES = 50 * 1024 * 1024;
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const num = (v: unknown): number | null =>
@@ -148,11 +150,15 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
   private async get(path: string): Promise<Response> {
     return this.fetchImpl(`${this.cfg.url}${path}`, {
       headers: { authorization: `Bearer ${this.cfg.token}` },
+      redirect: "error",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   }
 
-  private async json(path: string): Promise<unknown | null> {
+  private async json(
+    path: string,
+    maxBytes = MAX_LIST_BYTES,
+  ): Promise<unknown | null> {
     const res = await this.get(path);
     if (res.status === 404) {
       await res.body?.cancel();
@@ -164,7 +170,28 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
         `notetaker ${path} answered ${res.status}`,
       );
     }
-    return res.json();
+    const tooLarge = () =>
+      new NotetakerExportsError(
+        `notetaker ${path} is too large (over ${maxBytes} bytes)`,
+      );
+    if (Number(res.headers.get("content-length") ?? 0) > maxBytes) {
+      await res.body?.cancel();
+      throw tooLarge();
+    }
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    const reader = res.body?.getReader();
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw tooLarge();
+      }
+      chunks.push(value);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
   }
 
   /** Every finished export, mapped to the lean list shape. Read once. */
@@ -228,7 +255,10 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
       unknown
     > | null;
     if (!meta) return null;
-    const transcript = (await this.json(`${folder}/transcript.json`)) as {
+    const transcript = (await this.json(
+      `${folder}/transcript.json`,
+      MAX_TRANSCRIPT_BYTES,
+    )) as {
       recording_start_ms?: unknown;
       utterances?: unknown;
     } | null;
