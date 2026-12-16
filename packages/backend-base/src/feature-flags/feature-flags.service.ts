@@ -18,7 +18,11 @@ export type FlagUpdate = {
   description?: string;
 };
 
-export type PinResult = "pinned" | "unknown-flag" | "unknown-email";
+export type PinResult =
+  | "pinned"
+  | "unknown-flag"
+  | "unknown-email"
+  | "ambiguous-email";
 
 export type DeleteResult = "deleted" | "declared" | "unknown-flag";
 
@@ -121,23 +125,31 @@ export class FeatureFlagsService {
     changes: FlagUpdate,
     actorId: string,
   ): Promise<boolean> {
-    const before = await this.conn
-      .selectFrom("feature_flags")
-      .select(["enabled", "rollout", "description"])
-      .where("key", "=", key)
-      .executeTakeFirst();
-    if (!before) return false;
-    const after = { ...before, ...stripUndefined(changes) };
-    await this.conn
-      .updateTable("feature_flags")
-      .set({ ...after, updated_by: actorId, updated_at: new Date() })
-      .where("key", "=", key)
-      .execute();
+    if (!isDeclaredFlag(key)) return false;
+    const supplied = stripUndefined(changes);
+    const outcome = await this.conn.transaction().execute(async (trx) => {
+      const before = await trx
+        .selectFrom("feature_flags")
+        .select(["enabled", "rollout", "description"])
+        .where("key", "=", key)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!before) return null;
+      if (Object.keys(supplied).length === 0) return { before, changed: false };
+      await trx
+        .updateTable("feature_flags")
+        .set({ ...supplied, updated_by: actorId, updated_at: new Date() })
+        .where("key", "=", key)
+        .execute();
+      return { before, changed: true };
+    });
+    if (!outcome) return false;
+    if (!outcome.changed) return true;
     console.info("FEATURE_FLAG_UPDATED", {
       flag: key,
       actorId,
-      from: before,
-      to: after,
+      from: outcome.before,
+      to: { ...outcome.before, ...supplied },
     });
     await this.invalidate();
     return true;
@@ -191,13 +203,16 @@ export class FeatureFlagsService {
       .select("key")
       .where("key", "=", key)
       .executeTakeFirst();
-    if (!flag) return "unknown-flag";
-    const account = await this.conn
+    if (!flag || !isDeclaredFlag(key)) return "unknown-flag";
+    const accounts = await this.conn
       .selectFrom("user")
       .select("id")
       .where(sql`lower(trim(email))`, "=", email.trim().toLowerCase())
-      .executeTakeFirst();
-    if (!account) return "unknown-email";
+      .limit(2)
+      .execute();
+    if (accounts.length === 0) return "unknown-email";
+    if (accounts.length > 1) return "ambiguous-email";
+    const account = accounts[0];
     const previous = await this.conn
       .selectFrom("feature_flag_overrides")
       .select("enabled")
@@ -296,6 +311,16 @@ const stripUndefined = (changes: FlagUpdate): FlagUpdate =>
 export const syncDeclaredFlags = async (
   service: FeatureFlagsService,
   role: WorkerRole,
+  { attempts = 5, delayMs = 2000 } = {},
 ) => {
-  if (runsApiStartup(role)) await service.syncDeclared();
+  if (!runsApiStartup(role)) return;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await service.syncDeclared();
+      return;
+    } catch (error) {
+      if (attempt >= attempts) throw error;
+      await Bun.sleep(delayMs * attempt);
+    }
+  }
 };

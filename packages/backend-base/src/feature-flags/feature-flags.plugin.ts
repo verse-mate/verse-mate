@@ -9,12 +9,13 @@ import {
 } from "../common/errors";
 import {
   ConflictResponse,
+  ForbiddenResponse,
   GuardedUnauthorizedResponse,
   NotFoundResponse,
   StandardErrorResponses,
   SuccessResponse,
 } from "../common/response-schemas";
-import shared from "../shared/shared.plugin";
+import shared, { reportBackgroundError } from "../shared/shared.plugin";
 import { workerRole } from "../shared/worker-role";
 import {
   FeatureFlagsService,
@@ -31,7 +32,9 @@ const signedIn = (currentUserId: string | null) => {
 
 const FlagsResponse = t.Object({}, { additionalProperties: t.Boolean() });
 
-const KeyParams = t.Object({ key: t.String() });
+const KeyParams = t.Object({
+  key: t.String({ pattern: "^[a-z0-9-]{1,64}$" }),
+});
 
 const AdminFlag = t.Object({
   key: t.String(),
@@ -60,7 +63,11 @@ const UpdateBody = t.Object({
 });
 
 const PinBody = t.Object({
-  email: t.String({ minLength: 3, maxLength: 320 }),
+  email: t.String({
+    minLength: 3,
+    maxLength: 320,
+    pattern: "^[^\\u0000]+$",
+  }),
   enabled: t.Boolean(),
 });
 
@@ -75,7 +82,10 @@ const plugin = new Elysia()
   }))
   .onStart(({ store: { featureFlagsService } }) => {
     syncDeclaredFlags(featureFlagsService, workerRole()).catch((error) => {
-      console.error("Declared feature flags could not be added", { error });
+      reportBackgroundError(error, {
+        source: "startup",
+        step: "feature flags",
+      });
     });
   })
   .guard(authGuard, (app) =>
@@ -113,6 +123,7 @@ const plugin = new Elysia()
               response: {
                 200: t.Array(AdminFlag),
                 ...GuardedUnauthorizedResponse,
+                ...ForbiddenResponse,
                 ...StandardErrorResponses,
               },
               detail: { tags: ADMIN_TAGS, summary: "List feature flags" },
@@ -142,6 +153,7 @@ const plugin = new Elysia()
               response: {
                 200: SuccessResponse,
                 ...GuardedUnauthorizedResponse,
+                ...ForbiddenResponse,
                 ...NotFoundResponse,
                 ...StandardErrorResponses,
               },
@@ -176,6 +188,7 @@ const plugin = new Elysia()
               response: {
                 200: SuccessResponse,
                 ...GuardedUnauthorizedResponse,
+                ...ForbiddenResponse,
                 ...NotFoundResponse,
                 ...ConflictResponse,
                 ...StandardErrorResponses,
@@ -195,6 +208,7 @@ const plugin = new Elysia()
               response: {
                 200: t.Array(AdminPin),
                 ...GuardedUnauthorizedResponse,
+                ...ForbiddenResponse,
                 ...StandardErrorResponses,
               },
               detail: {
@@ -220,6 +234,10 @@ const plugin = new Elysia()
               if (result === "unknown-flag") throw UnknownFlag;
               if (result === "unknown-email")
                 throw new NotFoundError("No account has that email");
+              if (result === "ambiguous-email")
+                throw new ConflictError(
+                  "More than one account matches that email",
+                );
               return { success: true };
             },
             {
@@ -228,6 +246,7 @@ const plugin = new Elysia()
               response: {
                 200: SuccessResponse,
                 ...GuardedUnauthorizedResponse,
+                ...ForbiddenResponse,
                 ...NotFoundResponse,
                 ...StandardErrorResponses,
               },
@@ -261,6 +280,7 @@ const plugin = new Elysia()
               response: {
                 200: SuccessResponse,
                 ...GuardedUnauthorizedResponse,
+                ...ForbiddenResponse,
                 ...StandardErrorResponses,
               },
               detail: { tags: ADMIN_TAGS, summary: "Unpin an account" },

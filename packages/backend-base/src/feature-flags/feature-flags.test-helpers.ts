@@ -1,4 +1,5 @@
 import type { db } from "../shared/shared.plugin";
+import type { FeatureFlagsService } from "./feature-flags.service";
 
 type Conn = ReturnType<db["getOrCreateConnection"]>;
 
@@ -24,4 +25,19 @@ export async function pinFlag(
       oc.columns(["flag_key", "user_id"]).doUpdateSet({ enabled }),
     )
     .execute();
+}
+
+export async function setFlag(
+  conn: Conn,
+  service: FeatureFlagsService,
+  key: string,
+  fields: { enabled: boolean; rollout: number },
+) {
+  await declareFlag(conn, key);
+  await conn
+    .updateTable("feature_flags")
+    .set({ ...fields, updated_by: null })
+    .where("key", "=", key)
+    .execute();
+  await service.invalidate();
 }

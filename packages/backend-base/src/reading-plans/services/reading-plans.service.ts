@@ -325,22 +325,20 @@ export class ReadingPlansService {
         "PLAN_ALREADY_ACTIVE",
       );
     };
-    if (
-      !(await this.repository.activeRun(userId, plan.plan_id)) &&
-      !(await this.flags.isOn(FEATURE_FLAGS.READING_PLANS, userId))
-    )
-      throw withCode(
-        new ForbiddenError(
-          "Reading Plans are not available on this account yet",
-        ),
-        "FEATURE_DISABLED",
-      );
+    const flagOn = await this.flags.isOn(FEATURE_FLAGS.READING_PLANS, userId);
     let opened: { subscriptionId: string; started: number } | null;
     try {
       opened = await this.conn.transaction().execute(async (trx) => {
         await this.repository.lockReader(userId, trx);
         if (await this.repository.activeRun(userId, plan.plan_id, trx))
           return null;
+        if (!flagOn)
+          throw withCode(
+            new ForbiddenError(
+              "Reading Plans are not available on this account yet",
+            ),
+            "FEATURE_DISABLED",
+          );
         const { started } = await this.repository.badgeCounts(userId, trx);
         const inserted = await trx
           .insertInto("user_reading_plans")

@@ -16,7 +16,7 @@ import {
   FeatureFlagsService,
   syncDeclaredFlags,
 } from "./feature-flags.service";
-import { pinFlag } from "./feature-flags.test-helpers";
+import { pinFlag, setFlag } from "./feature-flags.test-helpers";
 
 const app = contractApp();
 const conn = shared.store.db.getOrCreateConnection();
@@ -95,6 +95,7 @@ beforeAll(async () => {
     .select(["enabled", "rollout", "description"])
     .where("key", "=", KEY)
     .executeTakeFirstOrThrow();
+  await setFlag(conn, service, KEY, { enabled: false, rollout: 0 });
 });
 
 afterEach(async () => {
@@ -112,7 +113,12 @@ afterEach(async () => {
   }
   await conn
     .updateTable("feature_flags")
-    .set({ ...saved, updated_by: null })
+    .set({
+      enabled: false,
+      rollout: 0,
+      description: saved.description,
+      updated_by: null,
+    })
     .where("key", "=", KEY)
     .execute();
   await service.invalidate();
@@ -121,7 +127,12 @@ afterEach(async () => {
 });
 
 afterAll(async () => {
-  spyOn(console, "info").mockRestore();
+  await conn
+    .updateTable("feature_flags")
+    .set(saved)
+    .where("key", "=", KEY)
+    .execute();
+  await service.invalidate();
 });
 
 const logged = (spy: ReturnType<typeof spyOn>, event: string) =>
@@ -173,6 +184,31 @@ describe("declared flags", () => {
     } finally {
       info.mockRestore();
     }
+  });
+});
+
+describe("startup sync", () => {
+  it("retries a failed sync and then succeeds", async () => {
+    let calls = 0;
+    const flaky = {
+      syncDeclared: async () => {
+        calls++;
+        if (calls < 3) throw new Error("db blip");
+      },
+    } as unknown as FeatureFlagsService;
+    await syncDeclaredFlags(flaky, "api", { attempts: 5, delayMs: 1 });
+    expect(calls).toBe(3);
+  });
+
+  it("gives up after the attempts so the failure is reported", async () => {
+    const broken = {
+      syncDeclared: async () => {
+        throw new Error("db down");
+      },
+    } as unknown as FeatureFlagsService;
+    await expect(
+      syncDeclaredFlags(broken, "all", { attempts: 2, delayMs: 1 }),
+    ).rejects.toThrow("db down");
   });
 });
 
@@ -318,6 +354,22 @@ describe("admin /admin/features", () => {
       created_by_email: second.email,
     });
     expect((await ana.call("GET", "/features")).body[KEY]).toBe(false);
+    const list = (await first.call("GET", "/admin/features")).body;
+    expect(list.find((f: any) => f.key === KEY)).toMatchObject({
+      pinned_on: 0,
+      pinned_off: 1,
+    });
+  });
+
+  it("finds an account whose stored email has capitals", async () => {
+    const staff = await account(true);
+    const ana = await account(false, `Ana-${faker.string.uuid()}@Example.test`);
+    const res = await staff.call("PUT", `/admin/features/${KEY}/overrides`, {
+      email: ana.email.toLowerCase(),
+      enabled: true,
+    });
+    expect(res.status).toBe(200);
+    expect((await ana.call("GET", "/features")).body[KEY]).toBe(true);
   });
 
   it("refuses an unknown email with a message and changes nothing", async () => {
@@ -427,6 +479,116 @@ describe("admin /admin/features", () => {
     info.mockRestore();
     const after = (await staff.call("GET", "/admin/features")).body;
     expect(after.some((f: any) => f.key === gone)).toBe(false);
+  });
+
+  it("refuses to pin an email that two accounts share ignoring case", async () => {
+    const staff = await account(true);
+    const base = `twin-${faker.string.uuid()}@example.test`;
+    await account(false, base);
+    await account(false, base.toUpperCase());
+    const res = await staff.call("PUT", `/admin/features/${KEY}/overrides`, {
+      email: base,
+      enabled: true,
+    });
+    expect(res.status).toBe(409);
+    expect(await service.pins(KEY)).toEqual([]);
+  });
+
+  it("changes only the fields sent, so two staff saving different fields keep both", async () => {
+    const staff = await account(true);
+    await Promise.all([
+      staff.call("PUT", `/admin/features/${KEY}`, { enabled: true }),
+      staff.call("PUT", `/admin/features/${KEY}`, { description: "Both kept" }),
+    ]);
+    const row = await conn
+      .selectFrom("feature_flags")
+      .select(["enabled", "description"])
+      .where("key", "=", KEY)
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({ enabled: true, description: "Both kept" });
+  });
+
+  it("does not log or stamp an author for an empty change", async () => {
+    const staff = await account(true);
+    const info = spyOn(console, "info").mockImplementation(() => {});
+    expect((await staff.call("PUT", `/admin/features/${KEY}`, {})).status).toBe(
+      200,
+    );
+    expect(logged(info, "FEATURE_FLAG_UPDATED")).toEqual([]);
+    info.mockRestore();
+    const row = await conn
+      .selectFrom("feature_flags")
+      .select("updated_by")
+      .where("key", "=", KEY)
+      .executeTakeFirstOrThrow();
+    expect(row.updated_by).toBeNull();
+  });
+
+  it("answers 404 when changing or pinning a flag the code no longer declares", async () => {
+    const staff = await account(true);
+    const old = await undeclared();
+    expect(
+      (await staff.call("PUT", `/admin/features/${old}`, { enabled: true }))
+        .status,
+    ).toBe(404);
+    expect(
+      (
+        await staff.call("PUT", `/admin/features/${old}/overrides`, {
+          email: staff.email,
+          enabled: true,
+        })
+      ).status,
+    ).toBe(404);
+  });
+
+  it("clears the cached definitions after a switch, an unpin and a delete", async () => {
+    const staff = await account(true);
+    const ana = await account();
+    const old = await undeclared();
+    const cached = async () => {
+      await ana.call("GET", "/features");
+      return shared.store.cache.get("feature-flags:definitions");
+    };
+    expect(await cached()).not.toBeNull();
+    await staff.call("PUT", `/admin/features/${KEY}`, { enabled: true });
+    expect(
+      await shared.store.cache.get("feature-flags:definitions"),
+    ).toBeNull();
+    await pinFlag(conn, KEY, ana.id);
+    expect(await cached()).not.toBeNull();
+    await staff.call("DELETE", `/admin/features/${KEY}/overrides/${ana.id}`);
+    expect(
+      await shared.store.cache.get("feature-flags:definitions"),
+    ).toBeNull();
+    expect(await cached()).not.toBeNull();
+    await staff.call("DELETE", `/admin/features/${old}`);
+    expect(
+      await shared.store.cache.get("feature-flags:definitions"),
+    ).toBeNull();
+  });
+
+  it("widens and narrows a rollout, logging each change", async () => {
+    const staff = await account(true);
+    const ana = await account();
+    const info = spyOn(console, "info").mockImplementation(() => {});
+    const set = (rollout: number) =>
+      staff.call("PUT", `/admin/features/${KEY}`, { rollout });
+    expect((await set(100)).status).toBe(200);
+    expect((await ana.call("GET", "/features")).body[KEY]).toBe(true);
+    expect((await set(0)).status).toBe(200);
+    expect((await ana.call("GET", "/features")).body[KEY]).toBe(false);
+    expect(
+      logged(info, "FEATURE_FLAG_UPDATED").map((c: any) => [
+        c.from.rollout,
+        c.to.rollout,
+      ]),
+    ).toEqual([
+      [0, 100],
+      [100, 0],
+    ]);
+    info.mockRestore();
+    expect((await set(-1)).status).toBe(422);
+    expect((await set(10.5)).status).toBe(422);
   });
 
   it("clears the cached definitions on a write and logs one line per pin", async () => {

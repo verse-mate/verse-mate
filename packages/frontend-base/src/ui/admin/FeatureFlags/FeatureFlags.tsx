@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "../../Button/Button";
 import styles from "./FeatureFlags.module.css";
 import {
@@ -12,7 +12,7 @@ import {
   unpinAccount,
   updateFlag,
 } from "./featureFlagsAdminApi";
-import { narrowsRollout, parseRollout } from "./rollout";
+import { rolloutAction } from "./rollout";
 
 const FLAGS_KEY = ["admin-feature-flags"];
 
@@ -135,8 +135,8 @@ const FlagCard = ({
   });
 
   const saveRollout = () => {
-    const next = parseRollout(rollout);
-    if (next === null) {
+    const action = rolloutAction(flag.rollout, rollout);
+    if (action.type === "refuse") {
       onNotice({
         type: "error",
         text: "Rollout must be a whole number from 0 to 100.",
@@ -144,13 +144,13 @@ const FlagCard = ({
       return;
     }
     if (
-      narrowsRollout(flag.rollout, next) &&
+      action.type === "confirm" &&
       !window.confirm(
-        `Lowering ${flag.key} from ${flag.rollout}% to ${next}% turns the feature off for accounts that have it now. Continue?`,
+        `Lowering ${flag.key} from ${flag.rollout}% to ${action.rollout}% turns the feature off for accounts that have it now. Continue?`,
       )
     )
       return;
-    update.mutate({ rollout: next });
+    update.mutate({ rollout: action.rollout });
   };
 
   return (
@@ -207,7 +207,7 @@ const FlagCard = ({
         </Button>
       </div>
       <span className={styles.meta}>
-        Last change: {flag.updated_by_email ?? "release"},{" "}
+        Last change: {flag.updated_by_email ?? "system"},{" "}
         {when(flag.updated_at)}
       </span>
       <Pins flagKey={flag.key} onNotice={onNotice} />
@@ -230,9 +230,16 @@ export const FeatureFlags = () => {
   const [notice, setNotice] = useState<Notice>(null);
   const flags = useQuery({ queryKey: FLAGS_KEY, queryFn: getFlags });
 
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(timer.current), []);
+
   const show = (next: Notice) => {
+    clearTimeout(timer.current);
     setNotice(next);
-    setTimeout(() => setNotice(null), next?.type === "error" ? 6000 : 4000);
+    timer.current = setTimeout(
+      () => setNotice(null),
+      next?.type === "error" ? 6000 : 4000,
+    );
   };
 
   return (
@@ -257,7 +264,7 @@ export const FeatureFlags = () => {
       )}
       {flags.data?.map((flag) => (
         <FlagCard
-          key={`${flag.key}:${flag.updated_at}`}
+          key={`${flag.key}:${flag.rollout}:${flag.description}`}
           flag={flag}
           onNotice={show}
         />
