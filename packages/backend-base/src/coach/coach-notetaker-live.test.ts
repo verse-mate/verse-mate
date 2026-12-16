@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { db as Database } from "database";
 
 import type { RetainResult } from "./coach-archive.service";
+import { reconcileClassMeetings } from "./coach-class-meeting";
 import { COACH_PIPELINE_LIVE } from "./coach-cutover";
 import { runCoachIntakeTick } from "./coach-intake.worker";
 import { NOTETAKER_URL } from "./coach-notetaker";
@@ -548,8 +549,16 @@ describe("a copy that cannot be retrieved for good", () => {
       .set({ state: "retrieval_failed" })
       .where("source_session_id", "=", "notetaker:ntl-1")
       .execute();
+    await reconcileClassMeetings(Database, { live: true });
     await new CoachRetrievalService(Database, new FakeArchive(FAILS)).sweep();
     expect((await row("ff-ntl-1")).reshare_requested_at).not.toBeNull();
+    await withEnv({ [COACH_PIPELINE_LIVE]: "true" }, async () => {
+      expect(
+        await new CoachReshareService(Database, {
+          sendEmail: async () => ({ delivered: true }),
+        } as never).send("ff-ntl-1"),
+      ).toMatchObject({ sent: true });
+    });
   });
 
   it("a Fireflies copy that goes ahead with a notetaker copy as its fallback asks no leader either", async () => {

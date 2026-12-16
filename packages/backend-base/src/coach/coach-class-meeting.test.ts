@@ -213,6 +213,19 @@ describe("which copy of a class meeting goes ahead", () => {
     expect((await row(ff("1"))).state).toBe("observed");
   });
 
+  it("when both copies have failed neither is held as the other's fallback", async () => {
+    await copy(nt("1"));
+    await copy(ff("1"));
+    await settle();
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ state: "retrieval_failed" })
+      .where("source_session_id", "in", [nt("1"), ff("1")])
+      .execute();
+    await settle();
+    expect(await headOf(ff("1"), nt("1"))).toEqual([ff("1"), nt("1")]);
+  });
+
   it("a Fireflies copy that fails after a late short notetaker copy hands over to it", async () => {
     await copy(ff("1"), { duration_minutes: 100 });
     await copy(nt("1"), { duration_minutes: 50 });

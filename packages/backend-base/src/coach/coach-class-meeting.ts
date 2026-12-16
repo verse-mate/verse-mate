@@ -211,6 +211,14 @@ async function reconcileWith(
         .set({ ...set, updated_at: sql`NOW()` })
         .where("source_session_id", "=", copy.id)
         .execute();
+    if (!working(head)) {
+      for (const c of group)
+        if (c.fallbackOf !== null || c.waiting) {
+          await update(c, { fallback_of: null, waiting_until: null });
+          changed += 1;
+        }
+      continue;
+    }
     if (head.fallbackOf !== null || head.state === "duplicate") {
       await update(head, {
         fallback_of: null,
