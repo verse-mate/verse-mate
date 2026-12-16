@@ -43,8 +43,7 @@ export interface NotetakerShadowConfig {
   /** Its host name, the only one the shadow's archive fetches video from. */
   host: string;
   token: string;
-  /** YYYY-MM-DD, or null for every session the gateway lists. */
-  since: string | null;
+  since: string;
 }
 
 const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -91,19 +90,23 @@ export function notetakerShadowConfig(): NotetakerShadowConfig | null {
   // over https on the default port.
   if (parsed.protocol !== "https:" || parsed.port !== "")
     return off(`${NOTETAKER_URL} must be https on the default port`);
-  const since = (process.env[COACH_NOTETAKER_SINCE] ?? "").trim();
-  if (since && !isCalendarDate(since))
+  if (parsed.search || parsed.username || parsed.password)
+    return off(`${NOTETAKER_URL} must carry no query or credentials`);
+  const since = notetakerSinceSetting();
+  if (!since)
     return off(`${COACH_NOTETAKER_SINCE} must be a date like 2026-12-01`);
   return {
     url,
     host: parsed.hostname.toLowerCase(),
     token,
-    since: since || null,
+    since,
   };
 }
 
 /** Export folder names: no dot, no slash, nothing that walks a path. */
 const BOT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
+const FINISHED_EXPORT = ["meta.json", "transcript.json", "recording.mp4"];
 
 export function notetakerSessionId(bot: string): string {
   return `${NOTETAKER_SESSION_PREFIX}${bot}`;
@@ -204,10 +207,11 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
       for (const raw of body as Record<string, unknown>[]) {
         const bot = str(raw?.bot);
         if (!BOT_ID.test(bot)) continue;
-        // A session still being written has no transcript yet; the next poll
-        // sees it once it does.
         const files = raw.files;
-        if (Array.isArray(files) && !files.includes("transcript.json"))
+        if (
+          Array.isArray(files) &&
+          !FINISHED_EXPORT.every((f) => files.includes(f))
+        )
           continue;
         const dateString = str(raw.date_string);
         if (Number.isNaN(new Date(dateString).getTime())) continue;

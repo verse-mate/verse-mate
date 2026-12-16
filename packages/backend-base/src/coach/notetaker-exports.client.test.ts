@@ -165,6 +165,7 @@ describe("the notetaker shadow is off unless it is switched on and fully configu
     [COACH_NOTETAKER_SHADOW]: "true",
     [NOTETAKER_URL]: "https://notetaker.example/",
     [NOTETAKER_EXPORT_TOKEN]: TOKEN,
+    [COACH_NOTETAKER_SINCE]: "2026-12-01",
   };
 
   it("off by default, and off for anything but true", () => {
@@ -178,7 +179,7 @@ describe("the notetaker shadow is off unless it is switched on and fully configu
   });
 
   it("on, it reads the gateway, its host and the export token", () => {
-    set({ ...on, [COACH_NOTETAKER_SINCE]: "2026-12-01" });
+    set(on);
     expect(notetakerShadowConfig()).toEqual({
       url: "https://notetaker.example",
       host: "notetaker.example",
@@ -207,6 +208,91 @@ describe("the notetaker shadow is off unless it is switched on and fully configu
     set({ ...on, [COACH_NOTETAKER_SINCE]: "2026-02-30" });
     expect(notetakerShadowConfig()).toBeNull();
     expect(notetakerSinceSetting()).toBeNull();
+  });
+
+  it("stays off with no start date, rather than scoring the whole backlog", () => {
+    set({ ...on, [COACH_NOTETAKER_SINCE]: "" });
+    expect(notetakerShadowConfig()).toBeNull();
+    set(on);
+    expect(notetakerShadowConfig()).not.toBeNull();
+  });
+
+  it("stays off when the gateway URL carries a query or credentials", () => {
+    for (const url of [
+      "https://notetaker.example/?token=x",
+      "https://someone@notetaker.example",
+      "https://someone:secret@notetaker.example",
+      "https://:secret@notetaker.example",
+    ]) {
+      set({ ...on, [NOTETAKER_URL]: url });
+      expect(notetakerShadowConfig()).toBeNull();
+    }
+  });
+});
+
+const gatewayServing = (files: Record<string, unknown>) =>
+  new NotetakerExportsClient(
+    { url: "https://gateway.test", token: TOKEN },
+    async (input) => {
+      const path = new URL(input).pathname;
+      return path in files
+        ? Response.json(files[path])
+        : new Response("missing", { status: 404 });
+    },
+  );
+
+describe("the gateway's data is checked, not trusted", () => {
+  const finished = (bot: string, extra: Record<string, unknown> = {}) => ({
+    bot,
+    files: ["meta.json", "transcript.json", "recording.mp4"],
+    title: "t",
+    date_string: "2026-11-13T01:00:00.000Z",
+    ...extra,
+  });
+  const listed = async (exportsBody: unknown) =>
+    (
+      await gatewayServing({ "/exports": exportsBody }).listTranscripts({
+        since: null,
+        limit: 50,
+      })
+    ).map((t) => t.id);
+
+  it("an export is listed only once its files include the recording, the transcript and the meta", async () => {
+    expect(
+      await listed([
+        finished("bot_NoVideo", { files: ["meta.json", "transcript.json"] }),
+        finished("bot_NoMeta", { files: ["transcript.json", "recording.mp4"] }),
+        finished("bot_NoTranscript", { files: ["meta.json", "recording.mp4"] }),
+        finished("bot_Done"),
+      ]),
+    ).toEqual(["notetaker:bot_Done"]);
+  });
+
+  it("an export list that is not a list throws", async () => {
+    await expect(listed({ exports: [finished("bot_Done")] })).rejects.toThrow(
+      "not a list",
+    );
+  });
+
+  it("an export with a date that does not parse is skipped", async () => {
+    expect(
+      await listed([
+        finished("bot_BadDate", { date_string: "last Tuesday" }),
+        finished("bot_NoDate", { date_string: undefined }),
+        finished("bot_Done"),
+      ]),
+    ).toEqual(["notetaker:bot_Done"]);
+  });
+
+  it("a transcript whose utterances are not a list yields no sentences, without throwing", async () => {
+    for (const utterances of ["oops", { a: 1 }, null]) {
+      const detail = await gatewayServing({
+        "/exports/bot_Odd/meta.json": meta,
+        "/exports/bot_Odd/transcript.json": { utterances },
+      }).getTranscript("notetaker:bot_Odd", "Avery Lane");
+      expect(detail?.id).toBe("notetaker:bot_Odd");
+      expect(detail?.sentences).toEqual([]);
+    }
   });
 });
 

@@ -192,6 +192,36 @@ describe("intake records the notetaker's sessions as a shadow", () => {
     expect(ids).toEqual([{ source_session_id: "notetaker:bot_ntsh2" }]);
   });
 
+  it("an export whose title matches no leader or class is recorded unresolved, and counted so", async () => {
+    const result = await new CoachNotetakerIntakeService(
+      Database,
+      new Listed([
+        {
+          ...exported("bot_ntsh9", "2026-11-13T01:00:00.000Z"),
+          title: "Quarterly budget sync",
+        },
+      ]),
+    ).poll();
+    expect(result).toEqual({
+      observed: 1,
+      alreadySeen: 0,
+      unresolved: 1,
+      beforeSince: 0,
+    });
+    expect(
+      await conn
+        .selectFrom("coach_intake_sessions")
+        .select(["coach_id", "rotating_class_id", "matched_by", "state"])
+        .where("source_session_id", "=", "notetaker:bot_ntsh9")
+        .executeTakeFirstOrThrow(),
+    ).toEqual({
+      coach_id: null,
+      rotating_class_id: null,
+      matched_by: "unresolved",
+      state: "observed",
+    });
+  });
+
   it("the bot's watermark does not move for a shadow session", async () => {
     const bot = new CoachIntakeService(Database, new Listed([]));
     const before = await bot.watermark();
@@ -344,22 +374,6 @@ describe("a notetaker shadow session is NEVER delivered", () => {
   afterEach(async () => {
     Reflect.deleteProperty(process.env, COACH_PIPELINE_LIVE);
     await clear();
-  });
-
-  it("live, its scored report is refused for delivery and stays held", async () => {
-    await scoredShadow();
-    const mailer = new Mailer();
-    const result = await new CoachDeliveryService(
-      Database,
-      mailer as never,
-    ).deliver({ reportId: REPORT, evidence: { quotes: [], timestamps: [] } });
-    expect(result).toEqual({
-      delivered: false,
-      refusal: "parallel-run-session",
-    });
-    expect(mailer.sent).toEqual([]);
-    expect(await held()).toBe(true);
-    expect((await session()).state).toBe("scored");
   });
 
   it("the cutover leaves it in the parallel run, and even with that flag cleared it is never claimed, redelivered or released", async () => {
@@ -538,5 +552,30 @@ describe("the pipeline scores a shadow session from what the archive stored, in 
       state: "scored",
       parallel_run: true,
     });
+  });
+
+  it("with its parallel-run flag cleared it is still scored and held, never delivered", async () => {
+    await retained(SHADOW, "2026-11-13T02:00:00Z", "notetaker");
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ parallel_run: false })
+      .where("source_session_id", "=", SHADOW)
+      .execute();
+    const mailer = new Mailer();
+    const results = await pipeline(mailer).run({ notetaker: "only" });
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      sourceSessionId: SHADOW,
+      outcome: "scored-awaiting-review",
+      detail:
+        "notetaker shadow: kept to compare with the Fireflies recording, never sent",
+    });
+    expect(mailer.sent).toEqual([]);
+    const report = await conn
+      .selectFrom("coach_reports")
+      .select("held")
+      .where("source_session_id", "=", SHADOW)
+      .executeTakeFirstOrThrow();
+    expect(report.held).toBe(true);
   });
 });

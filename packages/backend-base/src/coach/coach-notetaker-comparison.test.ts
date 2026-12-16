@@ -12,6 +12,7 @@ const A = "ntcmp-a";
 const B = "ntcmp-b";
 const C = "ntcmp-c";
 const LEADERS = [A, B, C];
+const GROUP = "ntcmp-rotating@example.test";
 
 async function clear() {
   for (const like of ["ff-ntcmp-%", "notetaker:bot_ntcmp%"])
@@ -22,6 +23,10 @@ async function clear() {
   await conn
     .deleteFrom("coach_reports")
     .where("coach_id", "in", LEADERS)
+    .execute();
+  await conn
+    .deleteFrom("coach_rotating_classes")
+    .where("group_email", "=", GROUP)
     .execute();
 }
 
@@ -36,9 +41,14 @@ const composite = (scores: number[]) =>
 
 async function session(
   id: string,
-  coachId: string,
+  coachId: string | null,
   date: string,
-  opts: { classKey?: string; scores?: number[]; corrected?: number[] } = {},
+  opts: {
+    classKey?: string;
+    scores?: number[];
+    corrected?: number[];
+    rotatingClassId?: number;
+  } = {},
 ) {
   const reportId = opts.scores ? `rep-${id}` : null;
   if (opts.scores) {
@@ -46,7 +56,7 @@ async function session(
       .insertInto("coach_reports")
       .values({
         id: reportId as string,
-        coach_id: coachId,
+        coach_id: coachId as string,
         session_date: date,
         source_session_id: id,
         legacy_ids: [],
@@ -83,6 +93,7 @@ async function session(
       state: opts.scores ? "scored" : "retained",
       report_id: reportId,
       class_key: opts.classKey ?? null,
+      rotating_class_id: opts.rotatingClassId ?? null,
       parallel_run: true,
     })
     .execute();
@@ -193,6 +204,45 @@ describe("the notetaker shadow is compared with the Fireflies bot, class by clas
     expect(unmatched.notetaker.map((s) => s.sourceSessionId)).toEqual([
       "notetaker:bot_ntcmpA10",
     ]);
+  });
+
+  it("one of each on a leader's day, held for two different classes, is not paired", async () => {
+    await session("ff-ntcmp-b1", B, "2033-03-04", { classKey: "class:1" });
+    await session("notetaker:bot_ntcmpB2", B, "2033-03-04", {
+      classKey: "class:2",
+    });
+    const { pairs, needsPairing, unmatched } = await read();
+    expect(pairs).toEqual([]);
+    expect(needsPairing).toEqual([]);
+    expect(unmatched.fireflies.map((s) => s.sourceSessionId)).toEqual([
+      "ff-ntcmp-b1",
+    ]);
+    expect(unmatched.notetaker.map((s) => s.sourceSessionId)).toEqual([
+      "notetaker:bot_ntcmpB2",
+    ]);
+  });
+
+  it("a rotating class is paired on the class, even once only the shadow's session names the leader", async () => {
+    const klass = await conn
+      .insertInto("coach_rotating_classes")
+      .values({ name: "Rotating", group_email: GROUP })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    await session("ff-ntcmp-r1", null, "2033-03-05", {
+      rotatingClassId: klass.id,
+    });
+    await session("notetaker:bot_ntcmpR1", A, "2033-03-05", {
+      rotatingClassId: klass.id,
+    });
+    const { pairs, unmatched } = await read();
+    expect(
+      pairs.map((p) => [
+        p.rotatingClassId,
+        p.fireflies.sourceSessionId,
+        p.notetaker.sourceSessionId,
+      ]),
+    ).toEqual([[klass.id, "ff-ntcmp-r1", "notetaker:bot_ntcmpR1"]]);
+    expect(unmatched.notetaker).toEqual([]);
   });
 
   it("two of one and one of the other on a leader's day, with nothing to tell them apart, waits for a person", async () => {

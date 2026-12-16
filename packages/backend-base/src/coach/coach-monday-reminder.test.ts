@@ -286,6 +286,24 @@ describe("Leaders Without A Session In The Past Week Are Reminded To Upload (tas
     });
   });
 
+  it("a notetaker shadow session observed after the attestation does not lift it", async () => {
+    await conn
+      .updateTable("coach_leaders")
+      .set({ not_teaching_attested_at: "2031-03-01T00:00:00Z" })
+      .where("slug", "=", "mr-ana")
+      .execute();
+    await session("mr-notetaker-2", "mr-ana", "2031-03-05T16:00:00Z", {
+      source: "notetaker",
+      parallel_run: true,
+    });
+    const mailer = new Mailer();
+    await run(mailer);
+    expect(mailer.to(EMAIL("mr-ana"))).toEqual([]);
+    expect(
+      (await records()).find((r) => r.coach_id === "mr-ana"),
+    ).toMatchObject({ outcome: "skipped", reason: "attested not teaching" });
+  });
+
   it("an attestation older than eight weeks no longer stops the reminder", async () => {
     await conn
       .updateTable("coach_leaders")

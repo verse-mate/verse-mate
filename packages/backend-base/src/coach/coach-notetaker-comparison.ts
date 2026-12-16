@@ -236,11 +236,17 @@ export async function notetakerComparison(
       if (i >= 0) pair(bots.splice(i, 1)[0], n);
       else shadows.push(n);
     }
-    if (bots.length === 1 && shadows.length === 1) {
+    const lone = bots.length === 1 && shadows.length === 1;
+    const otherClass =
+      lone &&
+      !!bots[0].classKey &&
+      !!shadows[0].classKey &&
+      bots[0].classKey !== shadows[0].classKey;
+    if (lone && !otherClass) {
       pair(bots[0], shadows[0]);
       continue;
     }
-    if (bots.length > 0 && shadows.length > 0) {
+    if (bots.length > 0 && shadows.length > 0 && !otherClass) {
       out.needsPairing.push({
         ...where(shadows[0]),
         fireflies: bots.map(side),

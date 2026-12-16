@@ -10,6 +10,7 @@ import { db as Database } from "database";
 
 import type { db } from "../shared/shared.plugin";
 import { CoachCoverageService } from "./coach-coverage.service";
+import { saveRotatingClass } from "./coach-rotating.service";
 
 const conn = Database.getOrCreateConnection();
 /** The leader slugs this file owns; every delete is scoped to them. */
@@ -165,6 +166,55 @@ describe("bot coverage is OBSERVED, never inferred from configuration", () => {
     expect(row?.covered).toBe(false);
     expect(row?.observedSessions).toBe(0);
     expect(row?.basis).toBe("no-observation");
+  });
+
+  it("a notetaker shadow session of a rotating class does not cover that class's leaders", async () => {
+    const group = "cov-rotating@example.test";
+    const shadowId = "notetaker:bot_cov-rotating";
+    const cleanup = async () => {
+      await conn
+        .deleteFrom("coach_intake_sessions")
+        .where("source_session_id", "=", shadowId)
+        .execute();
+      await conn
+        .deleteFrom("coach_rotating_classes")
+        .where("group_email", "=", group)
+        .execute();
+    };
+    await cleanup();
+    try {
+      await leader("cov-silent", "cov-silent@example.test", {
+        rotating_only: true,
+      });
+      const saved = await saveRotatingClass(Database, {
+        name: "Coverage rotating class",
+        groupEmail: group,
+        titleMatch: ["coverage rotating"],
+        leaders: ["cov-silent"],
+      });
+      if (!saved.ok) throw new Error(saved.refusal);
+      await conn
+        .insertInto("coach_intake_sessions")
+        .values({
+          source_session_id: shadowId,
+          source: "notetaker",
+          coach_id: null,
+          rotating_class_id: saved.id,
+          matched_by: "rotating_class",
+          title: "s",
+          session_date: new Date().toISOString().slice(0, 10),
+          observed_at: new Date(),
+          parallel_run: true,
+        })
+        .execute();
+
+      const report = await assessOnly(["cov-silent"]);
+      const row = report.leaders.find((l) => l.coachId === "cov-silent");
+      expect(row?.covered).toBe(false);
+      expect(row?.basis).toBe("no-observation");
+    } finally {
+      await cleanup();
+    }
   });
 
   it("a session OLDER than the window does not count as coverage", async () => {

@@ -82,9 +82,6 @@ describe("no participant name is captured anywhere", () => {
     ).text();
     const code = source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
     expect(code).not.toMatch(/\.participants\b|\.speakers\b|attendee/);
-    expect(code).toMatch(
-      /getTranscript\([\s\S]*?\): Promise<FirefliesTranscriptDetail \| null>/,
-    );
   });
 
   it("the report contract carries attendees as a number, or null when no count was recorded", async () => {

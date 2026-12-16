@@ -249,6 +249,10 @@ async function clear() {
     .where("source_session_id", "like", "ff-extra-%")
     .execute();
   await conn
+    .deleteFrom("coach_intake_sessions")
+    .where("source_session_id", "like", "notetaker:bot_pipe%")
+    .execute();
+  await conn
     .deleteFrom("coach_reports")
     .where("coach_id", "=", COACH)
     .execute();
@@ -1178,6 +1182,34 @@ describe("a retained session reaches a delivered report", () => {
     await parallelRunCopy("prior-parallel", "2026-07-01");
     await priorReport("prior-held-a", "2026-07-15", 1, undefined, true);
     await priorReport("prior-held-b", "2026-08-15", 1, undefined, true);
+    await pipeline(new FakeMailer()).run();
+    expect(await storedAuthenticity()).toMatchObject({ score: 4 });
+    expect((await storedAuthenticity()).rationale).not.toContain("held at");
+  });
+
+  it("the baseline leaves out a notetaker shadow's report even with its parallel-run flag cleared", async () => {
+    await priorReport(
+      "prior-shadow",
+      "2026-07-01",
+      1,
+      undefined,
+      false,
+      "notetaker:bot_pipe_prior",
+    );
+    await conn
+      .insertInto("coach_intake_sessions")
+      .values({
+        source_session_id: "notetaker:bot_pipe_prior",
+        source: "notetaker",
+        coach_id: COACH,
+        matched_by: "title_match",
+        title: "t",
+        session_date: "2026-07-01",
+        state: "scored",
+        report_id: "prior-shadow",
+        parallel_run: false,
+      })
+      .execute();
     await pipeline(new FakeMailer()).run();
     expect(await storedAuthenticity()).toMatchObject({ score: 4 });
     expect((await storedAuthenticity()).rationale).not.toContain("held at");

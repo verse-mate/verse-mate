@@ -23,10 +23,15 @@ import { CoachRetrievalService } from "./coach-retrieval.service";
 import { NOTETAKER_SOURCE } from "./coach-session-state";
 import { speechToText } from "./coach-transcribe.service";
 import { CoachUploadMediaService, ffprobe } from "./coach-upload-media.service";
-import { HttpFirefliesClient } from "./fireflies.client";
+import type { CoachMailer } from "./coach.service";
+import {
+  type FirefliesDetailClient,
+  HttpFirefliesClient,
+} from "./fireflies.client";
 import { firefliesConfigured } from "./fireflies.config";
 import {
   NotetakerExportsClient,
+  type NotetakerShadowConfig,
   notetakerArchiveDeps,
   notetakerShadowConfig,
 } from "./notetaker-exports.client";
@@ -110,7 +115,27 @@ export interface CoachIntakeRunResult {
  * text and matched regexes against it: they asserted that the source contains
  * `firefliesConfigured()`, not that a missing credential actually skips.
  */
-export async function runCoachIntakeTick(): Promise<CoachIntakeRunResult> {
+export interface CoachIntakeTickDeps {
+  notetakerClient: (cfg: NotetakerShadowConfig) => FirefliesDetailClient;
+  pipeline: (
+    client: FirefliesDetailClient,
+    mailer: CoachMailer | null,
+  ) => Pick<CoachPipelineService, "run">;
+}
+
+const TICK_DEPS: CoachIntakeTickDeps = {
+  notetakerClient: (cfg) => new NotetakerExportsClient(cfg),
+  pipeline: (client, mailer) =>
+    new CoachPipelineService(Database, client, mailer),
+};
+
+export async function runCoachIntakeTick(
+  deps: Partial<CoachIntakeTickDeps> = {},
+): Promise<CoachIntakeRunResult> {
+  const { notetakerClient, pipeline: pipelineFor } = {
+    ...TICK_DEPS,
+    ...deps,
+  };
   const configured = firefliesConfigured();
   if (!configured)
     console.error(
@@ -150,11 +175,9 @@ export async function runCoachIntakeTick(): Promise<CoachIntakeRunResult> {
 
   let pipeline: PipelineResult[] = [];
   try {
-    pipeline = await new CoachPipelineService(
-      Database,
-      client,
-      new EmailNotificationConsumer(),
-    ).run(configured ? {} : { uploadsOnly: true });
+    pipeline = await pipelineFor(client, new EmailNotificationConsumer()).run(
+      configured ? {} : { uploadsOnly: true },
+    );
   } catch (error) {
     console.error("[COACH-INTAKE] pipeline phase failed:", error);
   }
@@ -169,7 +192,7 @@ export async function runCoachIntakeTick(): Promise<CoachIntakeRunResult> {
   let shadowSweep = { attempted: 0, retained: 0, held: 0, failed: 0 };
   let shadowScored: PipelineResult[] = [];
   if (shadow) {
-    const exportsClient = new NotetakerExportsClient(shadow);
+    const exportsClient = notetakerClient(shadow);
     try {
       shadowPoll = await new CoachNotetakerIntakeService(
         Database,
@@ -195,11 +218,9 @@ export async function runCoachIntakeTick(): Promise<CoachIntakeRunResult> {
     }
     try {
       // No mailer: this run sends nothing whatever it scores.
-      shadowScored = await new CoachPipelineService(
-        Database,
-        exportsClient,
-        null,
-      ).run({ notetaker: "only" });
+      shadowScored = await pipelineFor(exportsClient, null).run({
+        notetaker: "only",
+      });
     } catch (error) {
       console.error("[COACH-NOTETAKER-SHADOW] pipeline phase failed:", error);
     }
@@ -275,7 +296,7 @@ export const COACH_INTAKE_WORKER_OPTIONS = {
 export const coachIntakeWorker = new Worker<
   CoachIntakeJobData,
   CoachIntakeRunResult
->(COACH_INTAKE_QUEUE, runCoachIntakeTick, {
+>(COACH_INTAKE_QUEUE, () => runCoachIntakeTick(), {
   connection: bullmqRedisConnection,
   ...COACH_INTAKE_WORKER_OPTIONS,
 });
