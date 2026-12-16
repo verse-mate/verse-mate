@@ -13,10 +13,10 @@ export async function up(db: Kysely<Database>): Promise<void> {
     .addColumn("updated_by", "uuid", (col) =>
       col.references("user.id").onDelete("set null"),
     )
-    .addColumn("created_at", "timestamp", (col) =>
+    .addColumn("created_at", "timestamptz", (col) =>
       col.notNull().defaultTo(sql`CURRENT_TIMESTAMP`),
     )
-    .addColumn("updated_at", "timestamp", (col) =>
+    .addColumn("updated_at", "timestamptz", (col) =>
       col.notNull().defaultTo(sql`CURRENT_TIMESTAMP`),
     )
     .execute();
@@ -33,7 +33,7 @@ export async function up(db: Kysely<Database>): Promise<void> {
     .addColumn("created_by", "uuid", (col) =>
       col.references("user.id").onDelete("set null"),
     )
-    .addColumn("created_at", "timestamp", (col) =>
+    .addColumn("created_at", "timestamptz", (col) =>
       col.notNull().defaultTo(sql`CURRENT_TIMESTAMP`),
     )
     .addPrimaryKeyConstraint("feature_flag_overrides_pkey", [
