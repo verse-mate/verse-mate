@@ -70,8 +70,16 @@ jobs:
         env:
           LC_ALL: C
         run: |
+          set -o pipefail
           git fetch --no-tags --depth=1 origin main
-          last=$(git ls-tree --name-only origin/main packages/database/migrations/ | xargs -n1 basename | sort | tail -1)
+          last=$(git ls-tree --name-only origin/main packages/database/migrations/ | xargs -r -n1 basename | sort | tail -1)
+          if [ -z "$last" ]; then
+            echo "::error::no migrations found on origin/main"
+            exit 1
+          fi
+          for file in $(git diff --no-renames --diff-filter=D --name-only origin/main HEAD -- packages/database/migrations/); do
+            echo "::warning file=$file::$(basename "$file") is removed or renamed; a database that already ran it will refuse to migrate."
+          done
           status=0
           for file in $(git diff --no-renames --diff-filter=A --name-only origin/main HEAD -- packages/database/migrations/); do
             name=$(basename "$file")
