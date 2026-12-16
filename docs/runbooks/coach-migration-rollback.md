@@ -115,10 +115,13 @@ is ever lost there, the lead restores it with the same `UPDATE`, on the owner's 
 ## Correcting or removing content in a legacy report
 
 Reports loaded from the legacy corpus (`source_session_id` starting `legacy:`) have no writer
-in the product: the pipeline that produced them is retired, and the portal does not edit them.
+in the product: the portal does not edit them. The coaching host adds and replaces them through
+`POST /coach/admin/host-reports/import`, which only adds or updates by the host's report id and
+never removes one.
 When a leader asks to correct or remove part of one (a disclosure, a quote), the owner decides.
-On the owner's word, an operator edits that row's `summary`, `metrics` or `body` directly,
-inside a transaction, after saving the row as it was:
+Make the same correction at the host first, or the next import puts the host's copy back. On the
+owner's word, an operator then edits that row's `summary`, `metrics` or `body` directly, inside a
+transaction, after saving the row as it was:
 
 ```sql
 BEGIN;
@@ -128,6 +131,22 @@ COMMIT;
 ```
 
 The report keeps its id, so links already sent keep opening it.
+
+### Removing a host report the host no longer carries
+
+The import answers with each leader's `storeOnly` ids: host reports the store holds that the
+host's export lacks (a duplicate, a report moved to another leader, one re-titled so it has a new
+id). The host's publish logs them as warnings on every run. Nothing removes them automatically.
+On the owner's word, an operator deletes the row, after saving it:
+
+```sql
+BEGIN;
+SELECT * FROM coach_reports WHERE id = '<report id>' AND source_session_id LIKE 'legacy:%';
+DELETE FROM coach_reports WHERE id = '<report id>' AND source_session_id LIKE 'legacy:%';
+COMMIT;
+```
+
+A link already emailed for that id stops opening, so remove only a copy whose replacement is live.
 
 ## The confirmation sweep and its down
 

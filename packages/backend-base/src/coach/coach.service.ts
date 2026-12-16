@@ -1133,7 +1133,7 @@ export class CoachService {
    * Fields the read contract (ReportSchema) requires. An ingest that omits any
    * of them is rejected at the write boundary rather than poisoning the read.
    */
-  private static readonly REQUIRED_REPORT_FIELDS = [
+  static readonly REQUIRED_REPORT_FIELDS = [
     "dateLabel",
     "session",
     "topic",

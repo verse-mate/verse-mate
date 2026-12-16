@@ -25,6 +25,7 @@ import {
 import { getAiProvider } from "../shared/ai";
 import shared from "../shared/shared.plugin";
 import { MAX_RECORDING_BYTES } from "./coach-class-recordings.service";
+import { CoachHostImportService } from "./coach-host-import.service";
 import { CoachIdentityService } from "./coach-identity.service";
 import coachLearningPlugin from "./coach-learning.plugin";
 import { CoachMonthlyService } from "./coach-monthly.service";
@@ -186,6 +187,25 @@ function revisionResponse<
 // module so the response contract can be unit-tested without booting the
 // plugin. Elysia strips any response field not declared in that schema, which
 // is why the coaching prose must be present there to reach the portal.
+
+const MonthsAnswerSchema = t.Object({
+  added: t.Array(t.String()),
+  changed: t.Array(t.String()),
+  unchanged: t.Array(t.String()),
+});
+
+const HostImportAnswerSchema = t.Object({
+  leader: t.Union([t.String(), t.Null()]),
+  refusal: t.Union([t.String(), t.Null()]),
+  added: t.Array(t.String()),
+  changed: t.Array(t.String()),
+  unchanged: t.Array(t.String()),
+  notWritten: t.Array(t.Object({ id: t.String(), reason: t.String() })),
+  storeOnly: t.Array(t.String()),
+  months: MonthsAnswerSchema,
+  version: t.Union([t.String(), t.Null()]),
+  reportCount: t.Union([t.Number(), t.Null()]),
+});
 
 const MeSchema = t.Object({
   isCoach: t.Boolean(),
@@ -1926,6 +1946,73 @@ const plugin = new Elysia()
             ...ForbiddenResponse,
             ...NotFoundResponse,
             ...ConflictResponse,
+          },
+        },
+      )
+      .post(
+        "/admin/host-reports/import",
+        async ({ body, store, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          if (!(await store.coachService.isAdmin(currentUserId)))
+            throw new ForbiddenError("Admin access required");
+          const importer = new CoachHostImportService(store.db);
+          return "narratives" in body
+            ? importer.importNarratives(body, currentUserId)
+            : importer.importEntry(body, currentUserId);
+        },
+        {
+          transform: requireSession(),
+          body: t.Union([
+            t.Object(
+              {
+                slug: t.String({ minLength: 1, maxLength: 200 }),
+                reports: t.Array(t.Record(t.String(), t.Unknown())),
+                monthlySummaries: t.Optional(t.Record(t.String(), t.Unknown())),
+              },
+              { additionalProperties: false },
+            ),
+            t.Object(
+              {
+                narratives: t.Record(
+                  t.String(),
+                  t.Object({
+                    executiveSummary: t.Optional(t.Unknown()),
+                    trends: t.Optional(t.Unknown()),
+                  }),
+                ),
+              },
+              { additionalProperties: false },
+            ),
+          ]),
+          response: {
+            200: HostImportAnswerSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
+      )
+      .get(
+        "/admin/host-reports/:reportId/live",
+        async ({ params, store, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          if (!(await store.coachService.isAdmin(currentUserId)))
+            throw new ForbiddenError("Admin access required");
+          return new CoachHostImportService(store.db).isLive(params.reportId);
+        },
+        {
+          transform: requireSession(),
+          params: t.Object({ reportId: t.String({ maxLength: 300 }) }),
+          response: {
+            200: t.Object({
+              live: t.Boolean(),
+              leader: t.Union([t.String(), t.Null()]),
+            }),
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
