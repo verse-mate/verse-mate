@@ -1,12 +1,19 @@
 import { jwt as ElysiaJwt } from "@elysiajs/jwt";
 import { db as Database } from "database";
-import { Elysia } from "elysia";
+import { Elysia, ElysiaCustomStatusResponse } from "elysia";
 import { ApiError } from "../common/errors";
 
 import { answerError, isRouteNotFound } from "../common/error-handler";
 import { batchMonitoringQueue } from "../queue/batch-monitoring.queue";
 import { EmailNotificationConsumer } from "../queue/consumers/email-notification.consumer";
 import { batchMonitoringWorker } from "../queue/queue";
+import {
+  type ExitAfterReport,
+  type ReportError,
+  type WatchedWorker,
+  failStartup,
+  watchWorkerErrors,
+} from "./background-errors";
 import bullmqRedisConnection from "./bullmq-redis";
 import { type Logger, PosthogService } from "./posthog.service";
 import redisClient from "./redis-client";
@@ -45,6 +52,21 @@ const logger: Logger = {
 // Initialize PostHog service
 const posthogService = new PosthogService({ logger });
 
+export const reportBackgroundError: ReportError = (error, context) => {
+  posthogService.captureException(error, undefined, context);
+};
+
+const FLUSH_TIMEOUT_MS = 5_000;
+
+export const flushErrorReports = () =>
+  posthogService.disconnect(FLUSH_TIMEOUT_MS);
+
+export const exitOnFailure: ExitAfterReport = {
+  report: reportBackgroundError,
+  flush: flushErrorReports,
+  exit: (code) => process.exit(code),
+};
+
 /**
  * Helper to extract user ID from bearer token without requiring auth guard
  * Used in global error handler to add user context to exceptions
@@ -78,6 +100,8 @@ const answeredErrors = new Elysia({ name: "answered-errors" }).onError(
 
 const BEARER_PREFIX = "Bearer ";
 
+const ANSWERED_REFUSALS = new Set([401, 403, 429]);
+
 const setup = new Elysia({ name: "shared" })
   .derive({ as: "global" }, ({ headers: { authorization } }) => ({
     bearer: authorization?.startsWith(BEARER_PREFIX)
@@ -96,6 +120,11 @@ const setup = new Elysia({ name: "shared" })
       if (
         code === "NOT_FOUND" &&
         (error instanceof ApiError || isRouteNotFound(error))
+      )
+        return;
+      if (
+        error instanceof ElysiaCustomStatusResponse &&
+        ANSWERED_REFUSALS.has(error.code)
       )
         return;
       if (
@@ -171,7 +200,7 @@ import { type WorkerRole, runsWorkers, workerRole } from "./worker-role";
 
 export interface QueueWorkerEntry {
   name: string;
-  worker: { isRunning(): boolean; run(): unknown };
+  worker: WatchedWorker & { isRunning(): boolean; run(): unknown };
   registerCron?: () => Promise<unknown>;
 }
 
@@ -218,11 +247,13 @@ export const QUEUE_WORKERS: QueueWorkerEntry[] = [
 
 export async function startQueueWorkers(
   entries: QueueWorkerEntry[],
+  report: ReportError,
 ): Promise<void> {
   for (const entry of entries) {
     if (entry.worker.isRunning()) {
       console.log(`[QUEUE] ${entry.name} worker already running`);
     } else {
+      watchWorkerErrors(entry.worker, report);
       entry.worker.run();
       console.log(`[QUEUE] ${entry.name} worker started successfully`);
     }
@@ -231,6 +262,7 @@ export async function startQueueWorkers(
       await entry.registerCron();
     } catch (error) {
       console.error(`[QUEUE] Failed to register ${entry.name} cron:`, error);
+      report(error, { source: "cron", queue: entry.worker.name });
     }
   }
 }
@@ -301,19 +333,35 @@ export async function resumeActiveBatchMonitoring(): Promise<void> {
     }
   } catch (error) {
     console.error("[QUEUE] Error checking for active batches:", error);
+    reportBackgroundError(error, {
+      source: "startup",
+      step: "batch monitoring",
+    });
   }
 }
 
+export function startBackgroundOrExit(
+  role: WorkerRole,
+  steps: BackgroundSteps,
+  onFailure: ExitAfterReport,
+): Promise<void> {
+  return startBackgroundWork(role, steps).catch((error) =>
+    failStartup(error, onFailure),
+  );
+}
+
 setup.onStart(() => {
-  startBackgroundWork(workerRole(), {
-    waitForMigrations: () =>
-      waitForMigrations(imageMigrator(Database.getOrCreateConnection())),
-    startWorkers: () => startQueueWorkers(QUEUE_WORKERS),
-    resumeBatchMonitoring: resumeActiveBatchMonitoring,
-  }).catch((error) => {
-    console.error(error);
-    process.exit(1);
-  });
+  startBackgroundOrExit(
+    workerRole(),
+    {
+      waitForMigrations: () =>
+        waitForMigrations(imageMigrator(Database.getOrCreateConnection())),
+      startWorkers: () =>
+        startQueueWorkers(QUEUE_WORKERS, reportBackgroundError),
+      resumeBatchMonitoring: resumeActiveBatchMonitoring,
+    },
+    exitOnFailure,
+  );
 });
 
 setup.onStop(async () => {

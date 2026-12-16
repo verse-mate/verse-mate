@@ -14,6 +14,7 @@ import jesusPlugin from "../jesus/jesus.plugin";
 import lemmaPlugin from "../lemmas/lemma.plugin";
 import notificationsPlugin from "../notifications/notifications.plugin";
 import offlinePlugin from "../offline/offline.plugin";
+import readingPlansPlugin from "../reading-plans/reading-plans.plugin";
 import supportPlugin from "../support/support.plugin";
 import topicPlugin from "../topics/topic.plugin";
 import userPlugin from "../user/user.plugin";
@@ -30,6 +31,7 @@ export function contractApp() {
     .use(coachPlugin)
     .use(dailyVersePlugin)
     .use(notificationsPlugin)
+    .use(readingPlansPlugin)
     .use(audioPlugin)
     .use(bibleBrainPlugin)
     .use(topicPlugin)

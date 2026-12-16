@@ -116,7 +116,7 @@ describe("Admin Daily Verse Plugin (integration)", () => {
     it("rejects an anonymous caller", async () => {
       const { error, status } = await testClient.admin["daily-verses"].get({});
       expect(error).toBeTruthy();
-      expect([401, 403, 422]).toContain(status);
+      expect(status).toBe(401);
     });
 
     it("rejects a non-admin caller", async () => {
@@ -124,7 +124,7 @@ describe("Admin Daily Verse Plugin (integration)", () => {
         headers: { authorization: `Bearer ${regularUser.accessToken}` },
       });
       expect(error).toBeTruthy();
-      expect([401, 403, 422]).toContain(status);
+      expect(status).toBe(403);
     });
 
     it("rejects a non-admin write", async () => {
@@ -133,7 +133,7 @@ describe("Admin Daily Verse Plugin (integration)", () => {
         { headers: { authorization: `Bearer ${regularUser.accessToken}` } },
       );
       expect(error).toBeTruthy();
-      expect([401, 403, 422]).toContain(status);
+      expect(status).toBe(403);
     });
   });
 

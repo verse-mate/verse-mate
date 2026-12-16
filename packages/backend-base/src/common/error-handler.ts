@@ -74,8 +74,14 @@ export function answerError(
   if (
     code === "VALIDATION" &&
     (error as { type?: unknown }).type === "response"
-  )
-    return unexpectedErrorResponse(source, error, set);
+  ) {
+    const path = (error as { valueError?: { path?: string } }).valueError?.path;
+    return unexpectedErrorResponse(
+      source,
+      new Error(`response validation failed ${path ?? ""}`.trim()),
+      set,
+    );
+  }
   if (code === "VALIDATION") {
     set.status = 422;
     return {

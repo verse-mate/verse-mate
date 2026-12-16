@@ -1,0 +1,35 @@
+[
+  {
+    "slug": "featured",
+    "title": "Featured",
+    "plans": ["bible-in-a-year", "gospels-in-30-days", "advent"]
+  },
+  {
+    "slug": "by-theme",
+    "title": "By theme",
+    "plans": ["hope", "anxiety-and-peace", "forgiveness", "advent", "holy-week"]
+  },
+  {
+    "slug": "by-book",
+    "title": "By book",
+    "plans": [
+      "new-testament-in-90-days",
+      "gospels-in-30-days",
+      "psalms-in-30-days",
+      "proverbs-in-31-days",
+      "john-in-21-days",
+      "acts-in-28-days",
+      "romans-in-16-days"
+    ]
+  },
+  {
+    "slug": "short-plans",
+    "title": "Short plans",
+    "plans": ["hope", "anxiety-and-peace", "forgiveness"]
+  },
+  {
+    "slug": "bible-in-a-year",
+    "title": "Bible in a year",
+    "plans": ["bible-in-a-year", "mcheyne"]
+  }
+]

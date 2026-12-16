@@ -57,7 +57,7 @@ describe("Admin Plugin", () => {
       });
 
       expect(error).toBeTruthy();
-      expect([403, 422]).toContain(status); // Forbidden or validation error
+      expect(status).toBe(403);
     });
 
     it("PATCH /admin/user/:id/admin-status - admin can change user admin status", async () => {
@@ -110,7 +110,7 @@ describe("Admin Plugin", () => {
       );
 
       expect(error).toBeTruthy();
-      expect([403, 422]).toContain(status); // Forbidden or validation error
+      expect(status).toBe(403);
     });
   });
 
@@ -138,7 +138,7 @@ describe("Admin Plugin", () => {
         });
 
       expect(error).toBeTruthy();
-      expect([403, 422]).toContain(status); // Forbidden or validation error
+      expect(status).toBe(403);
     });
   });
 
@@ -175,7 +175,7 @@ describe("Admin Plugin", () => {
       });
 
       expect(error).toBeTruthy();
-      expect([403, 422]).toContain(status);
+      expect(status).toBe(403);
     });
 
     it("PATCH /admin/highlight-themes/:theme_id - admin can toggle theme status", async () => {
@@ -241,7 +241,7 @@ describe("Admin Plugin", () => {
       );
 
       expect(error).toBeTruthy();
-      expect([403, 422]).toContain(status);
+      expect(status).toBe(403);
     });
 
     it("GET /admin/auto-highlight-settings/default-relevance - admin can get default relevance", async () => {
@@ -321,7 +321,7 @@ describe("Admin Plugin", () => {
       );
 
       expect(error).toBeTruthy();
-      expect([403, 422]).toContain(status);
+      expect(status).toBe(403);
     });
 
     it("POST /admin/batch-auto-highlights - admin can create batch", async () => {
@@ -439,7 +439,7 @@ describe("Admin Plugin", () => {
       );
 
       expect(error).toBeTruthy();
-      expect([403, 422]).toContain(status);
+      expect(status).toBe(403);
     });
   });
 

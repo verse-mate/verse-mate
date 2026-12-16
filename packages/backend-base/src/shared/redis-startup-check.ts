@@ -5,7 +5,8 @@ export interface RedisStartupCheck {
   queue: { ping(): Promise<unknown> };
   redisUrl: string;
   timeoutMs: number;
-  exit: (code: number) => void;
+  report?: (error: Error) => void;
+  exit: (code: number) => void | Promise<void>;
 }
 
 function decoded(value: string): string {
@@ -45,6 +46,7 @@ export async function verifyRedisOrExit({
   queue,
   redisUrl,
   timeoutMs,
+  report,
   exit,
 }: RedisStartupCheck): Promise<void> {
   const reach = async () => {
@@ -58,7 +60,9 @@ export async function verifyRedisOrExit({
     let reason = error instanceof Error ? error.message : String(error);
     reason = reason.replace(/\/\/[^\s/@]*@/g, "//***@");
     for (const secret of secrets) reason = reason.split(secret).join("***");
-    console.error(`Redis at ${host} failed the startup check: ${reason}`);
-    exit(1);
+    const failure = `Redis at ${host} failed the startup check: ${reason}`;
+    console.error(failure);
+    report?.(new Error(failure));
+    await exit(1);
   }
 }

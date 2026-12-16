@@ -2,9 +2,15 @@ import { BibleRepository } from "backend-base/src/bible/repository/bible.reposit
 import { BibleService } from "backend-base/src/bible/services/bible.service";
 import { contractApp } from "backend-base/src/contract/contract-app";
 import { openapiDocs } from "backend-base/src/contract/openapi-document";
+import { watchProcessErrors } from "backend-base/src/shared/background-errors";
 import bullmqRedisConnection from "backend-base/src/shared/bullmq-redis";
 import { verifyRedisOrExit } from "backend-base/src/shared/redis-startup-check";
 import { configuredRedisUrl } from "backend-base/src/shared/redis-url";
+import {
+  exitOnFailure,
+  flushErrorReports,
+  reportBackgroundError,
+} from "backend-base/src/shared/shared.plugin";
 import {
   runsApiStartup,
   workerRole,
@@ -12,6 +18,8 @@ import {
 import { db } from "database";
 import { Elysia } from "elysia";
 import redis from "./lib/redis";
+
+watchProcessErrors(exitOnFailure);
 
 const role = workerRole();
 
@@ -33,7 +41,11 @@ await verifyRedisOrExit({
   queue: bullmqRedisConnection,
   redisUrl: configuredRedisUrl(),
   timeoutMs: REDIS_STARTUP_TIMEOUT_MS,
-  exit: (code) => process.exit(code),
+  report: (error) => reportBackgroundError(error, { source: "startup" }),
+  exit: async (code) => {
+    await flushErrorReports();
+    process.exit(code);
+  },
 });
 
 app.listen(process.env.PORT || 3000, async () => {
@@ -58,6 +70,10 @@ app.listen(process.env.PORT || 3000, async () => {
         "❌ An error occurred during startup language stats refresh:",
         error,
       );
+      reportBackgroundError(error, {
+        source: "startup",
+        step: "language stats",
+      });
     }
   };
 

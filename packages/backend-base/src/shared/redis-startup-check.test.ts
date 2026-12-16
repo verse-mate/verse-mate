@@ -66,6 +66,32 @@ describe("Redis startup check", () => {
     expect(logged()).not.toContain(PASSWORD);
   });
 
+  it("reports the redacted failure and waits for it before exiting", async () => {
+    const steps: string[] = [];
+
+    await verifyRedisOrExit({
+      cache: {
+        connect: async () => {
+          throw new Error(`connect ECONNREFUSED ${REDIS_URL}`);
+        },
+      },
+      queue: answering,
+      redisUrl: REDIS_URL,
+      timeoutMs: 1_000,
+      report: (error) => {
+        expect(error.message).toContain("cache.example.test:25061");
+        expect(error.message).not.toContain(PASSWORD);
+        steps.push("report");
+      },
+      exit: async (code) => {
+        await Bun.sleep(5);
+        steps.push(`exit ${code}`);
+      },
+    });
+
+    expect(steps).toEqual(["report", "exit 1"]);
+  });
+
   it("keeps a malformed URL out of the log and still exits with 1", async () => {
     const exit = mock((_code: number) => {});
 

@@ -1,0 +1,358 @@
+{
+  "slug": "advent",
+  "title": "Advent",
+  "description": "Twenty-five days from the first promise in Genesis to the birth of Jesus, for the weeks before Christmas or any time of year.",
+  "language_code": "en",
+  "duration_days": 25,
+  "cover_style": "ink",
+  "publisher_name": "VerseMate",
+  "publisher_url": null,
+  "days": [
+    {
+      "day_number": 1,
+      "title": "The first promise",
+      "segments": [
+        {
+          "book_id": 1,
+          "chapter_start": 3,
+          "verse_start": 8,
+          "chapter_end": 3,
+          "verse_end": 15
+        }
+      ]
+    },
+    {
+      "day_number": 2,
+      "title": "A blessing for all nations",
+      "segments": [
+        {
+          "book_id": 1,
+          "chapter_start": 12,
+          "verse_start": 1,
+          "chapter_end": 12,
+          "verse_end": 3
+        },
+        {
+          "book_id": 1,
+          "chapter_start": 22,
+          "verse_start": 15,
+          "chapter_end": 22,
+          "verse_end": 18
+        }
+      ]
+    },
+    {
+      "day_number": 3,
+      "title": "A star out of Jacob",
+      "segments": [
+        {
+          "book_id": 4,
+          "chapter_start": 24,
+          "verse_start": 15,
+          "chapter_end": 24,
+          "verse_end": 19
+        }
+      ]
+    },
+    {
+      "day_number": 4,
+      "title": "A prophet like Moses",
+      "segments": [
+        {
+          "book_id": 5,
+          "chapter_start": 18,
+          "verse_start": 15,
+          "chapter_end": 18,
+          "verse_end": 19
+        }
+      ]
+    },
+    {
+      "day_number": 5,
+      "title": "A throne forever",
+      "segments": [
+        {
+          "book_id": 10,
+          "chapter_start": 7,
+          "verse_start": 8,
+          "chapter_end": 7,
+          "verse_end": 16
+        }
+      ]
+    },
+    {
+      "day_number": 6,
+      "title": "Immanuel",
+      "segments": [
+        {
+          "book_id": 23,
+          "chapter_start": 7,
+          "verse_start": 10,
+          "chapter_end": 7,
+          "verse_end": 14
+        }
+      ]
+    },
+    {
+      "day_number": 7,
+      "title": "A great light",
+      "segments": [
+        {
+          "book_id": 23,
+          "chapter_start": 9,
+          "verse_start": 1,
+          "chapter_end": 9,
+          "verse_end": 7
+        }
+      ]
+    },
+    {
+      "day_number": 8,
+      "title": "A shoot from Jesse",
+      "segments": [
+        {
+          "book_id": 23,
+          "chapter_start": 11,
+          "verse_start": 1,
+          "chapter_end": 11,
+          "verse_end": 10
+        }
+      ]
+    },
+    {
+      "day_number": 9,
+      "title": "Comfort my people",
+      "segments": [
+        {
+          "book_id": 23,
+          "chapter_start": 40,
+          "verse_start": 1,
+          "chapter_end": 40,
+          "verse_end": 11
+        }
+      ]
+    },
+    {
+      "day_number": 10,
+      "title": "The servant who suffers",
+      "segments": [
+        {
+          "book_id": 23,
+          "chapter_start": 52,
+          "verse_start": 13,
+          "chapter_end": 53,
+          "verse_end": 12
+        }
+      ]
+    },
+    {
+      "day_number": 11,
+      "title": "A righteous Branch",
+      "segments": [
+        {
+          "book_id": 24,
+          "chapter_start": 23,
+          "verse_start": 5,
+          "chapter_end": 23,
+          "verse_end": 6
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 33,
+          "verse_start": 14,
+          "chapter_end": 33,
+          "verse_end": 16
+        }
+      ]
+    },
+    {
+      "day_number": 12,
+      "title": "Out of Bethlehem",
+      "segments": [
+        {
+          "book_id": 33,
+          "chapter_start": 5,
+          "verse_start": 2,
+          "chapter_end": 5,
+          "verse_end": 5
+        }
+      ]
+    },
+    {
+      "day_number": 13,
+      "title": "The messenger",
+      "segments": [
+        {
+          "book_id": 39,
+          "chapter_start": 3,
+          "verse_start": 1,
+          "chapter_end": 3,
+          "verse_end": 4
+        }
+      ]
+    },
+    {
+      "day_number": 14,
+      "title": "In the beginning was the Word",
+      "segments": [
+        {
+          "book_id": 43,
+          "chapter_start": 1,
+          "verse_start": 1,
+          "chapter_end": 1,
+          "verse_end": 5
+        }
+      ]
+    },
+    {
+      "day_number": 15,
+      "title": "Zechariah in the temple",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 1,
+          "verse_start": 5,
+          "chapter_end": 1,
+          "verse_end": 25
+        }
+      ]
+    },
+    {
+      "day_number": 16,
+      "title": "The angel comes to Mary",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 1,
+          "verse_start": 26,
+          "chapter_end": 1,
+          "verse_end": 38
+        }
+      ]
+    },
+    {
+      "day_number": 17,
+      "title": "Mary visits Elizabeth",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 1,
+          "verse_start": 39,
+          "chapter_end": 1,
+          "verse_end": 56
+        }
+      ]
+    },
+    {
+      "day_number": 18,
+      "title": "John is born",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 1,
+          "verse_start": 57,
+          "chapter_end": 1,
+          "verse_end": 80
+        }
+      ]
+    },
+    {
+      "day_number": 19,
+      "title": "The family line",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 1,
+          "verse_start": 1,
+          "chapter_end": 1,
+          "verse_end": 17
+        }
+      ]
+    },
+    {
+      "day_number": 20,
+      "title": "Joseph's dream",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 1,
+          "verse_start": 18,
+          "chapter_end": 1,
+          "verse_end": 25
+        }
+      ]
+    },
+    {
+      "day_number": 21,
+      "title": "To Bethlehem",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 2,
+          "verse_start": 1,
+          "chapter_end": 2,
+          "verse_end": 7
+        }
+      ]
+    },
+    {
+      "day_number": 22,
+      "title": "Shepherds in the field",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 2,
+          "verse_start": 8,
+          "chapter_end": 2,
+          "verse_end": 20
+        }
+      ]
+    },
+    {
+      "day_number": 23,
+      "title": "Simeon and Anna",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 2,
+          "verse_start": 21,
+          "chapter_end": 2,
+          "verse_end": 38
+        }
+      ]
+    },
+    {
+      "day_number": 24,
+      "title": "The wise men",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 2,
+          "verse_start": 1,
+          "chapter_end": 2,
+          "verse_end": 12
+        }
+      ]
+    },
+    {
+      "day_number": 25,
+      "title": "The Word became flesh",
+      "segments": [
+        {
+          "book_id": 43,
+          "chapter_start": 1,
+          "verse_start": 9,
+          "chapter_end": 1,
+          "verse_end": 18
+        },
+        {
+          "book_id": 50,
+          "chapter_start": 2,
+          "verse_start": 5,
+          "chapter_end": 2,
+          "verse_end": 11
+        }
+      ]
+    }
+  ]
+}

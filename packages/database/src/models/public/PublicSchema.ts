@@ -83,6 +83,11 @@ import type { default as MessagesTable } from "./Messages";
 import type { default as NotesTable } from "./Notes";
 import type { default as NotificationBroadcastsTable } from "./NotificationBroadcasts";
 import type { default as PromptsTable } from "./Prompts";
+import type { default as ReadingPlanDaysTable } from "./ReadingPlanDays";
+import type { default as ReadingPlanSegmentsTable } from "./ReadingPlanSegments";
+import type { default as ReadingPlanShelfItemsTable } from "./ReadingPlanShelfItems";
+import type { default as ReadingPlanShelvesTable } from "./ReadingPlanShelves";
+import type { default as ReadingPlansTable } from "./ReadingPlans";
 import type { default as RefreshTokensTable } from "./RefreshTokens";
 import type { default as StudiesTable } from "./Studies";
 import type { default as StudyLabelsTable } from "./StudyLabels";
@@ -100,6 +105,9 @@ import type { default as TranslationTemplatesTable } from "./TranslationTemplate
 import type { default as UserTable } from "./User";
 import type { default as UserProgressTable } from "./UserProgress";
 import type { default as UserPromptTemplatesTable } from "./UserPromptTemplates";
+import type { default as UserReadingDaysTable } from "./UserReadingDays";
+import type { default as UserReadingPlanProgressTable } from "./UserReadingPlanProgress";
+import type { default as UserReadingPlansTable } from "./UserReadingPlans";
 import type { default as UserRecentlyViewedBooksTable } from "./UserRecentlyViewedBooks";
 import type { default as UserSsoAccountsTable } from "./UserSsoAccounts";
 import type { default as UserThemePreferencesTable } from "./UserThemePreferences";
@@ -313,4 +321,20 @@ export default interface PublicSchema {
   device_tokens: DeviceTokensTable;
 
   notification_broadcasts: NotificationBroadcastsTable;
+
+  reading_plans: ReadingPlansTable;
+
+  reading_plan_days: ReadingPlanDaysTable;
+
+  reading_plan_segments: ReadingPlanSegmentsTable;
+
+  reading_plan_shelves: ReadingPlanShelvesTable;
+
+  reading_plan_shelf_items: ReadingPlanShelfItemsTable;
+
+  user_reading_plans: UserReadingPlansTable;
+
+  user_reading_plan_progress: UserReadingPlanProgressTable;
+
+  user_reading_days: UserReadingDaysTable;
 }

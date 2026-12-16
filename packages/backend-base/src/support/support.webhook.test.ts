@@ -17,6 +17,7 @@ import SupportSenderEnum from "database/src/models/public/SupportSenderEnum";
 import SupportStatusEnum from "database/src/models/public/SupportStatusEnum";
 import { Elysia } from "elysia";
 import shared from "../shared/shared.plugin";
+import { createTestUser } from "../shared/test-helpers";
 import { SupportService } from "./services/support.service";
 import supportPlugin from "./support.plugin";
 
@@ -627,25 +628,57 @@ describe("Messages sent to Slack", () => {
 });
 
 describe("Support message limits", () => {
+  let reader: Awaited<ReturnType<typeof createTestUser>>;
+  let slackPost: ReturnType<typeof spyOn>;
+
+  beforeAll(async () => {
+    reader = await createTestUser();
+  });
+
+  beforeEach(() => {
+    slackPost = spyOn(
+      slackClientOf(supportPlugin.store.supportService).chat,
+      "postMessage",
+    ).mockResolvedValue({ ok: true, ts: nextTs() } as never);
+  });
+
+  afterEach(() => {
+    slackPost.mockRestore();
+  });
+
+  afterAll(async () => {
+    await conn
+      .deleteFrom("support_conversations")
+      .where("user_id", "=", reader.userId)
+      .execute();
+    await conn.deleteFrom("user").where("id", "=", reader.userId).execute();
+  });
+
   const send = (path: string, body: Record<string, unknown>) =>
     supportPlugin.handle(
       new Request(`http://localhost${path}`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          authorization: `Bearer ${reader.accessToken}`,
+          "content-type": "application/json",
+        },
         body: JSON.stringify(body),
       }),
     );
 
   it.each([
-    ["/support/conversations"],
-    [`/support/conversations/${faker.string.uuid()}/messages`],
-  ])("accepts 20,000 characters and refuses more on %s", async (path) => {
-    const atLimit = await send(path, { text: "a".repeat(20_000) });
-    const overLimit = await send(path, { text: "a".repeat(20_001) });
+    ["/support/conversations", 200],
+    [`/support/conversations/${faker.string.uuid()}/messages`, 404],
+  ])(
+    "accepts 20,000 characters and refuses more on %s",
+    async (path, accepted) => {
+      const atLimit = await send(path, { text: "a".repeat(20_000) });
+      const overLimit = await send(path, { text: "a".repeat(20_001) });
 
-    expect(atLimit.status).not.toBe(422);
-    expect(overLimit.status).toBe(422);
-  });
+      expect(atLimit.status).toBe(accepted);
+      expect(overLimit.status).toBe(422);
+    },
+  );
 
   it("refuses a subject longer than the stored column", async () => {
     const res = await send("/support/conversations", {
