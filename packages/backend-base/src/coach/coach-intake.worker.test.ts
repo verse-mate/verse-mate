@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, it } from "bun:test";
+import { db as Database } from "database";
 
 import {
   COACH_INTAKE_DEFAULT_CRON,
@@ -7,9 +8,57 @@ import {
 } from "./coach-intake.queue";
 import {
   COACH_INTAKE_WORKER_OPTIONS,
+  NOTETAKER_SWEEP_LIMIT,
   coachIntakeWorker,
   runCoachIntakeTick,
 } from "./coach-intake.worker";
+import { NOTETAKER_URL } from "./coach-notetaker";
+import type { FirefliesDetailClient } from "./fireflies.client";
+import {
+  COACH_NOTETAKER_SHADOW,
+  COACH_NOTETAKER_SINCE,
+  NOTETAKER_EXPORT_TOKEN,
+} from "./notetaker-exports.client";
+
+const SHADOW_ENV = [
+  "FIREFLIES_API_KEY",
+  COACH_NOTETAKER_SHADOW,
+  NOTETAKER_URL,
+  NOTETAKER_EXPORT_TOKEN,
+  COACH_NOTETAKER_SINCE,
+];
+
+async function withEnv(
+  values: Record<string, string>,
+  body: () => Promise<void>,
+) {
+  const saved = Object.fromEntries(SHADOW_ENV.map((n) => [n, process.env[n]]));
+  for (const n of SHADOW_ENV) Reflect.deleteProperty(process.env, n);
+  Object.assign(process.env, values);
+  try {
+    await body();
+  } finally {
+    for (const n of SHADOW_ENV)
+      if (saved[n] === undefined) Reflect.deleteProperty(process.env, n);
+      else process.env[n] = saved[n];
+  }
+}
+
+const SHADOW_ON = {
+  [COACH_NOTETAKER_SHADOW]: "true",
+  [NOTETAKER_URL]: "https://notetaker.example",
+  [NOTETAKER_EXPORT_TOKEN]: "export-token",
+  [COACH_NOTETAKER_SINCE]: "2026-12-01",
+};
+
+const unreachable: FirefliesDetailClient = {
+  listTranscripts: async () => {
+    throw new Error("the gateway cannot be reached");
+  },
+  getTranscript: async () => {
+    throw new Error("the gateway cannot be reached");
+  },
+};
 
 /**
  * Task 4.3's scenario is "No operator host is involved". What makes that true
@@ -64,6 +113,105 @@ describe("the pipeline's clock lives inside VerseMate", () => {
       expect(result.delivered).toBe(0);
     } finally {
       if (key !== undefined) process.env.FIREFLIES_API_KEY = key;
+    }
+  });
+
+  it("the notetaker shadow runs only when switched on, and is counted apart from the leaders' sessions", async () => {
+    const waiting = await Database.getOrCreateConnection()
+      .selectFrom("coach_intake_sessions")
+      .select("source_session_id")
+      .where("source", "=", "notetaker")
+      .where("state", "in", ["observed", "held", "retained"])
+      .execute();
+    expect(waiting).toEqual([]);
+    await withEnv({}, async () => {
+      const off = await runCoachIntakeTick();
+      expect(off.notetaker).toBeUndefined();
+    });
+    await withEnv(SHADOW_ON, async () => {
+      const on = await runCoachIntakeTick({
+        notetakerClient: () => unreachable,
+      });
+      expect(on.skipped).toBe("no-credential");
+      expect(on.notetaker).toMatchObject({
+        observed: 0,
+        retrievalAttempted: 0,
+        scored: 0,
+      });
+      expect(on.delivered).toBe(0);
+    });
+  });
+
+  it("the shadow runs after the leaders' pipeline, fetches only notetaker sessions, a few per tick, and scores with no mailer", async () => {
+    const conn = Database.getOrCreateConnection();
+    const ids = [
+      "ff-wkshadow-bot",
+      ...[1, 2, 3, 4].map((n) => `notetaker:bot_wkshadow${n}`),
+    ];
+    const clear = () =>
+      conn
+        .deleteFrom("coach_intake_sessions")
+        .where("source_session_id", "in", ids)
+        .execute();
+    await clear();
+    for (const [i, id] of ids.entries())
+      await conn
+        .insertInto("coach_intake_sessions")
+        .values({
+          source_session_id: id,
+          source: id.startsWith("notetaker:") ? "notetaker" : "bot",
+          coach_id: "wkshadow-leader",
+          matched_by: "title_match",
+          title: "t",
+          session_date: "2026-12-10",
+          state: "observed",
+          parallel_run: true,
+          observed_at: new Date(Date.UTC(2000, 0, 1, 0, i)),
+        })
+        .execute();
+
+    const log: string[] = [];
+    const mailers: Array<{ run: string; mailer: unknown }> = [];
+    const gateway: FirefliesDetailClient = {
+      listTranscripts: async () => {
+        log.push("notetaker:list");
+        return [];
+      },
+      getTranscript: async (id) => {
+        log.push(`notetaker:get:${id}`);
+        return null;
+      },
+    };
+    try {
+      await withEnv(SHADOW_ON, async () => {
+        const result = await runCoachIntakeTick({
+          notetakerClient: () => gateway,
+          pipeline: (_client, mailer) => ({
+            run: async (opts = {}) => {
+              const run = opts.notetaker ?? "leaders";
+              log.push(`pipeline:${run}`);
+              mailers.push({ run, mailer });
+              return [];
+            },
+          }),
+        });
+        expect(result.notetaker?.retrievalAttempted).toBe(
+          NOTETAKER_SWEEP_LIMIT,
+        );
+      });
+      expect(NOTETAKER_SWEEP_LIMIT).toBe(3);
+      expect(log).toEqual([
+        "pipeline:leaders",
+        "notetaker:list",
+        "notetaker:get:notetaker:bot_wkshadow1",
+        "notetaker:get:notetaker:bot_wkshadow2",
+        "notetaker:get:notetaker:bot_wkshadow3",
+        "pipeline:only",
+      ]);
+      expect(mailers[0].mailer).not.toBeNull();
+      expect(mailers[1]).toEqual({ run: "only", mailer: null });
+    } finally {
+      await clear();
     }
   });
 });

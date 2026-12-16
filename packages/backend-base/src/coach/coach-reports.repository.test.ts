@@ -145,4 +145,30 @@ describe("CoachReportsRepository", () => {
     expect(map.get("c1")?.latest?.date).toBe("2026-08-15");
     expect(map.get("c2")?.count).toBe(1);
   });
+
+  it("the notetaker shadow's reports are in no roster count, trend, coach list or rollup", async () => {
+    await repo.upsert(row("real", "c1", "2026-08-01"));
+    await repo.upsert({
+      ...row("shadow-c1", "c1", "2026-08-15"),
+      source_session_id: "notetaker:bot_repo1",
+    });
+    await repo.upsert({
+      ...row("shadow-c2", "c2", "2026-08-15"),
+      source_session_id: "notetaker:bot_repo2",
+    });
+    const roster = await repo.summaryByCoach();
+    expect(roster.get("c1")?.count).toBe(1);
+    expect(roster.get("c1")?.latest?.date).toBe("2026-08-01");
+    expect(roster.has("c2")).toBe(false);
+    expect((await repo.listMetrics("c1")).map((m) => m.id)).toEqual(["real"]);
+    expect(await repo.listMetrics("c2")).toEqual([]);
+    const coaches = await repo.listCoachIds();
+    expect(coaches).toContain("c1");
+    expect(coaches).not.toContain("c2");
+    expect(
+      (await repo.listAllMetrics())
+        .filter((m) => TEST_COACHES.includes(m.coachId))
+        .map((m) => m.id),
+    ).toEqual(["real"]);
+  });
 });
