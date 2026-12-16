@@ -12,7 +12,7 @@ const conn = shared.store.db.getOrCreateConnection();
 const { plans, shelves } = loadReadingPlanSeed();
 
 const SEED_HASH_AT_MIGRATION =
-  "9e7b753579029021311bc8454e73dfc76ad27d9c9935da3b909e69729b3b880b";
+  "abf973f2bb787fefa234aab903d1b9c5062e5df66a1812ffaa132d2d7aefa675";
 
 function seedHash() {
   const directory = path.dirname(
@@ -123,26 +123,29 @@ describe("the seeded reading plans", () => {
       expect(plans.find((p) => p.slug === slug)?.duration_days).toBe(365);
   });
 
-  it("read every chapter exactly once in Bible in a Year, in canonical order", async () => {
-    const plan = plans.find((p) => p.slug === "bible-in-a-year");
-    const read = plan?.days.flatMap((day) =>
-      day.segments.map((s) => {
-        expect(s.chapter_start).toBe(s.chapter_end);
-        return `${s.book_id}:${s.chapter_start}`;
-      }),
-    );
-    const chapters = await conn
-      .selectFrom("chapters")
-      .select(["book_id", "chapter_number"])
-      .orderBy("book_id")
-      .orderBy("chapter_number")
-      .execute();
-    expect(read).toEqual(
-      chapters.map((c) => `${c.book_id}:${c.chapter_number}`),
-    );
-  });
+  it.each(["bible-in-a-year", "bible-in-90-days"])(
+    "read every chapter exactly once in %s, in canonical order",
+    async (slug) => {
+      const plan = plans.find((p) => p.slug === slug);
+      const read = plan?.days.flatMap((day) =>
+        day.segments.map((s) => {
+          expect(s.chapter_start).toBe(s.chapter_end);
+          return `${s.book_id}:${s.chapter_start}`;
+        }),
+      );
+      const chapters = await conn
+        .selectFrom("chapters")
+        .select(["book_id", "chapter_number"])
+        .orderBy("book_id")
+        .orderBy("chapter_number")
+        .execute();
+      expect(read).toEqual(
+        chapters.map((c) => `${c.book_id}:${c.chapter_number}`),
+      );
+    },
+  );
 
-  it("match the files migration 20261208120100 seeded", () => {
+  it("match the files the latest seed migration, 20261216120000, applied", () => {
     expect(
       seedHash(),
       "The reading plan seed files changed after the migration that inserts them. Databases that already ran it keep the old plans: write a new migration that applies the change, then update SEED_HASH_AT_MIGRATION.",

@@ -38,6 +38,15 @@ const SCHEDULES: ScheduleSpec[] = [
     books: () => true,
   },
   {
+    slug: "bible-in-90-days",
+    title: "Bible in 90 Days",
+    description:
+      "Read the whole Bible in canonical order, from Genesis to Revelation, in 90 days of about the same length, around 13 chapters a day.",
+    cover_style: "ink",
+    duration_days: 90,
+    books: () => true,
+  },
+  {
     slug: "new-testament-in-90-days",
     title: "The New Testament in 90 Days",
     description:

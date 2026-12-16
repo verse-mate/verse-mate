@@ -2,7 +2,12 @@
   {
     "slug": "featured",
     "title": "Featured",
-    "plans": ["bible-in-a-year", "gospels-in-30-days", "advent"]
+    "plans": [
+      "bible-in-a-year",
+      "bible-in-90-days",
+      "gospels-in-30-days",
+      "advent"
+    ]
   },
   {
     "slug": "by-theme",
