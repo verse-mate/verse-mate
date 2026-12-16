@@ -9,6 +9,7 @@ import coachPlugin from "../coach/coach.plugin";
 import corsPlugin from "../cors/cors.plugin";
 import crawlersPlugin from "../crawlers/crawlers.plugin";
 import dailyVersePlugin from "../daily-verse/daily-verse.plugin";
+import featureFlagsPlugin from "../feature-flags/feature-flags.plugin";
 import healthCheckPlugin from "../healthcheck/healthcheck.plugin";
 import jesusPlugin from "../jesus/jesus.plugin";
 import lemmaPlugin from "../lemmas/lemma.plugin";
@@ -32,6 +33,7 @@ export function contractApp() {
     .use(dailyVersePlugin)
     .use(notificationsPlugin)
     .use(readingPlansPlugin)
+    .use(featureFlagsPlugin)
     .use(audioPlugin)
     .use(bibleBrainPlugin)
     .use(topicPlugin)

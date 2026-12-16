@@ -1,0 +1,108 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 960px;
+}
+
+.message {
+  padding: 0.625rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.875rem;
+}
+
+.messageSuccess {
+  background: #e6f4ea;
+  color: #1e7e34;
+}
+
+.messageError {
+  background: #fdecea;
+  color: #b71c1c;
+}
+
+.flag {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border, #ccc);
+  border-radius: 8px;
+}
+
+.flagHeader {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.key {
+  font-weight: 700;
+  font-family: monospace;
+}
+
+.unused {
+  font-size: 0.75rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  background: #fff3cd;
+  color: #7a5b00;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.input {
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--color-border, #ccc);
+  border-radius: 6px;
+  font: inherit;
+  box-sizing: border-box;
+}
+
+.wide {
+  flex: 1;
+  min-width: 14rem;
+}
+
+.rolloutInput {
+  width: 5rem;
+}
+
+.meta {
+  font-size: 0.8125rem;
+  color: var(--color-text-secondary, #777);
+}
+
+.pins {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.pin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--color-border, #eee);
+  border-radius: 6px;
+}
+
+.pinOn {
+  color: #1e7e34;
+  font-weight: 600;
+}
+
+.pinOff {
+  color: #b71c1c;
+  font-weight: 600;
+}

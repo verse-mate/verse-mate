@@ -2,6 +2,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import { faker } from "@faker-js/faker";
 import { sql } from "kysely";
 import { contractApp } from "../contract/contract-app";
+import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
+import { FeatureFlagsService } from "../feature-flags/feature-flags.service";
+import { pinFlag, setFlag } from "../feature-flags/feature-flags.test-helpers";
 import shared from "../shared/shared.plugin";
 import { addDays } from "./plan-schedule";
 
@@ -34,7 +37,7 @@ afterEach(async () => {
   created = [];
 });
 
-async function reader() {
+async function reader(options: { pinned?: boolean } = {}) {
   const email = `plans-${faker.string.uuid()}@example.test`;
   const { id } = await conn
     .insertInto("user")
@@ -51,6 +54,8 @@ async function reader() {
     .returning("id")
     .executeTakeFirstOrThrow();
   created.push(id);
+  if (options.pinned !== false)
+    await pinFlag(conn, FEATURE_FLAGS.READING_PLANS, id);
   const response = await app.handle(
     new Request("http://localhost/auth/login", {
       method: "POST",
@@ -809,5 +814,103 @@ describe("deleting an account", () => {
         .execute(),
     ]);
     expect(left).toEqual([[], [], []]);
+  });
+});
+
+describe("the reading-plans flag", () => {
+  const flags = new FeatureFlagsService(shared.store.db, shared.store.cache);
+  const off = () =>
+    setFlag(conn, flags, FEATURE_FLAGS.READING_PLANS, {
+      enabled: false,
+      rollout: 0,
+    });
+  beforeAll(off);
+  afterEach(off);
+
+  const unpin = (id: string) =>
+    conn
+      .deleteFrom("feature_flag_overrides")
+      .where("user_id", "=", id)
+      .execute();
+
+  const runsOf = async (id: string) =>
+    (
+      await conn
+        .selectFrom("user_reading_plans")
+        .select("subscription_id")
+        .where("user_id", "=", id)
+        .execute()
+    ).length;
+
+  it("refuses a new run for an account the flag leaves off and creates none", async () => {
+    const r = await reader({ pinned: false });
+    const res = await start(r, "hope");
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe("FEATURE_DISABLED");
+    expect(await runsOf(r.id)).toBe(0);
+  });
+
+  it("refuses an account pinned off even with the switch on, and starts one that is unpinned", async () => {
+    await setFlag(conn, flags, FEATURE_FLAGS.READING_PLANS, {
+      enabled: true,
+      rollout: 0,
+    });
+    const off = await reader({ pinned: false });
+    await pinFlag(conn, FEATURE_FLAGS.READING_PLANS, off.id, false);
+    expect((await start(off, "hope")).status).toBe(403);
+    const unpinned = await reader({ pinned: false });
+    expect((await start(unpinned, "hope")).status).toBe(200);
+  });
+
+  it("answers an account that already follows the plan with its run, flag off", async () => {
+    const r = await reader();
+    const run = (await start(r, "hope")).body.run.subscription_id;
+    await unpin(r.id);
+    const again = await start(r, "hope");
+    expect(again.status).toBe(409);
+    expect(again.body.error).toBe("PLAN_ALREADY_ACTIVE");
+    expect(again.body.details.subscription_id).toBe(run);
+    expect(await runsOf(r.id)).toBe(1);
+  });
+
+  it("lets an account unpinned after starting list, read, tick, catch up, see streak and badges, and stop", async () => {
+    const r = await reader();
+    const run = (await start(r, "hope")).body.run.subscription_id;
+    await conn
+      .updateTable("user_reading_plans")
+      .set({ start_date: addDays(today(), -4) })
+      .where("subscription_id", "=", run)
+      .execute();
+    await unpin(r.id);
+    expect(
+      (await r.call("POST", `/me/${run}/catch-up`, { today: today() })).status,
+    ).toBe(200);
+    expect((await r.call("GET", `/me/streak?today=${today()}`)).status).toBe(
+      200,
+    );
+    expect((await r.call("GET", `/me/badges?today=${today()}`)).status).toBe(
+      200,
+    );
+    expect((await r.call("GET", `/me?today=${today()}`)).status).toBe(200);
+    expect((await r.call("GET", `/me/${run}?today=${today()}`)).status).toBe(
+      200,
+    );
+    const [position] = await positions("hope", 1);
+    expect((await tick(r, run, 1, position)).status).toBe(200);
+    expect((await r.call("DELETE", `/me/${run}?today=${today()}`)).status).toBe(
+      200,
+    );
+  });
+
+  it("refuses starting a finished plan again when unpinned and allows it when pinned", async () => {
+    const r = await reader();
+    const run = (await start(r, "forgiveness")).body.run.subscription_id;
+    for (let day = 1; day <= 5; day++)
+      await completeDay(r, run, "forgiveness", day);
+    await unpin(r.id);
+    expect((await start(r, "forgiveness")).status).toBe(403);
+    expect(await runsOf(r.id)).toBe(1);
+    await pinFlag(conn, FEATURE_FLAGS.READING_PLANS, r.id);
+    expect((await start(r, "forgiveness")).status).toBe(200);
   });
 });

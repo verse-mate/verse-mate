@@ -53,6 +53,8 @@ import type { default as ExplanationLanguagesTable } from "./ExplanationLanguage
 import type { default as ExplanationRatingsTable } from "./ExplanationRatings";
 import type { default as ExplanationsTable } from "./Explanations";
 import type { default as FavoritesTable } from "./Favorites";
+import type { default as FeatureFlagOverridesTable } from "./FeatureFlagOverrides";
+import type { default as FeatureFlagsTable } from "./FeatureFlags";
 import type { default as GenresTable } from "./Genres";
 import type { default as HighlightThemesTable } from "./HighlightThemes";
 import type { default as JesusCollectionEntriesTable } from "./JesusCollectionEntries";
@@ -337,4 +339,8 @@ export default interface PublicSchema {
   user_reading_plan_progress: UserReadingPlanProgressTable;
 
   user_reading_days: UserReadingDaysTable;
+
+  feature_flags: FeatureFlagsTable;
+
+  feature_flag_overrides: FeatureFlagOverridesTable;
 }

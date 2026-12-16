@@ -5,10 +5,12 @@ import { UnauthorizedError } from "../common/errors";
 import {
   BooleanResponse,
   ConflictResponse,
+  ForbiddenResponse,
   GuardedUnauthorizedResponse,
   NotFoundResponse,
   StandardErrorResponses,
 } from "../common/response-schemas";
+import { FeatureFlagsService } from "../feature-flags/feature-flags.service";
 import shared from "../shared/shared.plugin";
 import {
   CatalogQueryDto,
@@ -54,7 +56,10 @@ const plugin = new Elysia()
   .onError(createErrorHandler("reading-plans plugin"))
   .state((state) => ({
     ...state,
-    readingPlansService: new ReadingPlansService(state.db),
+    readingPlansService: new ReadingPlansService(
+      state.db,
+      new FeatureFlagsService(state.db, state.cache),
+    ),
   }))
   .group("/reading-plans", (app) =>
     app
@@ -144,12 +149,13 @@ const plugin = new Elysia()
               response: {
                 200: StartResponseSchema,
                 ...ConflictResponse,
+                ...ForbiddenResponse,
                 ...RunErrors,
               },
               detail: {
                 tags: TAGS,
                 summary: "Start a plan",
-                description: `Starts the plan with day 1 on today. 409 PLAN_ALREADY_ACTIVE carries the open run's subscription_id in details.${WRONG_DATE}`,
+                description: `Starts the plan with day 1 on today. 409 PLAN_ALREADY_ACTIVE carries the open run's subscription_id in details. 403 FEATURE_DISABLED when Reading Plans are not turned on for the account.${WRONG_DATE}`,
               },
             },
           )
