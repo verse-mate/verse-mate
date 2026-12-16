@@ -112,8 +112,9 @@ afterAll(async () => {
   await clearLimits();
 });
 
-beforeEach(() => {
+beforeEach(async () => {
   calls = [];
+  await clearLimits();
 });
 
 describe("every admin route of the coach plugin is guarded", () => {
