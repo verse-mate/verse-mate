@@ -3,7 +3,6 @@ import { sql } from "kysely";
 import type Database from "../../../../database/src/models/Database";
 
 import type { db } from "../../shared/shared.plugin";
-import { NOTETAKER_SESSION_PREFIX } from "../coach-session-state";
 import type { CoachReportRow } from "../coach-store.transform";
 
 /** A report's list-view row: the summary jsonb plus its identity. */
@@ -73,11 +72,17 @@ function clampInt(
 }
 
 /**
- * The notetaker shadow's reports stay out of every list and count here. They
- * are read through its own comparison; listed with the leader's, each class
- * it recorded would appear twice. A report by id is still readable.
+ * A shadow session's report, and the report of a copy that is not its class
+ * meeting's copy of record, stay out of every list and count here. A shadow is
+ * read through its own comparison, and listed with the leader's each class it
+ * recorded would appear twice; a superseded or fallback copy's report is kept
+ * unsent. A report by id is still readable.
  */
-const NOT_SHADOW = `${NOTETAKER_SESSION_PREFIX}%`;
+const NOT_COUNTED = sql<boolean>`NOT EXISTS (
+  SELECT 1 FROM coach_intake_sessions s
+  WHERE s.source_session_id = coach_reports.source_session_id
+    AND (s.shadow OR s.fallback_of IS NOT NULL)
+)`;
 
 /** Select `session_date` as a yyyy-mm-dd string, never as a Date. */
 const DATE_COL = sql<string>`to_char(session_date, 'YYYY-MM-DD')`.as(
@@ -126,7 +131,7 @@ export class CoachReportsRepository {
     const rows = await this.db
       .getOrCreateConnection()
       .selectFrom("coach_reports")
-      .where("source_session_id", "not like", NOT_SHADOW)
+      .where(NOT_COUNTED)
       .select(["id", "coach_id", "summary", "held"])
       .select(DATE_COL)
       .where("coach_id", "=", coachId)
@@ -151,7 +156,7 @@ export class CoachReportsRepository {
     const rows = await this.db
       .getOrCreateConnection()
       .selectFrom("coach_reports")
-      .where("source_session_id", "not like", NOT_SHADOW)
+      .where(NOT_COUNTED)
       .select("id")
       .select(DATE_COL)
       .where("coach_id", "=", coachId)
@@ -169,7 +174,7 @@ export class CoachReportsRepository {
     const row = await this.db
       .getOrCreateConnection()
       .selectFrom("coach_reports")
-      .where("source_session_id", "not like", NOT_SHADOW)
+      .where(NOT_COUNTED)
       .select((eb) => eb.fn.countAll<string>().as("n"))
       .where("coach_id", "=", coachId)
       .$if(!opts.includeHeld, (q) => q.where("held", "=", false))
@@ -184,7 +189,7 @@ export class CoachReportsRepository {
     const rows = await this.db
       .getOrCreateConnection()
       .selectFrom("coach_reports")
-      .where("source_session_id", "not like", NOT_SHADOW)
+      .where(NOT_COUNTED)
       .select(["id", "coach_id", "summary"])
       .select(DATE_COL)
       .orderBy("coach_id")
@@ -307,7 +312,7 @@ export class CoachReportsRepository {
     const rows = await this.db
       .getOrCreateConnection()
       .selectFrom("coach_reports")
-      .where("source_session_id", "not like", NOT_SHADOW)
+      .where(NOT_COUNTED)
       .select(["id", "summary", "metrics"])
       .select(DATE_COL)
       .where("coach_id", "=", coachId)
@@ -334,7 +339,7 @@ export class CoachReportsRepository {
     const rows = await this.db
       .getOrCreateConnection()
       .selectFrom("coach_reports")
-      .where("source_session_id", "not like", NOT_SHADOW)
+      .where(NOT_COUNTED)
       .select(["id", "coach_id", "summary", "metrics", "body", "held"])
       .select(DATE_COL)
       .where("coach_id", "=", coachId)
@@ -356,7 +361,7 @@ export class CoachReportsRepository {
     const rows = await this.db
       .getOrCreateConnection()
       .selectFrom("coach_reports")
-      .where("source_session_id", "not like", NOT_SHADOW)
+      .where(NOT_COUNTED)
       .select("coach_id")
       .distinct()
       .orderBy("coach_id")
@@ -377,7 +382,7 @@ export class CoachReportsRepository {
     const rows = await this.db
       .getOrCreateConnection()
       .selectFrom("coach_reports")
-      .where("source_session_id", "not like", NOT_SHADOW)
+      .where(NOT_COUNTED)
       .select(["id", "coach_id", "summary", "metrics"])
       .select(DATE_COL)
       .orderBy("session_date", "asc")

@@ -3,7 +3,7 @@ import { sql } from "kysely";
 import type { db } from "../shared/shared.plugin";
 import { NOTETAKER_SOURCE } from "./coach-session-state";
 import type { CoachMailer, CoachSendResult } from "./coach.service";
-import { notetakerAlertEmail } from "./notetaker-exports.client";
+import { notetakerAlertEmail } from "./notetaker-settings";
 
 /**
  * The alert for a notetaker copy that could not become a report (retrieval

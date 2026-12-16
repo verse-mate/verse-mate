@@ -21,6 +21,7 @@ import {
   setLeaderAttribution,
   withLeaderKeywordLock,
 } from "./coach-attribution";
+import { reconcileClassMeetings } from "./coach-class-meeting";
 import {
   ClassRecordingsService,
   type RecordingStorage,
@@ -83,6 +84,7 @@ import type {
   RevisionChanges,
   RevisionPrevious,
 } from "./coach.schema";
+import { notetakerLiveOn } from "./notetaker-settings";
 import { CoachReportsRepository } from "./repository/coach-reports.repository";
 import {
   type AddedLeaderRow,
@@ -548,6 +550,7 @@ export class CoachService {
         "session_started_at",
         "updated_at",
         "leader_cue",
+        "fallback_of",
       ])
       .select(sql<string>`to_char(session_date, 'YYYY-MM-DD')`.as("date"))
       .select(SKIPPED_LEADER_ADDRESS.as("skipped_leader"))
@@ -596,7 +599,9 @@ export class CoachService {
         ? { coldRecall: coldRecallInFeedback(r.cold_recall_feedback) }
         : {}),
       action:
-        r.state === "upload_failed"
+        r.state === "upload_failed" ||
+        r.state === "retrieval_failed" ||
+        r.fallback_of !== null
           ? null
           : r.coach_id === null
             ? ("attribute" as const)
@@ -765,12 +770,15 @@ export class CoachService {
     coachId: string,
     expectedCoachId: string | null,
   ) {
-    return reattributeSession(
+    const result = await reattributeSession(
       this.db,
       sourceSessionId,
       coachId,
       expectedCoachId,
     );
+    if (result.ok)
+      await reconcileClassMeetings(this.db, { live: notetakerLiveOn() });
+    return result;
   }
 
   /** What an admin sees when reviewing a report's dimension scores (5.7). */

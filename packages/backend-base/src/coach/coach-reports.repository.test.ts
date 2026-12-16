@@ -27,7 +27,30 @@ function row(id: string, coach: string, date: string, extra = {}) {
 // whole corpus on whatever database POSTGRES_URL happens to point at.
 const TEST_COACHES = ["c1", "c2", "victim-coach", "attacker-coach"];
 
+async function session(
+  id: string,
+  coachId: string,
+  over: Record<string, unknown> = {},
+) {
+  await conn
+    .insertInto("coach_intake_sessions")
+    .values({
+      source_session_id: id,
+      source: id.startsWith("notetaker:") ? "notetaker" : "bot",
+      coach_id: coachId,
+      matched_by: "title_match",
+      title: "t",
+      session_date: "2026-08-15",
+      ...over,
+    })
+    .execute();
+}
+
 async function clear() {
+  await conn
+    .deleteFrom("coach_intake_sessions")
+    .where("source_session_id", "like", "%bot_repo%")
+    .execute();
   await conn
     .deleteFrom("coach_reports")
     .where("coach_id", "in", TEST_COACHES)
@@ -156,6 +179,8 @@ describe("CoachReportsRepository", () => {
       ...row("shadow-c2", "c2", "2026-08-15"),
       source_session_id: "notetaker:bot_repo2",
     });
+    await session("notetaker:bot_repo1", "c1", { shadow: true });
+    await session("notetaker:bot_repo2", "c2", { shadow: true });
     const roster = await repo.summaryByCoach();
     expect(roster.get("c1")?.count).toBe(1);
     expect(roster.get("c1")?.latest?.date).toBe("2026-08-01");
@@ -170,5 +195,24 @@ describe("CoachReportsRepository", () => {
         .filter((m) => TEST_COACHES.includes(m.coachId))
         .map((m) => m.id),
     ).toEqual(["real"]);
+  });
+
+  it("a live notetaker copy's report is counted and a fallback copy's is not", async () => {
+    await repo.upsert({
+      ...row("live-c1", "c1", "2026-08-15"),
+      source_session_id: "notetaker:bot_repo3",
+    });
+    await repo.upsert({
+      ...row("fallback-c1", "c1", "2026-08-16"),
+      source_session_id: "ff_bot_repo4",
+    });
+    await session("notetaker:bot_repo3", "c1");
+    await session("ff_bot_repo4", "c1", {
+      fallback_of: "notetaker:bot_repo3",
+    });
+    expect((await repo.listMetrics("c1")).map((m) => m.id)).toEqual([
+      "live-c1",
+    ]);
+    expect((await repo.summaryByCoach()).get("c1")?.count).toBe(1);
   });
 });

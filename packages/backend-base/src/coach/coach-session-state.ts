@@ -221,11 +221,16 @@ export const COLD_RECALL_FEEDBACK = sql<unknown>`(
 
 // The shadow's sessions are read through its own comparison, never here: an
 // admin acting on one from this list could only be refused. A copy waiting
-// behind another is not stuck; it is listed by the Duplicates view.
+// behind another is not stuck; it is listed by the Duplicates view. A copy
+// that ended without a report stays listed after another copy went ahead of
+// it, so its failure is not hidden.
 export const stuck = (eb: Sessions) =>
   eb.and([
     notShadow(eb),
-    headCopy(eb),
+    eb.or([
+      headCopy(eb),
+      eb("state", "in", ["retrieval_failed", "scoring_failed"]),
+    ]),
     eb.or([
       eb("state", "in", [
         "scoring_failed",

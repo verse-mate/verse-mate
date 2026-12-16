@@ -2,8 +2,11 @@ import { sql } from "kysely";
 
 import type { db } from "../shared/shared.plugin";
 import { ObjectStorageService } from "../shared/storage/storage.service";
+import { swapCopyOfRecord } from "./coach-class-meeting";
 import { coachPipelineLive } from "./coach-cutover";
 import { calendarDate } from "./coach-reminder.service";
+import { shownToAnyone } from "./coach-session-state";
+import { notetakerLiveOn } from "./notetaker-settings";
 import type { CoachReportsWriter } from "./repository/coach-reports.repository";
 
 export const UPLOAD_MAX_BYTES = 8 * 1024 ** 3;
@@ -420,7 +423,8 @@ export class CoachUploadService {
     const raced = await conn
       .selectFrom("coach_intake_sessions")
       .select("source_session_id")
-      .where("source", "=", "bot")
+      .where("source", "in", ["bot", "notetaker"])
+      .where("shadow", "=", false)
       .where("class_key", "=", upload.class_key)
       .where("session_date", "=", sql<Date>`${date}::date`)
       .where("state", "=", "retained")
@@ -490,8 +494,8 @@ export class CoachUploadService {
   }
 
   async likelyDuplicates() {
-    return this.db
-      .getOrCreateConnection()
+    const conn = this.db.getOrCreateConnection();
+    const uploads = await conn
       .selectFrom("coach_intake_sessions as s")
       .leftJoin(
         "coach_intake_sessions as other",
@@ -509,29 +513,77 @@ export class CoachUploadService {
       ])
       .select(sql<string>`to_char(s.session_date, 'YYYY-MM-DD')`.as("date"))
       .where("s.state", "=", "duplicate")
+      .where("s.fallback_of", "is", null)
       .where("s.duplicate_dismissed_at", "is", null)
       .orderBy("s.session_date", "desc")
       .limit(200)
-      .execute()
-      .then((rows) =>
-        rows.map((r) => ({
-          sourceSessionId: r.sourceSessionId,
-          source: r.source as "bot" | "upload",
-          coachId: r.coachId,
-          classKey: r.classKey,
-          title: r.title,
-          sessionDate: r.date,
-          duplicateOf: r.duplicateOf,
-          against:
-            r.otherState === null
-              ? ("host-report" as const)
-              : ("upload" as const),
-          canScoreInstead:
-            r.source === "bot" &&
-            r.otherState !== null &&
-            r.otherState !== "delivered",
-        })),
-      );
+      .execute();
+    const copies = await conn
+      .selectFrom("coach_intake_sessions as s")
+      .innerJoin(
+        "coach_intake_sessions as record",
+        "record.source_session_id",
+        "s.fallback_of",
+      )
+      .select([
+        "s.source_session_id as sourceSessionId",
+        "s.source as source",
+        "s.coach_id as coachId",
+        "s.class_key as classKey",
+        "s.title as title",
+        "s.fallback_of as copyOfRecord",
+        "record.state as recordState",
+        "record.published as published",
+        "record.delivered_to as deliveredTo",
+        "record.attempted_to as attemptedTo",
+        "record.send_unconfirmed as sendUnconfirmed",
+      ])
+      .select(sql<string>`to_char(s.session_date, 'YYYY-MM-DD')`.as("date"))
+      .where("s.shadow", "=", false)
+      .where("s.duplicate_dismissed_at", "is", null)
+      .orderBy("s.session_date", "desc")
+      .limit(200)
+      .execute();
+    const live = notetakerLiveOn();
+    return [
+      ...copies.map((r) => ({
+        sourceSessionId: r.sourceSessionId,
+        source: r.source as "bot" | "upload" | "notetaker",
+        coachId: r.coachId,
+        classKey: r.classKey,
+        title: r.title,
+        sessionDate: r.date,
+        duplicateOf: r.copyOfRecord,
+        against: "another-copy" as const,
+        canScoreInstead:
+          (r.source !== "notetaker" || live) &&
+          r.recordState !== "delivered" &&
+          r.recordState !== "delivering" &&
+          !shownToAnyone({
+            published: r.published,
+            deliveredTo: r.deliveredTo,
+            attemptedTo: r.attemptedTo,
+            sendUnconfirmed: r.sendUnconfirmed,
+          }),
+      })),
+      ...uploads.map((r) => ({
+        sourceSessionId: r.sourceSessionId,
+        source: r.source as "bot" | "upload" | "notetaker",
+        coachId: r.coachId,
+        classKey: r.classKey,
+        title: r.title,
+        sessionDate: r.date,
+        duplicateOf: r.duplicateOf,
+        against:
+          r.otherState === null
+            ? ("host-report" as const)
+            : ("upload" as const),
+        canScoreInstead:
+          (r.source === "bot" || (r.source === "notetaker" && live)) &&
+          r.otherState !== null &&
+          r.otherState !== "delivered",
+      })),
+    ];
   }
 
   async dismissDuplicate(sourceSessionId: string): Promise<boolean> {
@@ -561,12 +613,36 @@ export class CoachUploadService {
     return dismissed;
   }
 
-  async scoreInstead(
-    sourceSessionId: string,
-  ): Promise<
+  async scoreInstead(sourceSessionId: string): Promise<
     | { ok: true }
-    | { ok: false; refusal: "not-a-duplicate" | "already-delivered" }
+    | {
+        ok: false;
+        refusal:
+          | "not-a-duplicate"
+          | "already-delivered"
+          | "shown-to-leader"
+          | "notetaker-off"
+          | "copy-of-record";
+        copyOfRecord?: string;
+      }
   > {
+    const live = notetakerLiveOn();
+    const copy = await this.db
+      .getOrCreateConnection()
+      .selectFrom("coach_intake_sessions")
+      .select(["fallback_of", "source"])
+      .where("source_session_id", "=", sourceSessionId)
+      .where("shadow", "=", false)
+      .executeTakeFirst();
+    if (copy?.fallback_of) {
+      const swapped = await swapCopyOfRecord(this.db, sourceSessionId, {
+        live,
+      });
+      if (swapped.ok) return swapped;
+      return swapped.refusal === "unknown-session"
+        ? { ok: false, refusal: "not-a-duplicate" }
+        : { ...swapped, refusal: swapped.refusal };
+    }
     const garbage: string[] = [];
     const result = await this.db
       .getOrCreateConnection()
@@ -576,7 +652,8 @@ export class CoachUploadService {
           .selectFrom("coach_intake_sessions")
           .select(["duplicate_of"])
           .where("source_session_id", "=", sourceSessionId)
-          .where("source", "=", "bot")
+          .where("source", "in", live ? ["bot", "notetaker"] : ["bot"])
+          .where("shadow", "=", false)
           .where("state", "=", "duplicate")
           .where("duplicate_dismissed_at", "is", null)
           .forUpdate()
@@ -763,7 +840,8 @@ async function botRecorded(
   const recorded = await (conn as CoachReportsWriter)
     .selectFrom("coach_intake_sessions")
     .select("source_session_id")
-    .where("source", "=", "bot")
+    .where("source", "in", ["bot", "notetaker"])
+    .where("shadow", "=", false)
     .where("parallel_run", "=", false)
     .where("class_key", "=", classKey)
     .where("session_date", "=", sql<Date>`${date}::date`)
@@ -784,13 +862,21 @@ export async function markLikelyDuplicate(
 ): Promise<boolean> {
   const session = await conn
     .selectFrom("coach_intake_sessions")
-    .select(["coach_id", "class_key", "source", "state", "rotating_class_id"])
+    .select([
+      "coach_id",
+      "class_key",
+      "source",
+      "shadow",
+      "state",
+      "rotating_class_id",
+    ])
     .select(sql<string>`to_char(session_date, 'YYYY-MM-DD')`.as("date"))
     .where("source_session_id", "=", sourceSessionId)
     .executeTakeFirst();
   if (
     !session ||
-    session.source !== "bot" ||
+    session.shadow ||
+    (session.source !== "bot" && session.source !== "notetaker") ||
     (!session.coach_id && session.rotating_class_id === null) ||
     !session.class_key ||
     session.state !== "retained"

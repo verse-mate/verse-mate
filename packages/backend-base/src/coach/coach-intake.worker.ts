@@ -28,6 +28,7 @@ import { CoachRetrievalService } from "./coach-retrieval.service";
 import { NOTETAKER_SOURCE } from "./coach-session-state";
 import { speechToText } from "./coach-transcribe.service";
 import { CoachUploadMediaService, ffprobe } from "./coach-upload-media.service";
+import { botClassKey } from "./coach-upload.service";
 import type { CoachMailer } from "./coach.service";
 import {
   type FirefliesDetailClient,
@@ -42,6 +43,7 @@ import {
   notetakerLiveConfig,
   notetakerShadowConfig,
 } from "./notetaker-exports.client";
+import type { CoachReportsWriter } from "./repository/coach-reports.repository";
 
 /**
  * Recordings the shadow fetches per tick, against the bot's 20. Each can take
@@ -225,6 +227,11 @@ export async function runCoachIntakeTick(
         holdHours: notetakerHoldHours(),
         linkOf: async (id) =>
           (await client.getTranscript(id, null))?.meeting_link ?? null,
+        classKeyOf: (session) =>
+          botClassKey(
+            Database.getOrCreateConnection() as unknown as CoachReportsWriter,
+            session,
+          ),
       });
     } catch (error) {
       console.error("[COACH-NOTETAKER] class tie failed:", error);

@@ -3,8 +3,6 @@ import { type Selectable, sql } from "kysely";
 
 import type { db } from "../shared/shared.plugin";
 import { NOTETAKER_SOURCE, shownToAnyone } from "./coach-session-state";
-import { botClassKey } from "./coach-upload.service";
-import type { CoachReportsWriter } from "./repository/coach-reports.repository";
 
 /**
  * One report per class meeting across the two recorders (change:
@@ -148,22 +146,28 @@ export async function reconcileClassMeetings(
       .execute();
   let changed = 0;
   for (const group of await loadCopies(conn)) {
-    const ids = new Set(group.map((c) => c.id));
-    const standing = group.filter(
+    const working = (c: Copy) => !FAILED_STATES.includes(c.state);
+    const anyFireflies = group.some(
+      (c) => c.source !== NOTETAKER_SOURCE && working(c),
+    );
+    const dropped = (c: Copy) =>
+      !opts.live &&
+      c.source === NOTETAKER_SOURCE &&
+      c.reportId === null &&
+      anyFireflies;
+    const candidates = group.filter((c) => working(c) && !dropped(c));
+    const ids = new Set(candidates.map((c) => c.id));
+    const standing = candidates.filter(
       (c) => c.fallbackOf === null || !ids.has(c.fallbackOf),
     );
-    const working = (c: Copy) => !FAILED_STATES.includes(c.state);
     const head =
       preferred(
         standing.filter((c) => c.reportId !== null),
         opts.live,
       ) ??
-      preferred(standing.filter(working), opts.live) ??
-      preferred(
-        group.filter((c) => !standing.includes(c) && working(c)),
-        opts.live,
-      ) ??
-      standing.sort(earlier)[0] ??
+      preferred(standing, opts.live) ??
+      preferred(candidates, opts.live) ??
+      group.filter((c) => c.fallbackOf === null).sort(earlier)[0] ??
       group[0];
     const headReported = head.reportId !== null && working(head);
     const update = (copy: Copy, set: Record<string, unknown>) =>
@@ -191,7 +195,7 @@ export async function reconcileClassMeetings(
       const set: Record<string, unknown> = {};
       if (other.fallbackOf !== head.id) set.fallback_of = head.id;
       if (
-        headReported &&
+        (headReported || dropped(other)) &&
         !FAILED_STATES.includes(other.state) &&
         !UNTOUCHABLE_STATES.includes(other.state) &&
         other.state !== "duplicate"
@@ -200,7 +204,11 @@ export async function reconcileClassMeetings(
         set.superseded_from = other.state;
         set.duplicate_of = head.id;
         set.duplicate_dismissed_at = null;
-      } else if (!headReported && other.state === "duplicate") {
+      } else if (
+        !headReported &&
+        !dropped(other) &&
+        other.state === "duplicate"
+      ) {
         set.state = other.supersededFrom ?? "observed";
         set.duplicate_of = null;
         set.superseded_from = null;
@@ -218,6 +226,11 @@ export async function tieWaitingCopies(
   deps: {
     holdHours: number;
     linkOf: (sourceSessionId: string) => Promise<string | null>;
+    classKeyOf: (session: {
+      coachId: string | null;
+      rotatingClassId: number | null;
+      meetingLink: string | null;
+    }) => Promise<string | null>;
   },
 ): Promise<number> {
   const conn = database.getOrCreateConnection();
@@ -239,14 +252,14 @@ export async function tieWaitingCopies(
     .execute();
   let waiting = 0;
   for (const s of fresh) {
-    let key = await botClassKey(conn as unknown as CoachReportsWriter, {
+    let key = await deps.classKeyOf({
       coachId: s.coach_id,
       rotatingClassId: s.rotating_class_id as number | null,
       meetingLink: null,
     });
     if (!key) {
       const link = await deps.linkOf(s.source_session_id).catch(() => null);
-      key = await botClassKey(conn as unknown as CoachReportsWriter, {
+      key = await deps.classKeyOf({
         coachId: s.coach_id,
         rotatingClassId: s.rotating_class_id as number | null,
         meetingLink: link,

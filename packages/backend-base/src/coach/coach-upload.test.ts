@@ -180,10 +180,12 @@ async function botSession(
   classKey: string | null,
   coachId: string | null = LEADER,
   date = "2026-10-02",
+  extra: Record<string, unknown> = {},
 ) {
   await conn
     .insertInto("coach_intake_sessions")
     .values({
+      ...extra,
       source_session_id: id,
       coach_id: coachId,
       matched_by: "title_match",
@@ -398,6 +400,35 @@ describe("A Leader Can Upload A Session Video (task 4.13)", () => {
     expect((await request({ classKey: `class:${classIds[1]}` })).ok).toBe(true);
   });
 
+  it("A notetaker shadow's copy of that date does not count as recorded", async () => {
+    await botSession(
+      "up-nt-shadow",
+      "retained",
+      `class:${classIds[0]}`,
+      LEADER,
+      "2026-10-02",
+      {
+        source: "notetaker",
+        shadow: true,
+      },
+    );
+    expect((await request()).ok).toBe(true);
+  });
+
+  it("A live notetaker copy of that date counts as recorded", async () => {
+    await botSession(
+      "up-nt-live",
+      "retained",
+      `class:${classIds[0]}`,
+      LEADER,
+      "2026-10-02",
+      {
+        source: "notetaker",
+      },
+    );
+    expect(await request()).toEqual({ ok: false, refusal: "already-recorded" });
+  });
+
   it("The bot already recorded that date: refused saying so", async () => {
     await botSession("up-bot-1", "scored", `class:${classIds[0]}`);
     expect(await request()).toEqual({ ok: false, refusal: "already-recorded" });
@@ -502,6 +533,40 @@ describe("A Leader Can Upload A Session Video (task 4.13)", () => {
         (d) => d.sourceSessionId === "up-bot-late",
       ),
     ).toMatchObject({ against: "upload", canScoreInstead: true });
+  });
+
+  it("A notetaker copy arriving after an upload is listed as a likely duplicate, and scored instead only while the switch is on", async () => {
+    const id = await uploadComplete();
+    await botSession(
+      "up-nt-late",
+      "retained",
+      `class:${classIds[0]}`,
+      LEADER,
+      "2026-10-02",
+      {
+        source: "notetaker",
+      },
+    );
+    expect(
+      await markLikelyDuplicate(conn as CoachReportsWriter, "up-nt-late"),
+    ).toBe(true);
+    expect(await session("up-nt-late")).toMatchObject({
+      state: "duplicate",
+      duplicate_of: uploadSessionId(id),
+    });
+    const listed = () =>
+      uploads
+        .likelyDuplicates()
+        .then((all) => all.find((d) => d.sourceSessionId === "up-nt-late"));
+    expect(await listed()).toMatchObject({
+      source: "notetaker",
+      against: "upload",
+      canScoreInstead: false,
+    });
+    expect(await uploads.scoreInstead("up-nt-late")).toEqual({
+      ok: false,
+      refusal: "not-a-duplicate",
+    });
   });
 
   it("An admin scores the bot session instead of the upload: the upload and its report are discarded and the bot session is scored", async () => {
