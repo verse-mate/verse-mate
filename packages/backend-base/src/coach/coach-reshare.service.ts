@@ -20,6 +20,7 @@ import type { CoachMailer, CoachSendResult } from "./coach.service";
 export type ReshareRefusal =
   | "parallel-run"
   | "parallel-run-session"
+  | "superseded"
   | "unknown-session"
   | "not-pending"
   | "already-asked"
@@ -31,6 +32,7 @@ export type ReshareRefusal =
 export interface ReshareSendResult {
   sent: boolean;
   refusal?: ReshareRefusal;
+  copyOfRecord?: string;
   to?: string;
   error?: string;
 }
@@ -64,16 +66,26 @@ export class CoachReshareService {
         "reshare_resolved_at",
         "reshare_sent_at",
         "parallel_run",
+        "shadow",
         "source",
+        "fallback_of",
       ])
       .select(sql<string>`to_char(session_date, 'YYYY-MM-DD')`.as("date"))
       .where("source_session_id", "=", sourceSessionId)
       .executeTakeFirst();
     if (!session) return { sent: false, refusal: "unknown-session" };
-    // A notetaker shadow session's recording is ours to fetch again, never
-    // the leader's to re-share.
-    if (session.parallel_run || session.source === NOTETAKER_SOURCE)
+    if (session.fallback_of)
+      return {
+        sent: false,
+        refusal: "superseded",
+        copyOfRecord: session.fallback_of,
+      };
+    // A notetaker session's recording is ours to fetch again, never the
+    // leader's to re-share.
+    if (session.parallel_run || session.shadow)
       return { sent: false, refusal: "parallel-run-session" };
+    if (session.source === NOTETAKER_SOURCE)
+      return { sent: false, refusal: "not-pending" };
 
     // Only a session that actually ran out of retries. Sending on any other
     // state would ask a leader to re-share a recording the system either

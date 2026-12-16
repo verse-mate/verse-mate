@@ -2,7 +2,6 @@ import { sql } from "kysely";
 
 import type { db } from "../shared/shared.plugin";
 import { ObjectStorageService } from "../shared/storage/storage.service";
-import { NOTETAKER_SOURCE } from "./coach-session-state";
 
 /**
  * Bounded retention of session material (change: port-coach-pipeline,
@@ -47,14 +46,15 @@ export class CoachRetentionService {
     // memory, this runs against the whole corpus. Raw, because this kysely
     // version has no window-function builder.
     //
-    // The notetaker shadow's recordings are ranked on their own, under the
+    // The notetaker shadow's recordings are ranked on their own (a live notetaker
+    // session ranks with the recording bot's), under the
     // same bound: counted with the leader's, a shadow copy of a class would
     // push one of the recordings their reports point to out of storage.
     const doomed = await sql<{ id: string; storage_key: string }>`
       SELECT id, storage_key FROM (
         SELECT a.id, a.storage_key, s.report_id, s.state,
                row_number() OVER (
-                 PARTITION BY a.coach_id, s.source = ${NOTETAKER_SOURCE}
+                 PARTITION BY a.coach_id, s.shadow
                  ORDER BY s.session_date DESC, a.created_at DESC
                ) AS rank
         FROM coach_session_assets a

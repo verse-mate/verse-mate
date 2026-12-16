@@ -165,6 +165,9 @@ function refuse<R extends CoachRefusalRoute>(
   );
 }
 
+const supersededMessage = (copyOfRecord: string) =>
+  `Refused: this copy is superseded by ${copyOfRecord}, the class meeting's copy of record. Only that copy is released, requeued, redelivered or re-shared`;
+
 function revisionResponse<
   T extends {
     applied: boolean;
@@ -1832,6 +1835,13 @@ const plugin = new Elysia()
             throw refuse(
               "POST /coach/admin/duplicates/:sourceSessionId/score",
               scored.refusal,
+              scored.refusal === "shown-to-leader" &&
+                "copyOfRecord" in scored &&
+                scored.copyOfRecord
+                ? {
+                    message: `A leader can already see the report of ${scored.copyOfRecord}, the class meeting's copy of record, so another copy cannot replace it`,
+                  }
+                : {},
             );
           return { queued: true };
         },
@@ -2407,6 +2417,9 @@ const plugin = new Elysia()
             throw refuse(
               "POST /coach/admin/reports/:reportId/release",
               result.refusal,
+              result.copyOfRecord
+                ? { message: supersededMessage(result.copyOfRecord) }
+                : {},
             );
           return result;
         },
@@ -2437,6 +2450,12 @@ const plugin = new Elysia()
           const requeued = await coachService.requeuePipelineFailure(
             params.sourceSessionId,
           );
+          if (typeof requeued === "object")
+            throw refuse(
+              "POST /coach/admin/pipeline-failures/:sourceSessionId/requeue",
+              "superseded",
+              { message: supersededMessage(requeued.supersededBy) },
+            );
           if (requeued === "parallel-run-session" || !requeued)
             throw refuse(
               "POST /coach/admin/pipeline-failures/:sourceSessionId/requeue",
@@ -2471,6 +2490,9 @@ const plugin = new Elysia()
             throw refuse(
               "POST /coach/admin/reshares/:sourceSessionId/send",
               result.refusal ?? "send-failed",
+              result.copyOfRecord
+                ? { message: supersededMessage(result.copyOfRecord) }
+                : {},
             );
           return { sent: true };
         },

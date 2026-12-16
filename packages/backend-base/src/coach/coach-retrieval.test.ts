@@ -230,7 +230,12 @@ describe("the notetaker shadow is swept apart from the bot", () => {
     }
   }
   const shadow = (id: string, over: Record<string, unknown> = {}) =>
-    seed(id, { source: "notetaker", parallel_run: true, ...over });
+    seed(id, {
+      source: "notetaker",
+      shadow: true,
+      parallel_run: true,
+      ...over,
+    });
 
   it("the bot's sweep never hands a notetaker id to the Fireflies archive, and the shadow's sweep takes only its own", async () => {
     await seed("ff-1");
@@ -246,6 +251,8 @@ describe("the notetaker shadow is swept apart from the bot", () => {
       Database,
       notetaker,
       NOTETAKER_SOURCE,
+      undefined,
+      true,
     ).sweep();
     expect(notetaker.ids).toEqual(["notetaker:bot_ret1"]);
   });
@@ -259,6 +266,8 @@ describe("the notetaker shadow is swept apart from the bot", () => {
       Database,
       new Recording(),
       NOTETAKER_SOURCE,
+      undefined,
+      true,
     );
     expect((await svc.sweep()).failed).toBe(1);
     const failed = await row("notetaker:bot_ret2");

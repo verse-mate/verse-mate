@@ -160,6 +160,7 @@ describe("the pipeline's clock lives inside VerseMate", () => {
         .values({
           source_session_id: id,
           source: id.startsWith("notetaker:") ? "notetaker" : "bot",
+          shadow: id.startsWith("notetaker:"),
           coach_id: "wkshadow-leader",
           matched_by: "title_match",
           title: "t",
@@ -188,7 +189,7 @@ describe("the pipeline's clock lives inside VerseMate", () => {
           notetakerClient: () => gateway,
           pipeline: (_client, mailer) => ({
             run: async (opts = {}) => {
-              const run = opts.notetaker ?? "leaders";
+              const run = opts.shadow === "only" ? "only" : "leaders";
               log.push(`pipeline:${run}`);
               mailers.push({ run, mailer });
               return [];

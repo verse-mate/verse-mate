@@ -21,6 +21,7 @@ import {
   setLeaderAttribution,
   withLeaderKeywordLock,
 } from "./coach-attribution";
+import { reconcileClassMeetings } from "./coach-class-meeting";
 import {
   ClassRecordingsService,
   type RecordingStorage,
@@ -68,7 +69,6 @@ import type { ScorecardRating } from "./coach-scorecard";
 import {
   COLD_RECALL_FEEDBACK,
   type HoldKind,
-  NOTETAKER_SOURCE,
   SKIPPED_LEADER_ADDRESS,
   SKIPPED_LEADER_IS_GROUP,
   STALE_DELIVERY_CLAIM,
@@ -84,6 +84,7 @@ import type {
   RevisionChanges,
   RevisionPrevious,
 } from "./coach.schema";
+import { notetakerLiveOn } from "./notetaker-settings";
 import { CoachReportsRepository } from "./repository/coach-reports.repository";
 import {
   type AddedLeaderRow,
@@ -549,6 +550,7 @@ export class CoachService {
         "session_started_at",
         "updated_at",
         "leader_cue",
+        "fallback_of",
       ])
       .select(sql<string>`to_char(session_date, 'YYYY-MM-DD')`.as("date"))
       .select(SKIPPED_LEADER_ADDRESS.as("skipped_leader"))
@@ -597,7 +599,9 @@ export class CoachService {
         ? { coldRecall: coldRecallInFeedback(r.cold_recall_feedback) }
         : {}),
       action:
-        r.state === "upload_failed"
+        r.state === "upload_failed" ||
+        r.state === "retrieval_failed" ||
+        r.fallback_of !== null
           ? null
           : r.coach_id === null
             ? ("attribute" as const)
@@ -621,12 +625,20 @@ export class CoachService {
   async releaseHeldReport(reportId: string): Promise<{
     delivered: boolean;
     refusal?: string;
+    copyOfRecord?: string;
     violations?: string[];
     coldRecall?: string[];
     skipped?: string[];
   }> {
     if (await this.notetakerShadowReport(reportId))
       return { delivered: false, refusal: "parallel-run-session" };
+    const supersededBy = await this.copyOfRecordForReport(reportId);
+    if (supersededBy)
+      return {
+        delivered: false,
+        refusal: "superseded",
+        copyOfRecord: supersededBy,
+      };
     const held = await this.db
       .getOrCreateConnection()
       .selectFrom("coach_intake_sessions")
@@ -676,33 +688,48 @@ export class CoachService {
       .selectFrom("coach_intake_sessions")
       .select("source")
       .where("report_id", "=", reportId)
-      .where("source", "=", NOTETAKER_SOURCE)
+      .where("shadow", "=", true)
       .executeTakeFirst();
     return row !== undefined;
   }
 
+  /** The copy of record a waiting or superseded copy's report lost to. */
+  private async copyOfRecordForReport(
+    reportId: string,
+  ): Promise<string | null> {
+    const row = await this.db
+      .getOrCreateConnection()
+      .selectFrom("coach_intake_sessions")
+      .select("fallback_of")
+      .where("report_id", "=", reportId)
+      .executeTakeFirst();
+    return row?.fallback_of ?? null;
+  }
+
   async requeuePipelineFailure(
     sourceSessionId: string,
-  ): Promise<boolean | "parallel-run-session"> {
+  ): Promise<boolean | "parallel-run-session" | { supersededBy: string }> {
     const conn = this.db.getOrCreateConnection();
     const parked = await conn
       .selectFrom("coach_intake_sessions")
-      .select(["parallel_run", "source"])
+      .select(["parallel_run", "shadow", "fallback_of"])
       .where("source_session_id", "=", sourceSessionId)
       .where((eb) =>
         eb.or([
           eb("state", "=", "delivery_failed"),
-          eb("source", "=", NOTETAKER_SOURCE),
+          eb("shadow", "=", true),
+          eb("fallback_of", "is not", null),
         ]),
       )
       .executeTakeFirst();
-    if (parked?.parallel_run || parked?.source === NOTETAKER_SOURCE)
-      return "parallel-run-session";
+    if (parked?.fallback_of) return { supersededBy: parked.fallback_of };
+    if (parked?.parallel_run || parked?.shadow) return "parallel-run-session";
     const requeued = await conn
       .updateTable("coach_intake_sessions")
       .set({
         state: sql`CASE WHEN state = 'scoring_failed' THEN 'retained' ELSE 'delivery_pending' END`,
         retry_count: 0,
+        alerted_at: null,
         send_unconfirmed: sql`send_unconfirmed OR cardinality(attempted_to) > 0`,
         attempted_to: sql`ARRAY[]::text[]`,
         hold_reason: null,
@@ -744,12 +771,15 @@ export class CoachService {
     coachId: string,
     expectedCoachId: string | null,
   ) {
-    return reattributeSession(
+    const result = await reattributeSession(
       this.db,
       sourceSessionId,
       coachId,
       expectedCoachId,
     );
+    if (result.ok)
+      await reconcileClassMeetings(this.db, { live: notetakerLiveOn() });
+    return result;
   }
 
   /** What an admin sees when reviewing a report's dimension scores (5.7). */
@@ -967,7 +997,9 @@ export class CoachService {
   }
 
   /** Send the re-share request for one pending session (6.3b). */
-  async sendReshareRequest(sourceSessionId: string) {
+  async sendReshareRequest(
+    sourceSessionId: string,
+  ): Promise<import("./coach-reshare.service").ReshareSendResult> {
     const { CoachReshareService } = await import("./coach-reshare.service");
     if (!this.notification) {
       return { sent: false, refusal: "send-failed" as const };

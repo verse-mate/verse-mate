@@ -1,12 +1,13 @@
 import { type ArchiveDeps, pinnedFetch } from "./coach-archive.service";
-import { NOTETAKER_URL } from "./coach-notetaker";
 import { NOTETAKER_SESSION_PREFIX } from "./coach-session-state";
+import { SHARED_LABEL } from "./coach-transcript";
 import {
   type FirefliesDetailClient,
   type FirefliesTranscript,
   type FirefliesTranscriptDetail,
   isLeaderLabel,
 } from "./fireflies.client";
+import type { NotetakerShadowConfig } from "./notetaker-settings";
 
 /**
  * The notetaker's exports, read as a shadow of the Fireflies bot.
@@ -33,75 +34,7 @@ import {
  * the leader, and passes on only numbered speakers. No name leaves this file.
  */
 
-export const COACH_NOTETAKER_SHADOW = "COACH_NOTETAKER_SHADOW";
-export const NOTETAKER_EXPORT_TOKEN = "NOTETAKER_EXPORT_TOKEN";
-export const COACH_NOTETAKER_SINCE = "COACH_NOTETAKER_SINCE";
-
-export interface NotetakerShadowConfig {
-  /** The gateway, no trailing slash. https, default port. */
-  url: string;
-  /** Its host name, the only one the shadow's archive fetches video from. */
-  host: string;
-  token: string;
-  since: string;
-}
-
-const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-function isCalendarDate(value: string): boolean {
-  if (!CALENDAR_DATE.test(value)) return false;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return (
-    !Number.isNaN(parsed.getTime()) &&
-    parsed.toISOString().slice(0, 10) === value
-  );
-}
-
-/** COACH_NOTETAKER_SINCE when it reads as a date, else null. */
-export function notetakerSinceSetting(): string | null {
-  const since = (process.env[COACH_NOTETAKER_SINCE] ?? "").trim();
-  return isCalendarDate(since) ? since : null;
-}
-
-/**
- * The shadow's settings, or null when it is off.
- *
- * Switched on but misconfigured is also null, and says why on every tick: a
- * shadow that silently records nothing reads exactly like a quiet week. An
- * unreadable COACH_NOTETAKER_SINCE keeps it off rather than falling back to
- * the whole backlog, which is the expensive mistake.
- */
-export function notetakerShadowConfig(): NotetakerShadowConfig | null {
-  const on = (process.env[COACH_NOTETAKER_SHADOW] ?? "").trim().toLowerCase();
-  if (on !== "true") return null;
-  const off = (why: string) => {
-    console.error(`[COACH-NOTETAKER-SHADOW] on, but not running: ${why}`);
-    return null;
-  };
-  const url = (process.env[NOTETAKER_URL] ?? "").trim().replace(/\/+$/, "");
-  const token = (process.env[NOTETAKER_EXPORT_TOKEN] ?? "").trim();
-  if (!url || !token)
-    return off(
-      `${NOTETAKER_URL} and ${NOTETAKER_EXPORT_TOKEN} must both be set`,
-    );
-  const parsed = URL.canParse(url) ? new URL(url) : null;
-  if (!parsed) return off(`${NOTETAKER_URL} is not a URL`);
-  // The token travels with every request, and the archive fetches video only
-  // over https on the default port.
-  if (parsed.protocol !== "https:" || parsed.port !== "")
-    return off(`${NOTETAKER_URL} must be https on the default port`);
-  if (parsed.search || parsed.username || parsed.password)
-    return off(`${NOTETAKER_URL} must carry no query or credentials`);
-  const since = notetakerSinceSetting();
-  if (!since)
-    return off(`${COACH_NOTETAKER_SINCE} must be a date like 2026-12-01`);
-  return {
-    url,
-    host: parsed.hostname.toLowerCase(),
-    token,
-    since,
-  };
-}
+export * from "./notetaker-settings";
 
 /** Export folder names: no dot, no slash, nothing that walks a path. */
 const BOT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
@@ -128,6 +61,12 @@ const MAX_LIST_BYTES = 5 * 1024 * 1024;
 const MAX_TRANSCRIPT_BYTES = 50 * 1024 * 1024;
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
+const CLASS_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const classIdOf = (v: unknown): string | null => {
+  const id = str(v).trim().toLowerCase();
+  return CLASS_ID.test(id) ? id : null;
+};
 const num = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) ? v : null;
 
@@ -141,6 +80,9 @@ interface Utterance {
 }
 
 const seconds = (ms: number) => Math.round(ms) / 1000;
+
+const isSharedLabel = (name: string) =>
+  name.trim().toLowerCase() === "participant";
 
 export class NotetakerExportsClient implements FirefliesDetailClient {
   private listed: Promise<FirefliesTranscript[]> | null = null;
@@ -222,6 +164,7 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
           organizer_email: null,
           dateString,
           duration: num(raw.duration_min),
+          classId: classIdOf(raw.class_id),
         });
       }
       return out.sort((a, b) =>
@@ -293,7 +236,10 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
       const name = str(u.speaker_name).trim();
       const key = str(u.speaker_uuid).trim() || `name:${name.toLowerCase()}`;
       if (!pseudonyms.has(key)) {
-        pseudonyms.set(key, `speaker-${pseudonyms.size + 1}`);
+        pseudonyms.set(
+          key,
+          isSharedLabel(name) ? SHARED_LABEL : `speaker-${pseudonyms.size + 1}`,
+        );
         names.set(key, name);
       }
       if (u.speaker_is_host === true) hosts.add(key);
@@ -321,6 +267,9 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
         index,
         speakerId: pseudonyms.get(s.key) as string,
         isLeader: leaders.has(s.key),
+        ...(pseudonyms.get(s.key) === SHARED_LABEL
+          ? { sharedLabel: true }
+          : {}),
         text: s.text,
         start_time: at,
         end_time:
@@ -337,6 +286,7 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
       organizer_email: null,
       dateString: str(meta.date_string),
       duration: num(meta.duration_min),
+      classId: classIdOf(meta.class_id),
       meeting_link: str(meta.meeting_url) || null,
       audio_url: null,
       video_url: `${this.cfg.url}${folder}/recording.mp4`,

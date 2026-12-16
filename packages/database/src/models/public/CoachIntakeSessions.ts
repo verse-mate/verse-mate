@@ -153,6 +153,32 @@ export default interface CoachIntakeSessionsTable {
     Date | string | null | undefined,
     Date | string | null
   >;
+
+  shadow: ColumnType<boolean, boolean | undefined, boolean>;
+
+  fallback_of: ColumnType<
+    string | null,
+    string | null | undefined,
+    string | null
+  >;
+
+  waiting_until: ColumnType<
+    Date | null,
+    Date | string | null | undefined,
+    Date | string | null
+  >;
+
+  superseded_from: ColumnType<
+    string | null,
+    string | null | undefined,
+    string | null
+  >;
+
+  alerted_at: ColumnType<
+    Date | null,
+    Date | string | null | undefined,
+    Date | string | null
+  >;
 }
 
 export type CoachIntakeSessions = Selectable<CoachIntakeSessionsTable>;

@@ -451,7 +451,7 @@ describe("Machine Scores Are Compared With The Host's During The Parallel Run", 
     await backend("notetaker:bot_parallel1", A, "2026-10-01", twelve([2]));
     await conn
       .updateTable("coach_intake_sessions")
-      .set({ source: "notetaker" })
+      .set({ source: "notetaker", shadow: true })
       .where("source_session_id", "=", "notetaker:bot_parallel1")
       .execute();
     await host(A, "2026-10-01", 78, twelve([4]));
@@ -460,6 +460,28 @@ describe("Machine Scores Are Compared With The Host's During The Parallel Run", 
     expect(unmatched.backend).toEqual([]);
     expect(sessions.map((s) => s.backend.sourceSessionId)).toEqual([
       "ff-parallel-1",
+    ]);
+  });
+
+  it("a live notetaker copy of record is the backend's side, and the copy waiting behind it is not a second one", async () => {
+    await backend("notetaker:bot_parallel1", A, "2026-10-01", twelve([4]));
+    await backend("ff-parallel-1", A, "2026-10-01", twelve([2]));
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ source: "notetaker" })
+      .where("source_session_id", "=", "notetaker:bot_parallel1")
+      .execute();
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ fallback_of: "notetaker:bot_parallel1" })
+      .where("source_session_id", "=", "ff-parallel-1")
+      .execute();
+    await host(A, "2026-10-01", 78, twelve([4]));
+    const { sessions, needsPairing, unmatched } = await read();
+    expect(needsPairing).toEqual([]);
+    expect(unmatched.backend).toEqual([]);
+    expect(sessions.map((s) => s.backend.sourceSessionId)).toEqual([
+      "notetaker:bot_parallel1",
     ]);
   });
 
@@ -512,6 +534,27 @@ describe("ending the parallel run at cutover", () => {
     ]);
   });
 
+  it("a copy waiting behind another copy of its class meeting leaves the parallel run with it", async () => {
+    await backend("ff-parallel-head", A, "2026-10-08", twelve([4]));
+    await backend("ff-parallel-waits", A, "2026-10-08", twelve([4]));
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ fallback_of: "ff-parallel-head" })
+      .where("source_session_id", "=", "ff-parallel-waits")
+      .execute();
+
+    expect(await endParallelRun(Database)).toBe(2);
+    expect(
+      (
+        await conn
+          .selectFrom("coach_intake_sessions")
+          .select("parallel_run")
+          .where("source_session_id", "=", "ff-parallel-waits")
+          .executeTakeFirstOrThrow()
+      ).parallel_run,
+    ).toBe(false);
+  });
+
   it("a notetaker shadow session stays in the parallel run at cutover, whether or not the host reported its class", async () => {
     for (const [id, date] of [
       ["notetaker:bot_parallelA", "2026-10-08"],
@@ -520,7 +563,7 @@ describe("ending the parallel run at cutover", () => {
       await backend(id, A, date, twelve([4]));
       await conn
         .updateTable("coach_intake_sessions")
-        .set({ source: "notetaker" })
+        .set({ source: "notetaker", shadow: true })
         .where("source_session_id", "=", id)
         .execute();
     }
@@ -610,7 +653,7 @@ describe("a parallel-run session attributed after cutover leaves the parallel ru
     await unattributed("notetaker:bot_parallelM");
     await conn
       .updateTable("coach_intake_sessions")
-      .set({ source: "notetaker" })
+      .set({ source: "notetaker", shadow: true })
       .where("source_session_id", "like", "notetaker:bot_parallel%")
       .execute();
     await conn

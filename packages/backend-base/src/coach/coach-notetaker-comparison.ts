@@ -91,6 +91,7 @@ export async function notetakerComparison(
           ),
         )
         .where("source", "=", NOTETAKER_SOURCE)
+        .where("shadow", "=", true)
         .executeTakeFirst()
     )?.first ??
     null;
@@ -126,7 +127,15 @@ export async function notetakerComparison(
       "r.metrics as metrics",
     ])
     .select(sql<string>`to_char(s.session_date, 'YYYY-MM-DD')`.as("date"))
-    .where("s.source", "in", ["bot", NOTETAKER_SOURCE])
+    .where((eb) =>
+      eb.or([
+        eb.and([eb("s.source", "=", "bot"), eb("s.fallback_of", "is", null)]),
+        eb.and([
+          eb("s.source", "=", NOTETAKER_SOURCE),
+          eb("s.shadow", "=", true),
+        ]),
+      ]),
+    )
     .where("s.session_date", ">=", sql<Date>`${since}::date`)
     .orderBy("s.session_date")
     .orderBy("s.source_session_id")

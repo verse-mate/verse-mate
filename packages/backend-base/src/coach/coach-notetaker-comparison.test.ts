@@ -86,6 +86,7 @@ async function session(
     .values({
       source_session_id: id,
       source: id.startsWith("notetaker:") ? "notetaker" : "bot",
+      shadow: id.startsWith("notetaker:"),
       coach_id: coachId,
       matched_by: "title_match",
       title: "t",

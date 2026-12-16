@@ -128,6 +128,7 @@ describe("intake records the notetaker's sessions as a shadow", () => {
       .select([
         "source_session_id",
         "source",
+        "shadow",
         "parallel_run",
         "state",
         "coach_id",
@@ -147,6 +148,7 @@ describe("intake records the notetaker's sessions as a shadow", () => {
       {
         source_session_id: "notetaker:bot_ntsh1",
         source: "notetaker",
+        shadow: true,
         parallel_run: true,
         state: "observed",
         coach_id: LEADER,
@@ -159,6 +161,7 @@ describe("intake records the notetaker's sessions as a shadow", () => {
       {
         source_session_id: "notetaker:bot_ntsh2",
         source: "notetaker",
+        shadow: true,
         parallel_run: true,
         state: "observed",
         coach_id: LEADER,
@@ -253,6 +256,7 @@ async function scoredShadow(over: Record<string, unknown> = {}) {
     .values({
       source_session_id: SHADOW,
       source: "notetaker",
+      shadow: true,
       coach_id: LEADER,
       matched_by: "title_match",
       title: "Harbor Shadow Study, week 3",
@@ -398,7 +402,7 @@ describe("a notetaker shadow session is NEVER delivered", () => {
     const run = pipeline(mailer);
     const results = [
       ...(await run.run()),
-      ...(await run.run({ notetaker: "only" })),
+      ...(await run.run({ shadow: "only" })),
     ];
     expect(results.map((r) => r.sourceSessionId)).not.toContain(SHADOW);
     expect(mailer.sent).toEqual([]);
@@ -487,6 +491,7 @@ describe("the pipeline scores a shadow session from what the archive stored, in 
       .values({
         source_session_id: id,
         source,
+        shadow: source === "notetaker",
         coach_id: LEADER,
         matched_by: "title_match",
         title: "Harbor Shadow Study, week 3",
@@ -532,7 +537,7 @@ describe("the pipeline scores a shadow session from what the archive stored, in 
     expect(leaders.map((r) => r.sourceSessionId)).toEqual([BOT]);
     expect(stored.read).toEqual([]);
 
-    const results = await run.run({ notetaker: "only" });
+    const results = await run.run({ shadow: "only" });
     expect(results.map((r) => r.sourceSessionId)).toEqual([SHADOW]);
     expect(fireflies.asked).toEqual([BOT]);
     expect(stored.read).toEqual([CoachArchiveService.transcriptKey(SHADOW)]);
@@ -562,7 +567,7 @@ describe("the pipeline scores a shadow session from what the archive stored, in 
       .where("source_session_id", "=", SHADOW)
       .execute();
     const mailer = new Mailer();
-    const results = await pipeline(mailer).run({ notetaker: "only" });
+    const results = await pipeline(mailer).run({ shadow: "only" });
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({
       sourceSessionId: SHADOW,

@@ -27,6 +27,7 @@ import {
  * GET /exports/<bot>/<file>, behind the export token. The real notetaker is
  * never called.
  */
+const CLASS_ID = "0b3c5f1e-1111-4222-8333-444455556666";
 const TOKEN = "export-token";
 const NAMES = ["Avery Lane", "Morgan Reed", "Jordan Pike"];
 
@@ -41,6 +42,7 @@ const exportsList = [
     participants: NAMES,
     speakers: NAMES,
     source: "notetaker",
+    class_id: CLASS_ID,
   },
   {
     bot: "bot_AbC123",
@@ -107,6 +109,24 @@ const transcript = {
   ],
 };
 
+const sharedRoom = {
+  recording_start_ms: START,
+  utterances: [
+    utterance("Avery Lane", "u-1", true, START + 1000, "Welcome, everyone."),
+    utterance("Co Host", "u-9", true, START + 2000, "Glad to be here."),
+    ...["Dana", "Eli", "Fay", "Gus", "Hal", "Ida"].map((name, i) =>
+      utterance(
+        "Participant",
+        "p-1",
+        false,
+        START + 3000 + i * 1000,
+        `Thanks ${name}, I agree.`,
+      ),
+    ),
+    utterance("Morgan Reed", "u-2", false, START + 20000, "I will lead next."),
+  ],
+};
+
 let server: ReturnType<typeof Bun.serve>;
 let base = "";
 const seen: Array<{ path: string; auth: string | null }> = [];
@@ -124,6 +144,9 @@ beforeAll(() => {
       if (path === "/exports/bot_AbC123/meta.json") return Response.json(meta);
       if (path === "/exports/bot_AbC123/transcript.json")
         return Response.json(transcript);
+      if (path === "/exports/bot_Shared/meta.json") return Response.json(meta);
+      if (path === "/exports/bot_Shared/transcript.json")
+        return Response.json(sharedRoom);
       if (path === "/exports/bot_Broken/meta.json")
         return new Response("down", { status: 502 });
       if (path === "/exports/bot_Moved/meta.json")
@@ -306,6 +329,7 @@ describe("the notetaker's exports read as the bot's transcripts", () => {
         title: "Philippians, Lesson 4",
         host_email: null,
         organizer_email: null,
+        classId: null,
         dateString: "2026-11-13T01:00:00.000Z",
         duration: 61.5,
       },
@@ -314,6 +338,7 @@ describe("the notetaker's exports read as the bot's transcripts", () => {
         title: "Philippians, Lesson 5",
         host_email: null,
         organizer_email: null,
+        classId: CLASS_ID,
         dateString: "2026-11-20T01:00:00.000Z",
         duration: 58,
       },
@@ -397,6 +422,40 @@ describe("the notetaker's exports read as the bot's transcripts", () => {
     ]);
     const rotating = await client().getTranscript("notetaker:bot_AbC123", null);
     expect(rotating?.sentences.every((s) => !s.isLeader)).toBe(true);
+  });
+
+  it("everyone speaking through the room's shared label stays one flagged speaker, never several named people", async () => {
+    const detail = await client().getTranscript(
+      "notetaker:bot_Shared",
+      "Avery Lane",
+    );
+    const shared = detail?.sentences.filter((s) => s.sharedLabel) ?? [];
+    expect(shared).toHaveLength(6);
+    expect(new Set(shared.map((s) => s.speakerId))).toEqual(
+      new Set(["room-shared"]),
+    );
+    expect(
+      detail?.sentences.filter((s) => !s.sharedLabel).map((s) => s.speakerId),
+    ).not.toContain("room-shared");
+  });
+
+  it("the leader is the speaker named like the attributed leader, even when another speaker is the Zoom host", async () => {
+    const detail = await client().getTranscript(
+      "notetaker:bot_Shared",
+      "Morgan Reed",
+    );
+    const leaders = detail?.sentences.filter((s) => s.isLeader) ?? [];
+    expect(leaders.map((s) => s.text)).toEqual(["I will lead next."]);
+  });
+
+  it("with no speaker named like the leader, the host-marked speakers are scored together as one leadership side", async () => {
+    const detail = await client().getTranscript(
+      "notetaker:bot_Shared",
+      "Nobody Here",
+    );
+    expect(
+      detail?.sentences.filter((s) => s.isLeader).map((s) => s.text),
+    ).toEqual(["Welcome, everyone.", "Glad to be here."]);
   });
 
   it("NO participant or speaker name leaves the client, from the list or the transcript", async () => {

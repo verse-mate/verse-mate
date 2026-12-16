@@ -31,8 +31,7 @@ import {
   authenticityBaseline,
 } from "./coach-scoring.service";
 import {
-  NOTETAKER_SOURCE,
-  notNotetaker,
+  notShadow,
   redeliverable,
   scorable,
   scoringVersionLiteral,
@@ -105,12 +104,15 @@ const PARALLEL_RUN_HOLD =
 const NOTETAKER_SHADOW_HOLD =
   "notetaker shadow: kept to compare with the Fireflies recording, never sent";
 
+const DISPLACED_HOLD =
+  "another copy of this class meeting is the report: this one is kept for admins and never sent";
+
 const NO_MAILER_HOLD = "held until delivered: no mailer is configured";
 
 const NOT_A_PARALLEL_RUN_COPY = sql<boolean>`NOT EXISTS (
   SELECT 1 FROM coach_intake_sessions s
   WHERE s.report_id = coach_reports.id
-    AND (s.parallel_run OR s.source = ${NOTETAKER_SOURCE})
+    AND (s.parallel_run OR s.shadow OR s.fallback_of IS NOT NULL)
 )`;
 
 function newVersionHold(version: ScoringVersion | undefined): string {
@@ -125,6 +127,7 @@ export class CoachPipelineService {
   private readonly body: CoachReportBodyService;
   private readonly storage: Pick<ObjectStorageService, "getGlobalObjectText">;
   private readonly now: () => Date;
+  private readonly notetaker: FirefliesDetailClient | null;
 
   constructor(
     private readonly db: db,
@@ -138,8 +141,10 @@ export class CoachPipelineService {
       body?: CoachReportBodyService;
       storage?: Pick<ObjectStorageService, "getGlobalObjectText">;
       now?: () => Date;
+      notetaker?: FirefliesDetailClient;
     } = {},
   ) {
+    this.notetaker = deps.notetaker ?? null;
     this.now = deps.now ?? (() => new Date());
     this.storage = deps.storage ?? new ObjectStorageService();
     this.scoring = deps.scoring ?? new CoachScoringService(db);
@@ -154,16 +159,21 @@ export class CoachPipelineService {
    * Carry every session whose material is retained through to a report.
    *
    * The notetaker shadow's sessions are never in the leaders' run: they have
-   * their own (`notetaker: "only"`), which the worker makes after the leaders'
+   * their own (`shadow: "only"`), which the worker makes after the leaders'
    * run has scored and delivered, so the shadow can neither take a leader's
    * place in the batch nor hold their reports up. That run redelivers nothing.
    * With the shadow off nobody asks for it, and its retained sessions wait:
-   * turning the shadow off stops its scoring spend at once.
+   * turning the shadow off stops its scoring spend at once. A live notetaker
+   * session is not a shadow: it is in the leaders' run like a bot session.
    */
   async run(
-    opts: { uploadsOnly?: boolean; notetaker?: "exclude" | "only" } = {},
+    opts: {
+      uploadsOnly?: boolean;
+      includeNotetaker?: boolean;
+      shadow?: "exclude" | "only";
+    } = {},
   ): Promise<PipelineResult[]> {
-    const shadowOnly = opts.notetaker === "only";
+    const shadowOnly = opts.shadow === "only";
     const sessions = this.db
       .getOrCreateConnection()
       .selectFrom("coach_intake_sessions")
@@ -175,15 +185,19 @@ export class CoachPipelineService {
         "parallel_run",
         "rotating_class_id",
         "source",
+        "shadow",
         "scoring_batch_id",
         "scoring_batch_sent_at",
       ])
       .select(sql<string>`to_char(session_date, 'YYYY-MM-DD')`.as("date"))
       .where(scorable)
-      .$if(shadowOnly, (q) => q.where("source", "=", NOTETAKER_SOURCE))
-      .$if(!shadowOnly, (q) => q.where(notNotetaker))
+      .$if(shadowOnly, (q) => q.where("shadow", "=", true))
+      .$if(!shadowOnly, (q) => q.where(notShadow))
       .$if(!shadowOnly && opts.uploadsOnly === true, (q) =>
-        q.where("source", "=", "upload"),
+        q.where("source", "in", [
+          "upload",
+          ...(opts.includeNotetaker ? ["notetaker"] : []),
+        ]),
       )
       .orderBy("retry_count")
       .orderBy("observed_at");
@@ -417,7 +431,11 @@ export class CoachPipelineService {
   }
 
   private async detailFor(
-    session: { source_session_id: string; source: string },
+    session: {
+      source_session_id: string;
+      source: string;
+      rotating_class_id?: number | null;
+    },
     leaderName: string | null,
   ): Promise<{
     sentences: FirefliesTranscriptDetail["sentences"];
@@ -432,6 +450,13 @@ export class CoachPipelineService {
         session.source_session_id,
         leaderName,
       );
+    if (session.source === "notetaker" && leaderName && this.notetaker) {
+      const read = await this.notetaker.getTranscript(
+        session.source_session_id,
+        leaderName,
+      );
+      if (read) return { sentences: read.sentences, duration: read.duration };
+    }
     const stored = await this.storage.getGlobalObjectText(
       CoachArchiveService.transcriptKey(session.source_session_id),
     );
@@ -529,6 +554,7 @@ export class CoachPipelineService {
       date: string;
       parallel_run: boolean;
       source: string;
+      shadow: boolean;
       rotating_class_id: number | null;
       scoring_batch_id: string | null;
       scoring_batch_sent_at: Date | null;
@@ -696,7 +722,7 @@ export class CoachPipelineService {
         session.source_session_id,
       ),
     });
-    const shadow = session.source === NOTETAKER_SOURCE;
+    const shadow = session.shadow;
     const delivering = !session.parallel_run && !shadow && coachPipelineLive();
     const holdReason =
       [
@@ -772,6 +798,19 @@ export class CoachPipelineService {
         detail: published.message,
       };
     }
+
+    const displaced = await conn
+      .selectFrom("coach_intake_sessions")
+      .select("fallback_of")
+      .where("source_session_id", "=", session.source_session_id)
+      .executeTakeFirst();
+    if (displaced?.fallback_of)
+      return {
+        sourceSessionId: session.source_session_id,
+        outcome: "scored-awaiting-review",
+        reportId: published.reportId,
+        detail: DISPLACED_HOLD,
+      };
 
     if (published.holdReason) {
       return {

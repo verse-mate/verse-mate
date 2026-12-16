@@ -120,7 +120,12 @@ describe("recordings are bounded per leader", () => {
       await seed(A, n);
       await conn
         .updateTable("coach_intake_sessions")
-        .set({ source: "notetaker", parallel_run: true, state: "scored" })
+        .set({
+          source: "notetaker",
+          shadow: true,
+          parallel_run: true,
+          state: "scored",
+        })
         .where("source_session_id", "=", `ff-${A}-${n}`)
         .execute();
     };
@@ -145,6 +150,21 @@ describe("recordings are bounded per leader", () => {
       `ff-${A}-13`,
       `ff-${A}-14`,
     ]);
+  });
+
+  it("live notetaker recordings count toward the leader's four, with the Fireflies recordings", async () => {
+    for (const n of [1, 2, 3]) await seed(A, n);
+    for (const n of [4, 5]) {
+      await seed(A, n);
+      await conn
+        .updateTable("coach_intake_sessions")
+        .set({ source: "notetaker", state: "scored" })
+        .where("source_session_id", "=", `ff-${A}-${n}`)
+        .execute();
+    }
+    const { svc, storage } = service();
+    expect((await svc.prune()).deleted).toBe(1);
+    expect(storage.deleted).toEqual([`coach/sessions/ff-${A}-1/recording`]);
   });
 
   it("a recording whose session is not scored yet is kept, however far past the bound", async () => {

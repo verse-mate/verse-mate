@@ -1158,6 +1158,11 @@ const UPLOAD_COMPLETE = {
 const UNKNOWN_CLASS = { "unknown-class": refusal(404, "Class not found") };
 
 const UNKNOWN_UPLOAD = { "unknown-upload": refusal(404, "Upload not found") };
+const SUPERSEDED = refusal(
+  409,
+  "This is not the copy of record of its class meeting: only the copy of record is released, requeued, redelivered or re-shared",
+);
+
 const NOT_A_DUPLICATE = {
   "not-a-duplicate": refusal(404, "No likely duplicate waits on that session"),
 };
@@ -1219,6 +1224,18 @@ export const COACH_REFUSALS = {
     "already-delivered": refusal(
       409,
       "The upload's report was already delivered, so the recording-bot session cannot replace it",
+    ),
+    "shown-to-leader": refusal(
+      409,
+      "A leader can already see the copy of record's report, so another copy cannot replace it",
+    ),
+    "notetaker-off": refusal(
+      409,
+      "The notetaker's copies cannot become the copy of record while the notetaker switch is off",
+    ),
+    "copy-of-record": refusal(
+      409,
+      "That copy is already the copy of record of its class meeting",
     ),
   },
   "POST /coach/admin/classes": UNKNOWN_LEADER,
@@ -1295,15 +1312,18 @@ export const COACH_REFUSALS = {
   "DELETE /coach/admin/leaders/:id/not-teaching": UNKNOWN_LEADER,
   "POST /coach/admin/reports/:reportId/release": {
     "not-held": refusal(404, "No report held for review"),
+    superseded: SUPERSEDED,
     "parallel-run-session": refusal(409, PARALLEL_RUN_SESSION),
     "no-mailer": refusal(409, NO_MAILER),
     "parallel-run": refusal(409, PARALLEL_RUN),
   },
   "POST /coach/admin/pipeline-failures/:sourceSessionId/requeue": {
     "parallel-run-session": refusal(409, PARALLEL_RUN_SESSION),
+    superseded: SUPERSEDED,
     "not-parked": refusal(404, "No parked session"),
   },
   "POST /coach/admin/reshares/:sourceSessionId/send": {
+    superseded: SUPERSEDED,
     "parallel-run": refusal(409, PARALLEL_RUN),
     "parallel-run-session": refusal(409, PARALLEL_RUN_SESSION),
     "unknown-session": refusal(404, "Session not found"),
@@ -1517,14 +1537,23 @@ export const UploadViewSchema = t.Object({
 
 export const LikelyDuplicateSchema = t.Object({
   sourceSessionId: t.String(),
-  source: t.Union([t.Literal("bot"), t.Literal("upload")]),
+  source: t.Union([
+    t.Literal("bot"),
+    t.Literal("upload"),
+    t.Literal("notetaker"),
+  ]),
   coachId: t.Union([t.String(), t.Null()]),
   classKey: t.Union([t.String(), t.Null()]),
   title: t.String(),
   sessionDate: t.String(),
   duplicateOf: t.Union([t.String(), t.Null()]),
-  against: t.Union([t.Literal("upload"), t.Literal("host-report")]),
+  against: t.Union([
+    t.Literal("upload"),
+    t.Literal("host-report"),
+    t.Literal("another-copy"),
+  ]),
   canScoreInstead: t.Boolean(),
+  canDismiss: t.Boolean(),
 });
 
 const monthlyReportRow = {
