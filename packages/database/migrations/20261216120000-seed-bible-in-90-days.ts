@@ -4,12 +4,16 @@ import type Database from "../src/models/Database";
 
 const SLUG = "bible-in-90-days";
 const SHELF = "featured";
+const FEATURED_ORDER = [
+  "bible-in-a-year",
+  SLUG,
+  "gospels-in-30-days",
+  "advent",
+];
 
 export async function up(db: Kysely<Database>): Promise<void> {
-  const { plans, shelves } = loadReadingPlanSeed();
-  const plan = plans.find((p) => p.slug === SLUG);
-  const shelf = shelves.find((s) => s.slug === SHELF);
-  if (!plan || !shelf) throw new Error(`seed has no ${SLUG} or ${SHELF}`);
+  const plan = loadReadingPlanSeed().plans.find((p) => p.slug === SLUG);
+  if (!plan) throw new Error(`seed has no ${SLUG}`);
 
   const existing = await db
     .selectFrom("reading_plans")
@@ -71,13 +75,13 @@ export async function up(db: Kysely<Database>): Promise<void> {
   const ids = await db
     .selectFrom("reading_plans")
     .select(["plan_id", "slug"])
-    .where("slug", "in", shelf.plans)
+    .where("slug", "in", FEATURED_ORDER)
     .execute();
   const idOf = new Map(ids.map((row) => [row.slug, row.plan_id]));
   await db
     .insertInto("reading_plan_shelf_items")
     .values(
-      shelf.plans.map((slug, index) => {
+      FEATURED_ORDER.map((slug, index) => {
         const plan_id = idOf.get(slug);
         if (plan_id === undefined) {
           throw new Error(`shelf ${SHELF} names unknown plan ${slug}`);

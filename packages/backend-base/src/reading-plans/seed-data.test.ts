@@ -145,7 +145,7 @@ describe("the seeded reading plans", () => {
     },
   );
 
-  it("match the files the latest seed migration, 20261216120000, applied", () => {
+  it("match the files the latest seed migration applied", () => {
     expect(
       seedHash(),
       "The reading plan seed files changed after the migration that inserts them. Databases that already ran it keep the old plans: write a new migration that applies the change, then update SEED_HASH_AT_MIGRATION.",
