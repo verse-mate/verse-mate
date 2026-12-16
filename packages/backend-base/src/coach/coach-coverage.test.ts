@@ -579,6 +579,30 @@ describe("a not-teaching attestation lapses, and an observed session ends it", (
     });
   });
 
+  it("a live notetaker session after the attestation ends it, as the bot's would", async () => {
+    await leader("cov-attested", "cov-attested@example.test", {
+      not_teaching_attested_at: daysAgo(50),
+    });
+    const when = daysAgo(40);
+    await conn
+      .insertInto("coach_intake_sessions")
+      .values({
+        source_session_id: "notetaker:bot_cov-attested-live",
+        source: "notetaker",
+        coach_id: "cov-attested",
+        matched_by: "title_match",
+        title: "s",
+        session_date: when.toISOString().slice(0, 10),
+        observed_at: when,
+      })
+      .execute();
+    expect(await row("cov-attested")).toMatchObject({
+      covered: false,
+      basis: "no-observation",
+      attestedAt: null,
+    });
+  });
+
   it("a session observed before the attestation does not end it", async () => {
     await leader("cov-attested", "cov-attested@example.test", {
       not_teaching_attested_at: daysAgo(20),

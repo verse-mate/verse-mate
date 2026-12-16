@@ -242,6 +242,19 @@ describe("live intake records sessions of record", () => {
     });
   });
 
+  it("polling the same session twice records it once", async () => {
+    await withEnv({}, async () => {
+      await poll([exported("twice")]);
+      await poll([exported("twice")]);
+    });
+    const rows = await Database.getOrCreateConnection()
+      .selectFrom("coach_intake_sessions")
+      .select("source_session_id")
+      .where("source_session_id", "=", "notetaker:ntl-twice")
+      .execute();
+    expect(rows).toHaveLength(1);
+  });
+
   it("the class a session names decides its leader over its title, and its key", async () => {
     const classId = await classOf(OTHER);
     await withEnv({ [COACH_PIPELINE_LIVE]: "true" }, async () => {
