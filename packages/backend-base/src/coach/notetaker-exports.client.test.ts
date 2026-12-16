@@ -220,9 +220,9 @@ describe("the notetaker shadow is off unless it is switched on and fully configu
   it("stays off when the gateway URL carries a query or credentials", () => {
     for (const url of [
       "https://notetaker.example/?token=x",
-      "https://someone@notetaker.example",
-      "https://someone:secret@notetaker.example",
-      "https://:secret@notetaker.example",
+      "https://someone@notetaker.test",
+      "https://someone:secret@notetaker.test",
+      "https://:secret@notetaker.test",
     ]) {
       set({ ...on, [NOTETAKER_URL]: url });
       expect(notetakerShadowConfig()).toBeNull();
