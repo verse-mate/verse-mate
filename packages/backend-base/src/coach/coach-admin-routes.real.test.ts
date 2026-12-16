@@ -29,6 +29,7 @@ const FAILED = "ff-real-routes-failed";
 const RESHARE = "ff-real-routes-reshare";
 const UNRESOLVED = "ff-real-routes-unresolved";
 const PARALLEL = "ff-real-routes-parallel";
+const SUPERSEDED = "ff-real-routes-superseded";
 const REPORTS = [SCORED, DELIVERED, HELD];
 const SESSIONS = [
   ...REPORTS.map((id) => `ff-${id}`),
@@ -36,6 +37,7 @@ const SESSIONS = [
   RESHARE,
   UNRESOLVED,
   PARALLEL,
+  SUPERSEDED,
 ];
 
 class FakeMailer {
@@ -509,6 +511,58 @@ describe("the upload and duplicate routes", () => {
         body: { details: { refusal: "not-a-duplicate" } },
       },
     );
+  });
+});
+
+describe("a superseded copy of a delivered class meeting", () => {
+  const copyOfRecord = `ff-${DELIVERED}`;
+
+  beforeAll(async () => {
+    await conn
+      .insertInto("coach_intake_sessions")
+      .values({
+        source_session_id: SUPERSEDED,
+        coach_id: LEADER,
+        matched_by: "title_match",
+        title: "Nahum, Lesson 1",
+        session_date: "2026-09-26",
+        state: "duplicate",
+        duplicate_of: copyOfRecord,
+        fallback_of: copyOfRecord,
+        superseded_from: "retrieved",
+      })
+      .execute();
+  });
+
+  it("is refused for requeue and for score instead, each naming the copy of record", async () => {
+    const requeued = await call(
+      "POST",
+      `pipeline-failures/${SUPERSEDED}/requeue`,
+    );
+    expect(requeued).toMatchObject({
+      status: 409,
+      body: { details: { refusal: "superseded" } },
+    });
+    expect(JSON.stringify(requeued.body)).toContain(copyOfRecord);
+
+    const swapped = await call("POST", `duplicates/${SUPERSEDED}/score`);
+    expect(swapped).toMatchObject({
+      status: 409,
+      body: { details: { refusal: "shown-to-leader" } },
+    });
+    expect(JSON.stringify(swapped.body)).toContain(copyOfRecord);
+  });
+
+  it("is listed as another recorder's copy that cannot be scored instead", async () => {
+    const listed = await call("GET", "duplicates");
+    const entry = listed.body?.duplicates.find(
+      (d: { sourceSessionId: string }) => d.sourceSessionId === SUPERSEDED,
+    );
+    expect(entry).toMatchObject({
+      against: "another-copy",
+      duplicateOf: copyOfRecord,
+      canScoreInstead: false,
+    });
   });
 });
 
