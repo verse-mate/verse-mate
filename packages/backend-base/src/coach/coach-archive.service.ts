@@ -29,7 +29,7 @@ export type RetainFailure =
   | "retrieval-failed";
 
 const RETRIEVAL_STALL_MS = 2 * 60 * 1000;
-const RETRIEVAL_TIMEOUT_MS = 60 * 60 * 1000;
+const RETRIEVAL_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
 class RetrievalTimedOut extends Error {}
 
