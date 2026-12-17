@@ -4,6 +4,8 @@ import { sql } from "kysely";
 
 import type { db } from "../shared/shared.plugin";
 import { ObjectStorageService } from "../shared/storage/storage.service";
+import { lockMeetings } from "./coach-class-meeting";
+import { headCopy } from "./coach-session-state";
 import { botClassKey, markLikelyDuplicate } from "./coach-upload.service";
 import type { FirefliesDetailClient } from "./fireflies.client";
 import type { CoachReportsWriter } from "./repository/coach-reports.repository";
@@ -341,32 +343,39 @@ export class CoachArchiveService {
     });
 
     const writer = conn as CoachReportsWriter;
-    await conn
-      .updateTable("coach_intake_sessions")
-      .set({
-        state: "retained",
-        retry_count: 0,
-        meeting_link: detail.meeting_link ?? null,
-        class_key:
-          session.source === "notetaker"
-            ? session.class_key ??
-              (detail.classId && session.rotating_class_id === null
-                ? `class:${detail.classId}`
-                : await botClassKey(writer, {
-                    coachId: session.coach_id,
-                    rotatingClassId: session.rotating_class_id,
-                    meetingLink: detail.meeting_link ?? null,
-                  }))
+    const classKey =
+      session.source === "notetaker"
+        ? session.class_key ??
+          (detail.classId && session.rotating_class_id === null
+            ? `class:${detail.classId}`
             : await botClassKey(writer, {
                 coachId: session.coach_id,
                 rotatingClassId: session.rotating_class_id,
                 meetingLink: detail.meeting_link ?? null,
-              }),
-        updated_at: sql`NOW()`,
-      })
-      .where("source_session_id", "=", sourceSessionId)
-      .execute();
-    await markLikelyDuplicate(writer, sourceSessionId);
+              }))
+        : await botClassKey(writer, {
+            coachId: session.coach_id,
+            rotatingClassId: session.rotating_class_id,
+            meetingLink: detail.meeting_link ?? null,
+          });
+    const moved = await conn.transaction().execute(async (trx) => {
+      await lockMeetings(trx);
+      return trx
+        .updateTable("coach_intake_sessions")
+        .set({
+          state: "retained",
+          retry_count: 0,
+          meeting_link: detail.meeting_link ?? null,
+          class_key: classKey,
+          updated_at: sql`NOW()`,
+        })
+        .where("source_session_id", "=", sourceSessionId)
+        .where("state", "in", ["observed", "held"])
+        .where(headCopy)
+        .executeTakeFirst();
+    });
+    if (Number(moved.numUpdatedRows) > 0)
+      await markLikelyDuplicate(writer, sourceSessionId);
 
     return { retained: true, recordingBytes };
   }

@@ -154,7 +154,7 @@ async function loadCopies(conn: ReturnType<db["getOrCreateConnection"]>) {
 
 const MEETING_LOCK = 7_400_001;
 
-const lockMeetings = (trx: Parameters<typeof loadCopies>[0]) =>
+export const lockMeetings = (trx: Parameters<typeof loadCopies>[0]) =>
   sql`SELECT pg_advisory_xact_lock(${MEETING_LOCK})`.execute(trx);
 
 export async function reconcileClassMeetings(

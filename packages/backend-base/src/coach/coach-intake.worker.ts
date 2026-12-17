@@ -20,12 +20,15 @@ import { CoachIntakeService } from "./coach-intake.service";
 import { alertNotetakerFailures } from "./coach-notetaker-alert.service";
 import { CoachNotetakerIntakeService } from "./coach-notetaker-intake.service";
 import {
+  liveCopiesPending,
+  startNotetakerRetrieval,
+} from "./coach-notetaker-retrieval.queue";
+import {
   CoachPipelineService,
   type PipelineResult,
 } from "./coach-pipeline.service";
 import { CoachRetentionService } from "./coach-retention.service";
 import { CoachRetrievalService } from "./coach-retrieval.service";
-import { NOTETAKER_SOURCE } from "./coach-session-state";
 import { speechToText } from "./coach-transcribe.service";
 import { CoachUploadMediaService, ffprobe } from "./coach-upload-media.service";
 import { botClassKey } from "./coach-upload.service";
@@ -38,19 +41,12 @@ import { firefliesConfigured } from "./fireflies.config";
 import {
   NotetakerExportsClient,
   type NotetakerShadowConfig,
-  notetakerArchiveDeps,
   notetakerGatewayConfig,
   notetakerHoldHours,
   notetakerLiveConfig,
   notetakerShadowConfig,
 } from "./notetaker-exports.client";
 import type { CoachReportsWriter } from "./repository/coach-reports.repository";
-
-/**
- * Recordings the shadow fetches per tick, against the bot's 20. Each can take
- * minutes from the gateway, and one tick runs at a time.
- */
-export const NOTETAKER_SWEEP_LIMIT = 3;
 
 /**
  * The coaching pipeline's clock (change: port-coach-pipeline, task 4.3).
@@ -73,19 +69,6 @@ export const NOTETAKER_SWEEP_LIMIT = 3;
  * 1 and 2 and stopped, so scoring, publishing, delivery and frame extraction
  * were unreachable code and recordings were retrieved, stored and paid for
  * without a report ever being produced.
- *
- * With COACH_NOTETAKER_LIVE on, the notetaker's exports are a second recording
- * bot: observed, retrieved with the same budget and scored in the same phase 3
- * as Fireflies sessions, and delivered the same way. Between the phases the
- * copies of one class meeting are reconciled (coach-class-meeting.ts), so
- * only one of them becomes the report.
- *
- * With COACH_NOTETAKER_SHADOW on (and the live switch off), phases 1 to 3 run
- * once more for the notetaker's exports, AFTER the leaders' phase 3: the
- * shadow's downloads and scoring never stand between a leader and their
- * report. A few recordings per tick at most, so a slow gateway cannot hold the
- * next tick up for long. They are counted apart under `notetaker`, so the
- * counts above stay the leaders' own, and nothing of theirs is ever delivered.
  */
 
 export interface CoachIntakeRunResult {
@@ -113,10 +96,6 @@ export interface CoachIntakeRunResult {
     unresolved: number;
     beforeSince: number;
     floorSkipped: number;
-    retrievalAttempted: number;
-    retained: number;
-    held: number;
-    retrievalFailed: number;
     waitingForNotetaker: number;
     alerted: number;
   };
@@ -126,27 +105,10 @@ export interface CoachIntakeRunResult {
     alreadySeen: number;
     unresolved: number;
     beforeSince: number;
-    retrievalAttempted: number;
-    retained: number;
-    held: number;
-    retrievalFailed: number;
-    /** Scored and kept for the comparison; never sent. */
     scored: number;
     scoringInBatch: number;
     scoringFailed: number;
   };
-}
-
-async function liveCopiesPending(): Promise<boolean> {
-  const row = await Database.getOrCreateConnection()
-    .selectFrom("coach_intake_sessions")
-    .select("source_session_id")
-    .where("source", "=", NOTETAKER_SOURCE)
-    .where("shadow", "=", false)
-    .where("state", "in", ["observed", "held", "retained"])
-    .limit(1)
-    .executeTakeFirst();
-  return row !== undefined;
 }
 
 /**
@@ -164,18 +126,24 @@ export interface CoachIntakeTickDeps {
     mailer: CoachMailer | null,
     notetaker?: FirefliesDetailClient,
   ) => Pick<CoachPipelineService, "run">;
+  startRetrieval: () => Promise<void>;
 }
 
 const TICK_DEPS: CoachIntakeTickDeps = {
   notetakerClient: (cfg) => new NotetakerExportsClient(cfg),
   pipeline: (client, mailer, notetaker) =>
     new CoachPipelineService(Database, client, mailer, { notetaker }),
+  startRetrieval: startNotetakerRetrieval,
 };
 
 export async function runCoachIntakeTick(
   deps: Partial<CoachIntakeTickDeps> = {},
 ): Promise<CoachIntakeRunResult> {
-  const { notetakerClient, pipeline: pipelineFor } = {
+  const {
+    notetakerClient,
+    pipeline: pipelineFor,
+    startRetrieval,
+  } = {
     ...TICK_DEPS,
     ...deps,
   };
@@ -220,7 +188,6 @@ export async function runCoachIntakeTick(
     beforeSince: 0,
     floorSkipped: 0,
   };
-  let liveSweep = { attempted: 0, retained: 0, held: 0, failed: 0 };
   let waitingForNotetaker = 0;
   let alerts = { alerted: 0, failed: 0 };
   if (liveClient && live) {
@@ -271,21 +238,6 @@ export async function runCoachIntakeTick(
       console.error("[COACH-INTAKE] retrieval phase failed:", error);
     }
   }
-  if (liveClient && gateway) {
-    try {
-      liveSweep = await new CoachRetrievalService(
-        Database,
-        new CoachArchiveService(
-          Database,
-          liveClient,
-          notetakerArchiveDeps(gateway),
-        ),
-        NOTETAKER_SOURCE,
-      ).sweep();
-    } catch (error) {
-      console.error("[COACH-NOTETAKER] retrieval phase failed:", error);
-    }
-  }
   await reconcile();
 
   const mailer = new EmailNotificationConsumer();
@@ -314,7 +266,6 @@ export async function runCoachIntakeTick(
     unresolved: 0,
     beforeSince: 0,
   };
-  let shadowSweep = { attempted: 0, retained: 0, held: 0, failed: 0 };
   let shadowScored: PipelineResult[] = [];
   if (shadow) {
     const exportsClient = notetakerClient(shadow);
@@ -328,27 +279,20 @@ export async function runCoachIntakeTick(
       console.error("[COACH-NOTETAKER-SHADOW] poll phase failed:", error);
     }
     try {
-      shadowSweep = await new CoachRetrievalService(
-        Database,
-        new CoachArchiveService(
-          Database,
-          exportsClient,
-          notetakerArchiveDeps(shadow),
-        ),
-        NOTETAKER_SOURCE,
-        NOTETAKER_SWEEP_LIMIT,
-        true,
-      ).sweep();
-    } catch (error) {
-      console.error("[COACH-NOTETAKER-SHADOW] retrieval phase failed:", error);
-    }
-    try {
       // No mailer: this run sends nothing whatever it scores.
       shadowScored = await pipelineFor(exportsClient, null).run({
         shadow: "only",
       });
     } catch (error) {
       console.error("[COACH-NOTETAKER-SHADOW] pipeline phase failed:", error);
+    }
+  }
+
+  if (gateway || shadow) {
+    try {
+      await startRetrieval();
+    } catch (error) {
+      console.error("[COACH-NOTETAKER] could not start retrieval:", error);
     }
   }
 
@@ -387,10 +331,6 @@ export async function runCoachIntakeTick(
       ? {
           live: {
             ...livePoll,
-            retrievalAttempted: liveSweep.attempted,
-            retained: liveSweep.retained,
-            held: liveSweep.held,
-            retrievalFailed: liveSweep.failed,
             waitingForNotetaker,
             alerted: alerts.alerted,
           },
@@ -400,10 +340,6 @@ export async function runCoachIntakeTick(
       ? {
           notetaker: {
             ...shadowPoll,
-            retrievalAttempted: shadowSweep.attempted,
-            retained: shadowSweep.retained,
-            held: shadowSweep.held,
-            retrievalFailed: shadowSweep.failed,
             scored: shadowScored.filter(
               (p) => p.outcome === "scored-awaiting-review",
             ).length,
@@ -443,10 +379,10 @@ export const coachIntakeWorker = new Worker<
 coachIntakeWorker.on("completed", (job) => {
   const r = job?.returnvalue;
   const liveLine = r?.live
-    ? ` live: observed=${r.live.observed} retained=${r.live.retained} failed=${r.live.retrievalFailed} waiting=${r.live.waitingForNotetaker} alerted=${r.live.alerted}`
+    ? ` live: observed=${r.live.observed} waiting=${r.live.waitingForNotetaker} alerted=${r.live.alerted}`
     : "";
   const shadowLine = r?.notetaker
-    ? ` notetaker: observed=${r.notetaker.observed} retained=${r.notetaker.retained} failed=${r.notetaker.retrievalFailed} scored=${r.notetaker.scored} scoringFailed=${r.notetaker.scoringFailed}`
+    ? ` notetaker: observed=${r.notetaker.observed} scored=${r.notetaker.scored} scoringFailed=${r.notetaker.scoringFailed}`
     : "";
   const shadow = `${liveLine}${shadowLine}`;
   if (r?.skipped) {

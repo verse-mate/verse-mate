@@ -5,7 +5,7 @@ import type {
   CoachArchiveService,
   RetainResult,
 } from "./coach-archive.service";
-import { NOTETAKER_SOURCE, retrievable } from "./coach-session-state";
+import { NOTETAKER_SOURCE, headCopy, retrievable } from "./coach-session-state";
 
 /**
  * Holding, retrying and giving up on a session's recording (change:
@@ -172,6 +172,8 @@ export class CoachRetrievalService {
           updated_at: sql`NOW()`,
         })
         .where("source_session_id", "=", session.source_session_id)
+        .where("state", "in", ["observed", "held"])
+        .where(headCopy)
         .execute();
       if (exhausted) result.failed += 1;
       else result.held += 1;

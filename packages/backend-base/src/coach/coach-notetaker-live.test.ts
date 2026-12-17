@@ -8,6 +8,7 @@ import { runCoachIntakeTick } from "./coach-intake.worker";
 import { NOTETAKER_URL } from "./coach-notetaker";
 import { alertNotetakerFailures } from "./coach-notetaker-alert.service";
 import { CoachNotetakerIntakeService } from "./coach-notetaker-intake.service";
+import { runNotetakerRetrieval } from "./coach-notetaker-retrieval.worker";
 import { CoachReshareService } from "./coach-reshare.service";
 import {
   CoachRetrievalService,
@@ -391,7 +392,7 @@ describe("live intake applies the date floor Fireflies intake uses", () => {
 });
 
 describe("a notetaker session is retrieved on the run that observes it", () => {
-  it("the tick lists, observes and fetches it in one run, counted as the live notetaker's own", async () => {
+  it("the tick lists and observes it and starts its retrieval, which fetches it, counted as the live notetaker's own", async () => {
     const log: string[] = [];
     const gateway: FirefliesDetailClient = {
       listTranscripts: async () => {
@@ -404,11 +405,14 @@ describe("a notetaker session is retrieved on the run that observes it", () => {
       },
     };
     const runs: unknown[] = [];
-    const result = await withEnv(
+    const { result, retrieval } = await withEnv(
       { ...LIVE_ON, [COACH_PIPELINE_LIVE]: "true" },
-      () =>
-        runCoachIntakeTick({
+      async () => ({
+        result: await runCoachIntakeTick({
           notetakerClient: () => gateway,
+          startRetrieval: async () => {
+            log.push("retrieval:start");
+          },
           pipeline: () => ({
             run: async (opts = {}) => {
               runs.push(opts);
@@ -416,9 +420,12 @@ describe("a notetaker session is retrieved on the run that observes it", () => {
             },
           }),
         }),
+        retrieval: await runNotetakerRetrieval(() => gateway),
+      }),
     );
-    expect(log).toEqual(["list", "get:notetaker:ntl-tick"]);
-    expect(result.live).toMatchObject({ observed: 1, retrievalAttempted: 1 });
+    expect(log).toEqual(["list", "retrieval:start", "get:notetaker:ntl-tick"]);
+    expect(result.live).toMatchObject({ observed: 1 });
+    expect(retrieval.live?.attempted).toBe(1);
     expect(result.notetaker).toBeUndefined();
     expect(runs).toEqual([{ uploadsOnly: true, includeNotetaker: true }]);
   });
@@ -452,13 +459,18 @@ describe("a notetaker session is retrieved on the run that observes it", () => {
       [NOTETAKER_EXPORT_TOKEN]: "export-token",
       [COACH_NOTETAKER_SINCE]: "2026-12-01",
     };
-    const result = await withEnv(off, () =>
-      runCoachIntakeTick({
+    const result = await withEnv(off, async () => {
+      const tick = await runCoachIntakeTick({
         notetakerClient: () => gateway,
+        startRetrieval: async () => {
+          log.push("retrieval:start");
+        },
         pipeline: () => ({ run: async () => [] }),
-      }),
-    );
-    expect(log).toEqual(["get:notetaker:ntl-left"]);
+      });
+      await runNotetakerRetrieval(() => gateway);
+      return tick;
+    });
+    expect(log).toEqual(["retrieval:start", "get:notetaker:ntl-left"]);
     expect(result.live).toBeUndefined();
   });
 });

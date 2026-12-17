@@ -307,6 +307,37 @@ describe("a report's evidence outlives the provider's share link", () => {
     expect(assets.length).toBe(2);
   });
 
+  it("a copy superseded by another while its recording downloads stays superseded", async () => {
+    await seedSession("ff-1");
+    await seedSession("ff-head", "retained");
+    const storage = new FakeStorage();
+    const store = storage.putGlobalObjectStream.bind(storage);
+    storage.putGlobalObjectStream = async (input) => {
+      const bytes = await store(input);
+      await conn
+        .updateTable("coach_intake_sessions")
+        .set({
+          state: "duplicate",
+          superseded_from: "observed",
+          duplicate_of: "ff-head",
+          fallback_of: "ff-head",
+        })
+        .where("source_session_id", "=", "ff-1")
+        .execute();
+      return bytes;
+    };
+    await service(new FakeClient(detail()), storage, {
+      "https://provider.test/video.mp4": "V",
+    }).retain("ff-1");
+
+    const row = await conn
+      .selectFrom("coach_intake_sessions")
+      .select(["state", "fallback_of"])
+      .where("source_session_id", "=", "ff-1")
+      .executeTakeFirstOrThrow();
+    expect(row).toEqual({ state: "duplicate", fallback_of: "ff-head" });
+  });
+
   it("a session with NO video is not retained, no audio-only report", async () => {
     // 'no report at all without retained source material' is the rule; an
     // audio-only report would score Visual Aids against nothing.

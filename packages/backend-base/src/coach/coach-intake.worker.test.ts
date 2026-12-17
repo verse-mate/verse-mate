@@ -8,11 +8,20 @@ import {
 } from "./coach-intake.queue";
 import {
   COACH_INTAKE_WORKER_OPTIONS,
-  NOTETAKER_SWEEP_LIMIT,
   coachIntakeWorker,
   runCoachIntakeTick,
 } from "./coach-intake.worker";
 import { NOTETAKER_URL } from "./coach-notetaker";
+import {
+  COACH_NOTETAKER_RETRIEVAL_JOB,
+  COACH_NOTETAKER_RETRIEVAL_JOB_OPTIONS,
+} from "./coach-notetaker-retrieval.queue";
+import {
+  COACH_NOTETAKER_RETRIEVAL_WORKER_OPTIONS,
+  NOTETAKER_SWEEP_LIMIT,
+  coachNotetakerRetrievalWorker,
+  runNotetakerRetrieval,
+} from "./coach-notetaker-retrieval.worker";
 import type { FirefliesDetailClient } from "./fireflies.client";
 import {
   COACH_NOTETAKER_SHADOW,
@@ -97,6 +106,18 @@ describe("the pipeline's clock lives inside VerseMate", () => {
     // One tick at a time: two would poll the same window and spend provider
     // quota twice for nothing.
     expect(COACH_INTAKE_WORKER_OPTIONS.concurrency).toBe(1);
+    expect(COACH_NOTETAKER_RETRIEVAL_WORKER_OPTIONS).toEqual({
+      autorun: false,
+      concurrency: 1,
+    });
+  });
+
+  it("a retrieval start while one is waiting or running adds nothing, and a finished one leaves no trace that would swallow the next start", () => {
+    expect(COACH_NOTETAKER_RETRIEVAL_JOB_OPTIONS).toEqual({
+      jobId: COACH_NOTETAKER_RETRIEVAL_JOB,
+      removeOnComplete: true,
+      removeOnFail: true,
+    });
   });
 
   it("a missing credential SKIPS loudly rather than reporting an empty poll", async () => {
@@ -131,18 +152,15 @@ describe("the pipeline's clock lives inside VerseMate", () => {
     await withEnv(SHADOW_ON, async () => {
       const on = await runCoachIntakeTick({
         notetakerClient: () => unreachable,
+        startRetrieval: async () => undefined,
       });
       expect(on.skipped).toBe("no-credential");
-      expect(on.notetaker).toMatchObject({
-        observed: 0,
-        retrievalAttempted: 0,
-        scored: 0,
-      });
+      expect(on.notetaker).toMatchObject({ observed: 0, scored: 0 });
       expect(on.delivered).toBe(0);
     });
   });
 
-  it("the shadow runs after the leaders' pipeline, fetches only notetaker sessions, a few per tick, and scores with no mailer", async () => {
+  it("the shadow runs after the leaders' pipeline, leaves its downloads to the retrieval job, and scores with no mailer; the job fetches only notetaker sessions, a few per run", async () => {
     const conn = Database.getOrCreateConnection();
     const ids = [
       "ff-wkshadow-bot",
@@ -185,8 +203,11 @@ describe("the pipeline's clock lives inside VerseMate", () => {
     };
     try {
       await withEnv(SHADOW_ON, async () => {
-        const result = await runCoachIntakeTick({
+        await runCoachIntakeTick({
           notetakerClient: () => gateway,
+          startRetrieval: async () => {
+            log.push("retrieval:start");
+          },
           pipeline: (_client, mailer) => ({
             run: async (opts = {}) => {
               const run = opts.shadow === "only" ? "only" : "leaders";
@@ -196,18 +217,22 @@ describe("the pipeline's clock lives inside VerseMate", () => {
             },
           }),
         });
-        expect(result.notetaker?.retrievalAttempted).toBe(
-          NOTETAKER_SWEEP_LIMIT,
-        );
+        expect(log).toEqual([
+          "pipeline:leaders",
+          "notetaker:list",
+          "pipeline:only",
+          "retrieval:start",
+        ]);
+        log.length = 0;
+        const retrieval = await runNotetakerRetrieval(() => gateway);
+        expect(retrieval.shadow?.attempted).toBe(NOTETAKER_SWEEP_LIMIT);
+        expect(retrieval.live).toBeUndefined();
       });
       expect(NOTETAKER_SWEEP_LIMIT).toBe(3);
       expect(log).toEqual([
-        "pipeline:leaders",
-        "notetaker:list",
         "notetaker:get:notetaker:bot_wkshadow1",
         "notetaker:get:notetaker:bot_wkshadow2",
         "notetaker:get:notetaker:bot_wkshadow3",
-        "pipeline:only",
       ]);
       expect(mailers[0].mailer).not.toBeNull();
       expect(mailers[1]).toEqual({ run: "only", mailer: null });
@@ -220,4 +245,6 @@ describe("the pipeline's clock lives inside VerseMate", () => {
 afterAll(async () => {
   await coachIntakeWorker.waitUntilReady();
   await coachIntakeWorker.close();
+  await coachNotetakerRetrievalWorker.waitUntilReady();
+  await coachNotetakerRetrievalWorker.close();
 });
