@@ -37,6 +37,8 @@ class RetrievalTimedOut extends Error {}
 
 const mb = (bytes: number) => `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 
+const RETRIEVAL_PROGRESS_MS = 5 * 60 * 1000;
+
 export const MAX_VIDEO_REDIRECTS = 3;
 
 export const MAX_RECORDING_BYTES = 8 * 1024 ** 3;
@@ -404,6 +406,14 @@ export class CoachArchiveService {
     const recordingKey = CoachArchiveService.recordingKey(sourceSessionId);
     let streamed = 0;
     let declared: number | null = null;
+    let waitingOnProvider = 0;
+    const seconds = (ms: number) => Math.round(ms / 1000);
+    const progress = () =>
+      `${mb(streamed)}${declared === null ? "" : ` of ${mb(declared)}`} in ${seconds(Date.now() - started)}s, ${seconds(waitingOnProvider)}s of it waiting on the provider, rss ${mb(process.memoryUsage().rss)}`;
+    const report = setInterval(
+      () => console.log(`[COACH-ARCHIVE] ${sourceSessionId}: ${progress()}`),
+      RETRIEVAL_PROGRESS_MS,
+    );
     try {
       const response = await this.fetchFollowingAllowedRedirects(
         videoUrl,
@@ -420,21 +430,35 @@ export class CoachArchiveService {
 
       const boxes = new Mp4BoxWalk();
       const known = declared;
-      const bounded = (response.body as ReadableStream<Uint8Array>).pipeThrough(
-        new TransformStream<Uint8Array, Uint8Array>({
+      const source = (response.body as ReadableStream<Uint8Array>).getReader();
+      const bounded = new ReadableStream<Uint8Array>(
+        {
           start(controller) {
-            failBody = (error) => controller.error(error);
+            failBody = (error) => {
+              controller.error(error);
+              source.cancel(error).catch(() => undefined);
+            };
           },
-          transform(chunk, controller) {
+          async pull(controller) {
+            const asked = Date.now();
+            const { done, value } = await source.read();
+            waitingOnProvider += Date.now() - asked;
+            if (done) return controller.close();
             stall.refresh();
-            streamed += chunk.byteLength;
-            if (streamed > limit) controller.error(new RecordingTooLarge());
-            else {
-              if (known === null) boxes.feed(chunk);
-              controller.enqueue(chunk);
+            streamed += value.byteLength;
+            if (streamed > limit) {
+              controller.error(new RecordingTooLarge());
+              await source.cancel().catch(() => undefined);
+              return;
             }
+            if (known === null) boxes.feed(value);
+            controller.enqueue(value);
           },
-        }),
+          cancel(reason) {
+            return source.cancel(reason);
+          },
+        },
+        { highWaterMark: 0 },
       );
 
       let recordingBytes: number;
@@ -445,6 +469,7 @@ export class CoachArchiveService {
           contentType: "video/mp4",
         });
       } catch (error) {
+        await source.cancel().catch(() => undefined);
         await this.storage.deleteObject(recordingKey).catch(() => false);
         if (streamed > limit) return "recording-too-large";
         throw error;
@@ -456,19 +481,18 @@ export class CoachArchiveService {
         await this.storage.deleteObject(recordingKey).catch(() => false);
         return "recording-truncated";
       }
-      console.log(
-        `[COACH-ARCHIVE] ${sourceSessionId}: stored ${mb(recordingBytes)} in ${Math.round((Date.now() - started) / 1000)}s`,
-      );
+      console.log(`[COACH-ARCHIVE] ${sourceSessionId}: stored ${progress()}`);
       return recordingBytes;
     } catch (error) {
       if (!(abort.signal.reason instanceof RetrievalTimedOut)) throw error;
       console.error(
-        `[COACH-ARCHIVE] ${sourceSessionId}: recording retrieval given up, ${abort.signal.reason.message} (${mb(streamed)}${declared === null ? "" : ` of ${mb(declared)}`} in ${Math.round((Date.now() - started) / 1000)}s)`,
+        `[COACH-ARCHIVE] ${sourceSessionId}: recording retrieval given up, ${abort.signal.reason.message} (${progress()})`,
       );
       return "retrieval-failed";
     } finally {
       clearTimeout(stall);
       clearTimeout(ceiling);
+      clearInterval(report);
     }
   }
 
