@@ -374,7 +374,7 @@ export class CoachArchiveService {
         .where(headCopy)
         .executeTakeFirst();
     });
-    if (moved.numUpdatedRows > 0n)
+    if (Number(moved.numUpdatedRows) > 0)
       await markLikelyDuplicate(writer, sourceSessionId);
 
     return { retained: true, recordingBytes };
