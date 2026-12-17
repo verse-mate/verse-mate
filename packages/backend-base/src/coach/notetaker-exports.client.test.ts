@@ -622,6 +622,119 @@ describe("the shadow's archive fetches video from the gateway only, with the tok
     });
   });
 
+  for (const [storageUrl, retained] of [
+    [
+      "https://versemate-notetaker-exports.nyc3.digitaloceanspaces.com/rec.mp4?X-Amz-Signature=sig",
+      true,
+    ],
+    ["https://nyc3.digitaloceanspaces.com/other-bucket/rec.mp4", false],
+    ["https://other-bucket.nyc3.digitaloceanspaces.com/rec.mp4", false],
+  ] as const) {
+    it(`a gateway redirect to ${new URL(storageUrl).host}${retained ? " is followed without the token" : " is refused"}`, async () => {
+      const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+      const archiveDeps = notetakerArchiveDeps(
+        { host: "notetaker.example", token: TOKEN },
+        async (url, init) => {
+          const headers = init?.headers as Record<string, string>;
+          calls.push({ url: String(url), headers });
+          return headers.host === "notetaker.example"
+            ? new Response(null, {
+                status: 302,
+                headers: { location: storageUrl },
+              })
+            : new Response("VIDEO", {
+                status: 200,
+                headers: { "content-length": "5" },
+              });
+        },
+      );
+      const result = await new CoachArchiveService(
+        Database,
+        aliasing(`${GATEWAY}/exports/bot_ArchiveT/recording.mp4`),
+        {
+          ...archiveDeps,
+          storage: new Storage() as never,
+          resolve: async () => ["93.184.216.34"],
+        },
+      ).retain(SESSION);
+      expect(result.retained).toBe(retained);
+      expect(calls[0].headers.authorization).toBe(`Bearer ${TOKEN}`);
+      if (retained) {
+        expect(calls).toHaveLength(2);
+        expect(calls[1].headers.host).toBe(new URL(storageUrl).host);
+        expect(calls[1].headers.authorization).toBeUndefined();
+      } else {
+        expect(result.reason).toBe("untrusted-video-host");
+        expect(calls).toHaveLength(1);
+      }
+    });
+  }
+
+  it("each chunk asks the gateway again with the token and follows its redirect to the bucket without it", async () => {
+    const bucket =
+      "https://versemate-notetaker-exports.nyc3.digitaloceanspaces.com/rec.mp4?X-Amz-Signature=sig";
+    const body = new TextEncoder().encode("0123456789");
+    const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+    const archiveDeps = notetakerArchiveDeps(
+      { host: "notetaker.example", token: TOKEN },
+      async (url, init) => {
+        const headers = init?.headers as Record<string, string>;
+        calls.push({ url: String(url), headers });
+        if (headers.host === "notetaker.example")
+          return new Response(null, {
+            status: 302,
+            headers: { location: bucket },
+          });
+        const [, from, to] = /bytes=(\d+)-(\d+)/.exec(headers.range) ?? [];
+        return new Response(body.slice(Number(from), Number(to) + 1), {
+          status: 206,
+          headers: {
+            "content-range": `bytes ${from}-${to}/${body.byteLength}`,
+            etag: '"abc"',
+          },
+        });
+      },
+    );
+    const parts = new Map<number, Uint8Array>();
+    const storage = Object.assign(new Storage(), {
+      async startGlobalMultipart() {
+        return {
+          uploadPart: async (n: number, bytes: ArrayBuffer | Uint8Array) => {
+            parts.set(n, new Uint8Array(bytes));
+          },
+          complete: async () =>
+            [...parts.values()].reduce((sum, p) => sum + p.byteLength, 0),
+          abort: async () => {},
+        };
+      },
+    });
+    const result = await new CoachArchiveService(
+      Database,
+      aliasing(`${GATEWAY}/exports/bot_ArchiveT/recording.mp4`),
+      {
+        ...archiveDeps,
+        storage: storage as never,
+        resolve: async () => ["93.184.216.34"],
+        chunkBytes: 4,
+      },
+    ).retain(SESSION);
+    expect(result.retained).toBe(true);
+    expect(parts.size).toBe(3);
+    const gateway = calls.filter((c) => c.headers.host === "notetaker.example");
+    const storageCalls = calls.filter(
+      (c) => c.headers.host !== "notetaker.example",
+    );
+    expect(gateway).toHaveLength(4);
+    expect(storageCalls).toHaveLength(4);
+    for (const c of gateway)
+      expect(c.headers.authorization).toBe(`Bearer ${TOKEN}`);
+    for (const c of storageCalls)
+      expect(c.headers.authorization).toBeUndefined();
+    expect(
+      storageCalls.slice(1).every((c) => c.headers["if-range"] === '"abc"'),
+    ).toBe(true);
+  });
+
   it("refuses any other host, plain http, and a gateway name that resolves to a private address", async () => {
     const storage = new Storage();
     for (const [video, resolve, reason] of [

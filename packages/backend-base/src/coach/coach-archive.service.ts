@@ -288,12 +288,6 @@ export interface ArchiveDeps {
   ) => Promise<Response>;
   resolve?: (hostname: string) => Promise<string[]>;
   maxRecordingBytes?: number;
-  /**
-   * The hosts THIS archive fetches recordings from, in place of
-   * COACH_VIDEO_HOST_ALLOWLIST. The notetaker shadow's archive names only the
-   * notetaker's gateway, so allowing it never widens what the Fireflies
-   * archive accepts. The https and public-address checks apply either way.
-   */
   videoHosts?: string[];
   stallTimeoutMs?: number;
   retrievalTimeoutMs?: number;
