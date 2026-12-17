@@ -102,6 +102,7 @@ export class CoachRetrievalService {
           eb("rotating_class_id", "is not", null),
         ]),
       )
+      .orderBy("updated_at")
       .orderBy("observed_at")
       // A bounded budget per tick. Without it one slow morning of sessions
       // starves everything behind them, and the tick runs every 30 minutes
@@ -144,8 +145,13 @@ export class CoachRetrievalService {
         continue; // the archive has already moved it to `retained`
       }
 
-      const attempts = session.retry_count + 1;
-      const exhausted = attempts >= RETRIEVAL_ATTEMPT_LIMIT;
+      const waitsForAllowList =
+        this.source === NOTETAKER_SOURCE &&
+        this.shadow &&
+        outcome.reason === "untrusted-video-host";
+      const attempts = session.retry_count + (waitsForAllowList ? 0 : 1);
+      const exhausted =
+        !waitsForAllowList && attempts >= RETRIEVAL_ATTEMPT_LIMIT;
       // No leader is asked about a notetaker session: the gateway is ours,
       // and the leader's own copy is the bot's. Nor about a Fireflies copy a
       // notetaker copy of its class meeting goes ahead in place of.
@@ -167,6 +173,12 @@ export class CoachRetrievalService {
           ...(exhausted && this.source === NOTETAKER_SOURCE
             ? {
                 hold_reason: `the notetaker's recording could not be retrieved after ${attempts} attempts (${outcome.reason})`,
+              }
+            : {}),
+          ...(waitsForAllowList
+            ? {
+                hold_reason:
+                  "waiting for the recording's video host to be allowed",
               }
             : {}),
           updated_at: sql`NOW()`,

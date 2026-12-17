@@ -286,6 +286,116 @@ describe("the notetaker shadow is swept apart from the bot", () => {
   });
 });
 
+describe("a notetaker recording redirected to a host we do not allow waits for the allow-list", () => {
+  beforeEach(clear);
+  afterEach(clear);
+
+  it("the refusal holds it without spending an attempt, even at the limit", async () => {
+    await seed("notetaker:bot_ret3", {
+      source: "notetaker",
+      shadow: true,
+      parallel_run: true,
+      state: "held",
+      retry_count: RETRIEVAL_ATTEMPT_LIMIT - 1,
+    });
+    const archive = new FakeArchive([
+      { retained: false, reason: "untrusted-video-host" },
+    ]);
+    const result = await new CoachRetrievalService(
+      Database,
+      archive as any,
+      NOTETAKER_SOURCE,
+      undefined,
+      true,
+    ).sweep();
+    expect(result).toMatchObject({ attempted: 1, held: 1, failed: 0 });
+    const held = await row("notetaker:bot_ret3");
+    expect(held.state).toBe("held");
+    expect(held.retry_count).toBe(RETRIEVAL_ATTEMPT_LIMIT - 1);
+  });
+
+  it("a live notetaker copy refused the same way still runs out, so the class meeting moves on", async () => {
+    await seed("notetaker:bot_ret4", {
+      source: "notetaker",
+      state: "held",
+      retry_count: RETRIEVAL_ATTEMPT_LIMIT - 1,
+    });
+    const archive = new FakeArchive([
+      { retained: false, reason: "untrusted-video-host" },
+    ]);
+    await new CoachRetrievalService(
+      Database,
+      archive as any,
+      NOTETAKER_SOURCE,
+    ).sweep();
+    expect((await row("notetaker:bot_ret4")).state).toBe("retrieval_failed");
+  });
+
+  it("a shadow copy refused for resolving to a private address still spends its attempt", async () => {
+    await seed("notetaker:bot_ret5", {
+      source: "notetaker",
+      shadow: true,
+      parallel_run: true,
+      state: "held",
+      retry_count: RETRIEVAL_ATTEMPT_LIMIT - 1,
+    });
+    const archive = new FakeArchive([
+      { retained: false, reason: "non-public-video-host" },
+    ]);
+    await new CoachRetrievalService(
+      Database,
+      archive as any,
+      NOTETAKER_SOURCE,
+      undefined,
+      true,
+    ).sweep();
+    expect((await row("notetaker:bot_ret5")).state).toBe("retrieval_failed");
+  });
+
+  it("sessions held this way go behind the others, so a newer session is still reached", async () => {
+    for (const id of ["a", "b", "c"]) {
+      await seed(`notetaker:bot_wait_${id}`, {
+        source: "notetaker",
+        shadow: true,
+        parallel_run: true,
+        observed_at: new Date("2026-12-17T10:00:00Z"),
+      });
+    }
+    await seed("notetaker:bot_fresh", {
+      source: "notetaker",
+      shadow: true,
+      parallel_run: true,
+      observed_at: new Date("2026-12-17T11:00:00Z"),
+    });
+    const tried: string[] = [];
+    const archive = {
+      async retain(id: string): Promise<RetainResult> {
+        tried.push(id);
+        return { retained: false, reason: "untrusted-video-host" };
+      },
+    };
+    const sweep = new CoachRetrievalService(
+      Database,
+      archive as any,
+      NOTETAKER_SOURCE,
+      3,
+      true,
+    );
+    await sweep.sweep();
+    await sweep.sweep();
+    expect(tried.slice(3)).toContain("notetaker:bot_fresh");
+  });
+
+  it("a Fireflies recording refused the same way still spends its attempt", async () => {
+    await seed("ff-host");
+    const { svc } = service([
+      { retained: false, reason: "untrusted-video-host" },
+    ]);
+    await svc.sweep();
+    expect((await row("ff-host")).retry_count).toBe(1);
+  });
+});
+
 describe("a sweep stops starting retrievals once its time budget is spent", () => {
   beforeEach(clear);
   afterEach(clear);

@@ -6,6 +6,7 @@ import {
   describe,
   expect,
   it,
+  spyOn,
 } from "bun:test";
 import { db as Database } from "database";
 
@@ -525,6 +526,63 @@ describe("the recording fetch re-checks the allowlist on every redirect hop", ()
     expect(calls.map((c) => c.url)).not.toContain(metadata);
     expect(storage.puts).toEqual([]);
   });
+
+  it("the refusal names the host it was sent to, never the signed path or query", async () => {
+    await seedSession("ff-1");
+    const signed =
+      "https://storage.elsewhere.test:8443/bucket/rec.mp4?X-Amz-Signature=secret-sig&X-Amz-Credential=AKIDSECRET";
+    const { impl } = hopFetch({
+      "https://provider.test/video.mp4": redirectTo(signed),
+    });
+    const logged: string[] = [];
+    const spy = spyOn(console, "error").mockImplementation((...args) => {
+      logged.push(args.map(String).join(" "));
+    });
+    try {
+      await archive(impl, new FakeStorage()).retain("ff-1");
+    } finally {
+      spy.mockRestore();
+    }
+    const refusal = logged.find((l) => l.includes("off the allowlist"));
+    expect(refusal).toContain("https://storage.elsewhere.test:8443");
+    expect(refusal).not.toContain("bucket");
+    expect(refusal).not.toContain("secret-sig");
+    expect(refusal).not.toContain("AKIDSECRET");
+  });
+
+  for (const [what, hop] of [
+    [
+      "a connection to the signed URL fails",
+      () =>
+        redirectTo(
+          "https://cdn.provider.test/rec.mp4?X-Amz-Signature=secret-sig",
+        ),
+    ],
+    [
+      "the signed redirect cannot be parsed",
+      () =>
+        redirectTo("https://exa mple.test/rec.mp4?X-Amz-Signature=secret-sig"),
+    ],
+  ] as const) {
+    it(`the error carries no signed URL when ${what}`, async () => {
+      await seedSession("ff-1");
+      const fetchImpl = async (url: string) => {
+        if (url === "https://provider.test/video.mp4") return hop()();
+        throw Object.assign(new Error(`Unable to connect to ${url}`), {
+          code: "ConnectionRefused",
+          path: url,
+        });
+      };
+      const failure = await archive(fetchImpl, new FakeStorage())
+        .retain("ff-1")
+        .then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+      expect(failure).toBeInstanceOf(Error);
+      expect(Bun.inspect(failure)).not.toContain("secret-sig");
+    });
+  }
 
   it("a relative redirect is resolved against the hop it came from and followed", async () => {
     await seedSession("ff-1");
@@ -1183,7 +1241,7 @@ describe("an allowlisted name is resolved, and a private address behind it is re
       ).retain("ff-1");
       expect(result).toEqual({
         retained: false,
-        reason: "untrusted-video-host",
+        reason: "non-public-video-host",
       });
       expect(requested).toEqual([]);
       expect(storage.puts).toEqual([]);
@@ -1198,7 +1256,7 @@ describe("an allowlisted name is resolved, and a private address behind it is re
       requested,
       new FakeStorage(),
     ).retain("ff-1");
-    expect(result.reason).toBe("untrusted-video-host");
+    expect(result.reason).toBe("non-public-video-host");
     expect(requested).toEqual([]);
   });
 
@@ -1220,7 +1278,7 @@ describe("an allowlisted name is resolved, and a private address behind it is re
           }),
       },
     ).retain("ff-1");
-    expect(result.reason).toBe("untrusted-video-host");
+    expect(result.reason).toBe("non-public-video-host");
     expect(requested).toEqual(["https://provider.test/video.mp4"]);
   });
 
