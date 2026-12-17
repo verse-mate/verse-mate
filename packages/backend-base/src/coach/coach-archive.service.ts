@@ -384,7 +384,7 @@ export class CoachArchiveService {
       failBody?.(error);
     };
     const stall = setTimeout(
-      giveUp(`no bytes for ${this.stallTimeoutMs / 1000}s`),
+      giveUp(`no progress for ${this.stallTimeoutMs / 1000}s`),
       this.stallTimeoutMs,
     );
     const ceiling = setTimeout(

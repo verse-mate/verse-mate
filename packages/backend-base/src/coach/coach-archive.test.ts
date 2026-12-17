@@ -789,6 +789,22 @@ describe("a slow recording is retrieved while bytes keep arriving, and a stalled
     expect(storage.deleted).toContain(CoachArchiveService.recordingKey("ff-1"));
   });
 
+  it("a storage failure that is not a timeout still throws, and nothing of it is kept", async () => {
+    await seedSession("ff-1");
+    const storage = new FakeStorage();
+    storage.putGlobalObjectStream = async () => {
+      throw new Error("bucket refused");
+    };
+    const error = await archiveServing(() => paced(10, 1), storage, {
+      stallTimeoutMs: 100,
+      retrievalTimeoutMs: 5000,
+    })
+      .retain("ff-1")
+      .catch((e: Error) => e);
+    expect((error as Error).message).toBe("bucket refused");
+    expect(storage.deleted).toContain(CoachArchiveService.recordingKey("ff-1"));
+  });
+
   it("a transfer that trickles past the overall ceiling is given up", async () => {
     await seedSession("ff-1");
     const result = await archiveServing(
