@@ -624,10 +624,22 @@ describe("the shadow's archive fetches video from the gateway only, with the tok
 
   it("refuses any other host, plain http, and a gateway name that resolves to a private address", async () => {
     const storage = new Storage();
-    for (const [video, resolve] of [
-      ["https://cdn.fireflies.ai/rec/abc.mp4", ["93.184.216.34"]],
-      ["http://notetaker.example/exports/x/recording.mp4", ["93.184.216.34"]],
-      [`${GATEWAY}/exports/x/recording.mp4`, ["10.0.0.5"]],
+    for (const [video, resolve, reason] of [
+      [
+        "https://cdn.fireflies.ai/rec/abc.mp4",
+        ["93.184.216.34"],
+        "untrusted-video-host",
+      ],
+      [
+        "http://notetaker.example/exports/x/recording.mp4",
+        ["93.184.216.34"],
+        "untrusted-video-host",
+      ],
+      [
+        `${GATEWAY}/exports/x/recording.mp4`,
+        ["10.0.0.5"],
+        "non-public-video-host",
+      ],
     ] as const) {
       const calls: Array<{ url: string; headers: Record<string, string> }> = [];
       const result = await new CoachArchiveService(Database, aliasing(video), {
@@ -637,7 +649,7 @@ describe("the shadow's archive fetches video from the gateway only, with the tok
       }).retain(SESSION);
       expect(result).toEqual({
         retained: false,
-        reason: "untrusted-video-host",
+        reason,
       });
       expect(calls).toEqual([]);
     }

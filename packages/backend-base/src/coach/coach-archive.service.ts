@@ -27,6 +27,7 @@ export type RetainFailure =
   | "no-transcript"
   | "no-video"
   | "untrusted-video-host"
+  | "non-public-video-host"
   | "recording-too-large"
   | "recording-truncated"
   | "retrieval-failed";
@@ -35,6 +36,14 @@ const RETRIEVAL_STALL_MS = 2 * 60 * 1000;
 const RETRIEVAL_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
 class RetrievalGivenUp extends Error {}
+
+function withoutUrl(error: unknown, doing: string): Error {
+  const code =
+    (error as { code?: string })?.code ??
+    (error as { name?: string })?.name ??
+    "Error";
+  return new Error(`${code} ${doing}`);
+}
 
 class ResumeRefused extends RetrievalGivenUp {
   constructor(
@@ -807,19 +816,34 @@ export class CoachArchiveService {
     for (let hop = 0; hop <= MAX_VIDEO_REDIRECTS; hop += 1) {
       const address = await this.publicAddress(url);
       if (!isIP(address)) return address as RetainFailure;
-      const response = await this.fetchImpl(
-        url,
-        { signal, redirect: "manual", headers },
-        address,
-      );
+      const { protocol, host } = new URL(url);
+      const origin = `${protocol}//${host}`;
+      let response: Response;
+      try {
+        response = await this.fetchImpl(
+          url,
+          { signal, redirect: "manual", headers },
+          address,
+        );
+      } catch (error) {
+        if (signal.aborted) throw signal.reason;
+        throw withoutUrl(error, `fetching ${origin}`);
+      }
       const location = response.headers.get("location");
       if (response.status < 300 || response.status >= 400 || !location) {
         return response;
       }
       await response.body?.cancel();
-      url = new URL(location, url).toString();
+      try {
+        url = new URL(location, url).toString();
+      } catch (error) {
+        throw withoutUrl(error, `following a redirect from ${origin}`);
+      }
       if (!this.allowed(url)) {
-        console.error("[COACH-ARCHIVE] refusing a redirect off the allowlist");
+        const target = new URL(url);
+        console.error(
+          `[COACH-ARCHIVE] refusing a redirect off the allowlist, to ${target.protocol}//${target.host}`,
+        );
         return "untrusted-video-host";
       }
     }
@@ -838,7 +862,7 @@ export class CoachArchiveService {
       console.error(
         "[COACH-ARCHIVE] refusing a video host that resolves to a non-public address",
       );
-      return "untrusted-video-host";
+      return "non-public-video-host";
     }
     return addresses[0];
   }
