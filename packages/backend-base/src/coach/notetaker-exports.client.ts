@@ -296,15 +296,9 @@ export class NotetakerExportsClient implements FirefliesDetailClient {
   }
 }
 
-/**
- * The archive settings for the shadow: video only from the gateway's host, and
- * the export token on requests to that host alone.
- *
- * The archive pins each request to the address it checked and sends only a
- * Host header, so the token is added below that, after the pinning, and only
- * when the request is for the gateway: a redirect elsewhere never carries it
- * (and the allow-list refuses one anyway).
- */
+export const NOTETAKER_STORAGE_HOST =
+  "versemate-notetaker-exports.nyc3.digitaloceanspaces.com";
+
 export function notetakerArchiveDeps(
   cfg: Pick<NotetakerShadowConfig, "host" | "token">,
   delegate: (
@@ -321,7 +315,7 @@ export function notetakerArchiveDeps(
       },
     });
   return {
-    videoHosts: [cfg.host],
+    videoHosts: [cfg.host, NOTETAKER_STORAGE_HOST],
     fetch: (url, init, address) =>
       pinnedFetch(
         url,
