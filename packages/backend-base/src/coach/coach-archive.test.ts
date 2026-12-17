@@ -727,6 +727,79 @@ describe("the recording body is bounded and checked, whatever the headers say", 
   });
 });
 
+describe("a slow recording is retrieved while bytes keep arriving, and a stalled one is given up", () => {
+  beforeEach(clear);
+  afterEach(clear);
+
+  const RECORDING = 1000;
+
+  function paced(
+    chunks: number,
+    everyMs: number,
+    stallAfter = Number.POSITIVE_INFINITY,
+  ): ReadableStream<Uint8Array> {
+    let sent = 0;
+    return new ReadableStream({
+      async pull(controller) {
+        if (sent === stallAfter) return new Promise(() => undefined);
+        if (sent === chunks) return controller.close();
+        await Bun.sleep(everyMs);
+        sent += 1;
+        controller.enqueue(new Uint8Array(RECORDING / chunks));
+      },
+    });
+  }
+
+  function archiveServing(
+    body: () => ReadableStream<Uint8Array>,
+    storage: FakeStorage,
+    timing: { stallTimeoutMs: number; retrievalTimeoutMs: number },
+  ) {
+    return new CoachArchiveService(Database, new FakeClient(detail()), {
+      storage: storage as any,
+      resolve: publicAddress,
+      fetch: async () =>
+        new Response(body(), {
+          headers: { "content-length": String(RECORDING) },
+        }),
+      ...timing,
+    });
+  }
+
+  it("a transfer that outlasts the stall window but never pauses that long is retained", async () => {
+    await seedSession("ff-1");
+    const result = await archiveServing(
+      () => paced(10, 20),
+      new FakeStorage(),
+      { stallTimeoutMs: 100, retrievalTimeoutMs: 5000 },
+    ).retain("ff-1");
+    expect(result).toEqual({ retained: true, recordingBytes: RECORDING });
+  });
+
+  it("a transfer that stops sending is given up after the stall window, and nothing of it is kept", async () => {
+    await seedSession("ff-1");
+    const storage = new FakeStorage();
+    const started = Date.now();
+    const result = await archiveServing(() => paced(10, 1, 3), storage, {
+      stallTimeoutMs: 100,
+      retrievalTimeoutMs: 60_000,
+    }).retain("ff-1");
+    expect(result).toEqual({ retained: false, reason: "retrieval-failed" });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(storage.deleted).toContain(CoachArchiveService.recordingKey("ff-1"));
+  });
+
+  it("a transfer that trickles past the overall ceiling is given up", async () => {
+    await seedSession("ff-1");
+    const result = await archiveServing(
+      () => paced(1000, 5),
+      new FakeStorage(),
+      { stallTimeoutMs: 100, retrievalTimeoutMs: 200 },
+    ).retain("ff-1");
+    expect(result).toEqual({ retained: false, reason: "retrieval-failed" });
+  });
+});
+
 describe("an allowlisted name is resolved, and a private address behind it is refused", () => {
   beforeEach(clear);
   afterEach(clear);

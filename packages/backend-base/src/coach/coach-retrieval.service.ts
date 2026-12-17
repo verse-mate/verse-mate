@@ -39,6 +39,8 @@ export const RETRIEVAL_ATTEMPT_LIMIT = 5;
  */
 export const SWEEP_BATCH_LIMIT = 20;
 
+export const SWEEP_TIME_BUDGET_MS = 20 * 60 * 1000;
+
 export interface PendingReshare {
   sourceSessionId: string;
   coachId: string | null;
@@ -73,6 +75,7 @@ export class CoachRetrievalService {
     private readonly source: "bot" | typeof NOTETAKER_SOURCE = "bot",
     private readonly limit: number = SWEEP_BATCH_LIMIT,
     private readonly shadow: boolean = false,
+    private readonly budgetMs: number = SWEEP_TIME_BUDGET_MS,
   ) {}
 
   /**
@@ -113,7 +116,9 @@ export class CoachRetrievalService {
       failed: 0,
     };
 
+    const started = Date.now();
     for (const session of due) {
+      if (result.attempted > 0 && Date.now() - started >= this.budgetMs) break;
       result.attempted += 1;
 
       // A THROW counts as a failed attempt, exactly like a returned failure.
