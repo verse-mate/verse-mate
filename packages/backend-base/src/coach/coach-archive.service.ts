@@ -469,6 +469,7 @@ export class CoachArchiveService {
           contentType: "video/mp4",
         });
       } catch (error) {
+        await source.cancel().catch(() => undefined);
         await this.storage.deleteObject(recordingKey).catch(() => false);
         if (streamed > limit) return "recording-too-large";
         throw error;
