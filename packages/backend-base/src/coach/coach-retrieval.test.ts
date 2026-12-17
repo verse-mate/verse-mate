@@ -285,3 +285,38 @@ describe("the notetaker shadow is swept apart from the bot", () => {
     ).not.toContain("notetaker:bot_ret2");
   });
 });
+
+describe("a sweep stops starting retrievals once its time budget is spent", () => {
+  beforeEach(clear);
+  afterEach(clear);
+
+  it("the sessions it did not reach are left untouched for the next tick", async () => {
+    await seed("ff-1");
+    await seed("ff-2");
+    await seed("ff-3");
+    const archive = new FakeArchive([]);
+    const svc = new CoachRetrievalService(
+      Database,
+      archive as any,
+      "bot",
+      20,
+      false,
+      0,
+    );
+
+    const result = await svc.sweep();
+
+    expect(archive.calls).toBe(1);
+    expect(result.attempted).toBe(1);
+    const untouched = await conn
+      .selectFrom("coach_intake_sessions")
+      .select(["state", "retry_count"])
+      .where("coach_id", "=", COACH)
+      .where("retry_count", "=", 0)
+      .execute();
+    expect(untouched).toEqual([
+      { state: "observed", retry_count: 0 },
+      { state: "observed", retry_count: 0 },
+    ]);
+  });
+});

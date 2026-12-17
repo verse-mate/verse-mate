@@ -28,11 +28,12 @@ export type RetainFailure =
   | "recording-truncated"
   | "retrieval-failed";
 
-/**
- * How long we will wait for the provider to serve the bytes. Without a deadline
- * a hung provider socket holds the sweep open forever, and the sweep is serial.
- */
-const RETRIEVAL_TIMEOUT_MS = 10 * 60 * 1000;
+const RETRIEVAL_STALL_MS = 2 * 60 * 1000;
+const RETRIEVAL_TIMEOUT_MS = 60 * 60 * 1000;
+
+class RetrievalTimedOut extends Error {}
+
+const mb = (bytes: number) => `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 
 export const MAX_VIDEO_REDIRECTS = 3;
 
@@ -211,6 +212,8 @@ export interface ArchiveDeps {
    * archive accepts. The https and public-address checks apply either way.
    */
   videoHosts?: string[];
+  stallTimeoutMs?: number;
+  retrievalTimeoutMs?: number;
 }
 
 export class CoachArchiveService {
@@ -219,6 +222,8 @@ export class CoachArchiveService {
   private readonly resolve: NonNullable<ArchiveDeps["resolve"]>;
   private readonly maxRecordingBytes: number;
   private readonly videoHosts: string[] | undefined;
+  private readonly stallTimeoutMs: number;
+  private readonly retrievalTimeoutMs: number;
 
   constructor(
     private readonly db: db,
@@ -230,6 +235,8 @@ export class CoachArchiveService {
     this.resolve = deps.resolve ?? systemResolve;
     this.maxRecordingBytes = deps.maxRecordingBytes ?? MAX_RECORDING_BYTES;
     this.videoHosts = deps.videoHosts?.map((h) => h.trim().toLowerCase());
+    this.stallTimeoutMs = deps.stallTimeoutMs ?? RETRIEVAL_STALL_MS;
+    this.retrievalTimeoutMs = deps.retrievalTimeoutMs ?? RETRIEVAL_TIMEOUT_MS;
   }
 
   private allowed(url: string): boolean {
@@ -290,59 +297,14 @@ export class CoachArchiveService {
       return { retained: false, reason: "untrusted-video-host" };
     }
 
-    const fetched = await this.fetchFollowingAllowedRedirects(detail.video_url);
-    if (!(fetched instanceof Response)) {
-      return { retained: false, reason: fetched };
-    }
-    const response = fetched;
-    if (!response.ok || !response.body) {
-      return { retained: false, reason: "retrieval-failed" };
-    }
-
-    const declared = declaredLength(response.headers);
-    if (declared !== null && declared > this.maxRecordingBytes) {
-      await response.body.cancel();
-      return { retained: false, reason: "recording-too-large" };
-    }
-
-    const limit = this.maxRecordingBytes;
-    let streamed = 0;
-    const boxes = new Mp4BoxWalk();
-    const bounded = (response.body as ReadableStream<Uint8Array>).pipeThrough(
-      new TransformStream<Uint8Array, Uint8Array>({
-        transform(chunk, controller) {
-          streamed += chunk.byteLength;
-          if (streamed > limit) controller.error(new RecordingTooLarge());
-          else {
-            if (declared === null) boxes.feed(chunk);
-            controller.enqueue(chunk);
-          }
-        },
-      }),
+    const recordingBytes = await this.retrieveRecording(
+      sourceSessionId,
+      detail.video_url,
     );
-
+    if (typeof recordingBytes !== "number") {
+      return { retained: false, reason: recordingBytes };
+    }
     const recordingKey = CoachArchiveService.recordingKey(sourceSessionId);
-    let recordingBytes: number;
-    try {
-      recordingBytes = await this.storage.putGlobalObjectStream({
-        key: recordingKey,
-        body: bounded,
-        contentType: "video/mp4",
-      });
-    } catch (error) {
-      await this.storage.deleteObject(recordingKey).catch(() => false);
-      if (streamed > limit) {
-        return { retained: false, reason: "recording-too-large" };
-      }
-      throw error;
-    }
-    if (
-      recordingBytes === 0 ||
-      (declared === null ? !boxes.complete() : recordingBytes !== declared)
-    ) {
-      await this.storage.deleteObject(recordingKey).catch(() => false);
-      return { retained: false, reason: "recording-truncated" };
-    }
 
     // The transcript is stored as OUR pseudonymised form, not the provider's
     // payload: the provider's carries speaker names, and open question 4 says
@@ -409,10 +371,102 @@ export class CoachArchiveService {
     return { retained: true, recordingBytes };
   }
 
+  private async retrieveRecording(
+    sourceSessionId: string,
+    videoUrl: string,
+  ): Promise<number | RetainFailure> {
+    const started = Date.now();
+    const abort = new AbortController();
+    let failBody: ((error: Error) => void) | undefined;
+    const giveUp = (why: string) => () => {
+      const error = new RetrievalTimedOut(why);
+      abort.abort(error);
+      failBody?.(error);
+    };
+    const stall = setTimeout(
+      giveUp(`no progress for ${this.stallTimeoutMs / 1000}s`),
+      this.stallTimeoutMs,
+    );
+    const ceiling = setTimeout(
+      giveUp(`not finished after ${this.retrievalTimeoutMs / 1000}s`),
+      this.retrievalTimeoutMs,
+    );
+    const limit = this.maxRecordingBytes;
+    const recordingKey = CoachArchiveService.recordingKey(sourceSessionId);
+    let streamed = 0;
+    let declared: number | null = null;
+    try {
+      const response = await this.fetchFollowingAllowedRedirects(
+        videoUrl,
+        abort.signal,
+      );
+      if (!(response instanceof Response)) return response;
+      if (!response.ok || !response.body) return "retrieval-failed";
+
+      declared = declaredLength(response.headers);
+      if (declared !== null && declared > limit) {
+        await response.body.cancel();
+        return "recording-too-large";
+      }
+
+      const boxes = new Mp4BoxWalk();
+      const known = declared;
+      const bounded = (response.body as ReadableStream<Uint8Array>).pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          start(controller) {
+            failBody = (error) => controller.error(error);
+          },
+          transform(chunk, controller) {
+            stall.refresh();
+            streamed += chunk.byteLength;
+            if (streamed > limit) controller.error(new RecordingTooLarge());
+            else {
+              if (known === null) boxes.feed(chunk);
+              controller.enqueue(chunk);
+            }
+          },
+        }),
+      );
+
+      let recordingBytes: number;
+      try {
+        recordingBytes = await this.storage.putGlobalObjectStream({
+          key: recordingKey,
+          body: bounded,
+          contentType: "video/mp4",
+        });
+      } catch (error) {
+        await this.storage.deleteObject(recordingKey).catch(() => false);
+        if (streamed > limit) return "recording-too-large";
+        throw error;
+      }
+      if (
+        recordingBytes === 0 ||
+        (known === null ? !boxes.complete() : recordingBytes !== known)
+      ) {
+        await this.storage.deleteObject(recordingKey).catch(() => false);
+        return "recording-truncated";
+      }
+      console.log(
+        `[COACH-ARCHIVE] ${sourceSessionId}: stored ${mb(recordingBytes)} in ${Math.round((Date.now() - started) / 1000)}s`,
+      );
+      return recordingBytes;
+    } catch (error) {
+      if (!(abort.signal.reason instanceof RetrievalTimedOut)) throw error;
+      console.error(
+        `[COACH-ARCHIVE] ${sourceSessionId}: recording retrieval given up, ${abort.signal.reason.message} (${mb(streamed)}${declared === null ? "" : ` of ${mb(declared)}`} in ${Math.round((Date.now() - started) / 1000)}s)`,
+      );
+      return "retrieval-failed";
+    } finally {
+      clearTimeout(stall);
+      clearTimeout(ceiling);
+    }
+  }
+
   private async fetchFollowingAllowedRedirects(
     first: string,
+    signal: AbortSignal,
   ): Promise<Response | RetainFailure> {
-    const signal = AbortSignal.timeout(RETRIEVAL_TIMEOUT_MS);
     let url = first;
     for (let hop = 0; hop <= MAX_VIDEO_REDIRECTS; hop += 1) {
       const address = await this.publicAddress(url);
