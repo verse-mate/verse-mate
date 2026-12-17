@@ -382,7 +382,7 @@ coachIntakeWorker.on("completed", (job) => {
     ? ` live: observed=${r.live.observed} waiting=${r.live.waitingForNotetaker} alerted=${r.live.alerted}`
     : "";
   const shadowLine = r?.notetaker
-    ? ` notetaker: observed=${r.notetaker.observed} scored=${r.notetaker.scored} scoringFailed=${r.notetaker.scoringFailed}`
+    ? ` notetaker: observed=${r.notetaker.observed} scoringInBatch=${r.notetaker.scoringInBatch} scored=${r.notetaker.scored} scoringFailed=${r.notetaker.scoringFailed}`
     : "";
   const shadow = `${liveLine}${shadowLine}`;
   if (r?.skipped) {
