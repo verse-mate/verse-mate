@@ -599,6 +599,7 @@ describe("the shadow's archive fetches video from the gateway only, with the tok
       "https://93.184.216.34/exports/bot_ArchiveT/recording.mp4",
     );
     expect(calls[0].headers).toEqual({
+      range: "bytes=0-0",
       host: "notetaker.example",
       authorization: `Bearer ${TOKEN}`,
     });

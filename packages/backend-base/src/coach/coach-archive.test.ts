@@ -11,8 +11,8 @@ import { db as Database } from "database";
 
 import {
   CoachArchiveService,
+  MAX_CHUNK_ATTEMPTS,
   MAX_RECORDING_BYTES,
-  MAX_RETRIEVAL_RESUMES,
   MAX_VIDEO_REDIRECTS,
   isAllowedVideoUrl,
   pinnedFetch,
@@ -124,6 +124,37 @@ class FakeStorage {
   async deleteObject(key: string): Promise<boolean> {
     this.deleted.push(key);
     return true;
+  }
+  multipart: Array<{
+    key: string;
+    parts: Map<number, Uint8Array>;
+    completed: Uint8Array | null;
+    aborted: boolean;
+  }> = [];
+  async startGlobalMultipart({ key }: { key: string; contentType?: string }) {
+    const upload = {
+      key,
+      parts: new Map<number, Uint8Array>(),
+      completed: null as Uint8Array | null,
+      aborted: false,
+    };
+    this.multipart.push(upload);
+    return {
+      uploadPart: async (n: number, bytes: ArrayBuffer | Uint8Array) => {
+        upload.parts.set(n, new Uint8Array(bytes));
+      },
+      complete: async () => {
+        const numbers = [...upload.parts.keys()].sort((a, b) => a - b);
+        const all = Buffer.concat(
+          numbers.map((n) => upload.parts.get(n) ?? new Uint8Array()),
+        );
+        upload.completed = new Uint8Array(all);
+        return all.byteLength;
+      },
+      abort: async () => {
+        upload.aborted = true;
+      },
+    };
   }
 }
 
@@ -607,7 +638,6 @@ describe("the recording body is bounded and checked, whatever the headers say", 
       storage: storage as any,
       resolve: publicAddress,
       fetch: async () => response(),
-      resumeDelayMs: 0,
       ...(maxRecordingBytes === undefined ? {} : { maxRecordingBytes }),
     });
   }
@@ -791,25 +821,10 @@ describe("a slow recording is retrieved while bytes keep arriving, and a stalled
     return new CoachArchiveService(Database, new FakeClient(detail()), {
       storage: storage as any,
       resolve: publicAddress,
-      fetch: async (_url, init) => {
-        const range = (init.headers as Record<string, string> | undefined)
-          ?.range;
-        if (range === undefined)
-          return new Response(body(), {
-            headers: { "content-length": String(RECORDING) },
-          });
-        const from = Number(range.slice("bytes=".length, -1));
-        const silent = new ReadableStream<Uint8Array>({
-          pull: () => new Promise(() => undefined),
-        });
-        return new Response(silent, {
-          status: 206,
-          headers: {
-            "content-range": `bytes ${from}-${RECORDING - 1}/${RECORDING}`,
-          },
-        });
-      },
-      resumeDelayMs: 0,
+      fetch: async () =>
+        new Response(body(), {
+          headers: { "content-length": String(RECORDING) },
+        }),
       ...timing,
     });
   }
@@ -864,172 +879,237 @@ describe("a slow recording is retrieved while bytes keep arriving, and a stalled
   });
 });
 
-describe("a recording whose connection drops mid-transfer resumes from the byte it reached", () => {
+describe("a recording from a provider that serves byte ranges is fetched in parallel chunks", () => {
   beforeEach(clear);
   afterEach(clear);
 
-  const RECORDING = 1000;
+  const RECORDING = 1050;
+  const CHUNK = 100;
   const bytes = Uint8Array.from({ length: RECORDING }, (_, i) => i % 251);
 
-  function leg(
-    from: number,
-    chunk: number,
-    end: "close" | "drop" | "stall",
-    upTo = RECORDING,
-  ): ReadableStream<Uint8Array> {
-    let at = from;
-    return new ReadableStream({
-      pull(controller) {
-        if (at >= upTo) {
-          if (end === "drop") return controller.error(new Error("ECONNRESET"));
-          if (end === "stall") return new Promise(() => undefined);
-          return controller.close();
-        }
-        controller.enqueue(bytes.slice(at, Math.min(at + chunk, upTo)));
-        at += chunk;
-      },
-    });
+  type Fault =
+    | "drop"
+    | "stall"
+    | "short"
+    | "whole"
+    | "elsewhere"
+    | "busy"
+    | "unknown-total"
+    | undefined;
+
+  function gateway(
+    fault: (range: string, nth: number) => Fault = () => undefined,
+  ) {
+    const requested: string[] = [];
+    let inFlight = 0;
+    let peak = 0;
+    const seen = new Map<string, number>();
+    const serve = (range: string): Response => {
+      const nth = (seen.get(range) ?? 0) + 1;
+      seen.set(range, nth);
+      const [from, to] = range.slice("bytes=".length).split("-").map(Number);
+      const what = fault(range, nth);
+      if (what === "busy") return new Response("busy", { status: 503 });
+      if (what === "unknown-total")
+        return new Response(bytes.slice(0, 1), {
+          status: 206,
+          headers: { "content-range": "bytes 0-0/*" },
+        });
+      if (what === "whole")
+        return new Response(bytes.slice(), {
+          headers: { "content-length": String(RECORDING) },
+        });
+      const end = Math.min(to, RECORDING - 1);
+      const body = bytes.slice(from, end + 1);
+      let sent = false;
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      const stream = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          await Bun.sleep(1);
+          if (!sent) {
+            sent = true;
+            const cut = what === "drop" || what === "stall" || what === "short";
+            controller.enqueue(
+              cut ? body.slice(0, Math.max(1, body.length >> 1)) : body,
+            );
+            return;
+          }
+          inFlight -= 1;
+          if (what === "drop") return controller.error(new Error("ECONNRESET"));
+          if (what === "stall") return new Promise(() => undefined);
+          controller.close();
+        },
+        cancel() {
+          inFlight -= 1;
+        },
+      });
+      return new Response(stream, {
+        status: 206,
+        headers: {
+          "content-range": `bytes ${what === "elsewhere" ? 0 : from}-${end}/${RECORDING}`,
+          etag: '"v1"',
+        },
+      });
+    };
+    const fetch = async (_url: string, init: RequestInit) => {
+      const headers = (init.headers ?? {}) as Record<string, string>;
+      requested.push(headers.range ?? "whole");
+      if (headers.range === undefined)
+        return new Response(bytes.slice(), {
+          headers: { "content-length": String(RECORDING) },
+        });
+      if (headers.range !== "bytes=0-0")
+        expect(headers["if-range"]).toBe('"v1"');
+      return serve(headers.range);
+    };
+    return { fetch, requested, peak: () => peak };
   }
 
-  function archiveServing(
-    answer: (range: string | undefined) => Response,
-    requested: Array<string | undefined>,
+  function archiveWith(
+    fetch: ReturnType<typeof gateway>["fetch"],
+    storage = new FakeStorage(),
   ) {
-    const stored: Uint8Array[] = [];
-    const storage = new FakeStorage();
-    storage.putGlobalObjectStream = async ({ body }) => {
-      const all = new Uint8Array(await new Response(body).arrayBuffer());
-      stored.push(all);
-      return all.byteLength;
-    };
     const archive = new CoachArchiveService(
       Database,
       new FakeClient(detail()),
       {
         storage: storage as any,
         resolve: publicAddress,
-        fetch: async (_url, init) => {
-          const range = (init.headers as Record<string, string> | undefined)
-            ?.range;
-          requested.push(range);
-          return answer(range);
-        },
+        fetch,
+        chunkBytes: CHUNK,
+        concurrency: 3,
         stallTimeoutMs: 100,
         retrievalTimeoutMs: 5000,
-        resumeDelayMs: 0,
+        retryDelayMs: 0,
       },
     );
-    return { archive, stored, storage };
+    return { archive, storage };
   }
 
-  const partial = (from: number, body: ReadableStream<Uint8Array>) =>
-    new Response(body, {
-      status: 206,
-      headers: {
-        "content-length": String(RECORDING - from),
-        "content-range": `bytes ${from}-${RECORDING - 1}/${RECORDING}`,
-      },
-    });
+  const chunkRanges = Array.from(
+    { length: Math.ceil(RECORDING / CHUNK) },
+    (_, i) => `bytes=${i * CHUNK}-${Math.min((i + 1) * CHUNK, RECORDING) - 1}`,
+  );
 
-  const whole = (body: ReadableStream<Uint8Array>) =>
-    new Response(body, {
-      headers: { "content-length": String(RECORDING) },
-    });
+  it("the chunks cover the file exactly, with no gap or overlap, each one a part, at most the set number at once", async () => {
+    await seedSession("ff-1");
+    const g = gateway();
+    const { archive, storage } = archiveWith(g.fetch);
+    const result = await archive.retain("ff-1");
+    expect(result).toEqual({ retained: true, recordingBytes: RECORDING });
+    expect(g.requested[0]).toBe("bytes=0-0");
+    expect(g.requested.slice(1).sort()).toEqual([...chunkRanges].sort());
+    const [upload] = storage.multipart;
+    expect([...upload.parts.keys()].sort((a, b) => a - b)).toEqual(
+      chunkRanges.map((_, i) => i + 1),
+    );
+    expect(upload.parts.get(11)?.byteLength).toBe(50);
+    expect(upload.completed).toEqual(bytes);
+    expect(storage.puts.map((p) => p.contentType)).not.toContain("video/mp4");
+    expect(g.peak()).toBeLessThanOrEqual(3);
+  });
 
-  for (const end of ["drop", "stall", "close"] as const)
-    it(`a connection that ends in a ${end} at byte 300 is resumed there, and the stored recording is whole`, async () => {
+  for (const fault of ["drop", "stall", "short"] as const)
+    it(`a chunk whose connection ends in a ${fault} is resumed from the byte it reached, within its own range`, async () => {
       await seedSession("ff-1");
-      const requested: Array<string | undefined> = [];
-      const { archive, stored } = archiveServing(
-        (range) =>
-          range === undefined
-            ? whole(leg(0, 100, end, 300))
-            : partial(300, leg(300, 100, "close")),
-        requested,
+      const g = gateway((range, nth) =>
+        range === "bytes=300-399" && nth === 1 ? fault : undefined,
       );
+      const { archive, storage } = archiveWith(g.fetch);
       const result = await archive.retain("ff-1");
       expect(result).toEqual({ retained: true, recordingBytes: RECORDING });
-      expect(requested).toEqual([undefined, "bytes=300-"]);
-      expect(stored[0]).toEqual(bytes);
+      expect(g.requested).toContain("bytes=350-399");
+      expect(g.requested).toHaveLength(1 + chunkRanges.length + 1);
+      expect(storage.multipart[0].completed).toEqual(bytes);
     });
 
-  it("a provider that answers a resume with the whole file again leaves the recording truncated, and nothing of it is kept", async () => {
+  it("a chunk whose connection drops again and again while still delivering bytes is carried to its end", async () => {
     await seedSession("ff-1");
-    const requested: Array<string | undefined> = [];
-    const { archive, storage } = archiveServing(
-      () => whole(leg(0, 100, "drop", 300)),
-      requested,
+    const g = gateway((range) =>
+      range.startsWith("bytes=3") ? "drop" : undefined,
     );
-    const result = await archive.retain("ff-1");
-    expect(result).toEqual({ retained: false, reason: "recording-truncated" });
-    expect(requested).toEqual([undefined, "bytes=300-"]);
-    expect(storage.deleted).toContain(CoachArchiveService.recordingKey("ff-1"));
-  });
-
-  it("a resume that starts at the wrong byte is refused, and nothing of it is kept", async () => {
-    await seedSession("ff-1");
-    const requested: Array<string | undefined> = [];
-    const { archive, storage } = archiveServing(
-      (range) =>
-        range === undefined
-          ? whole(leg(0, 100, "drop", 300))
-          : partial(0, leg(0, 100, "close")),
-      requested,
-    );
-    const result = await archive.retain("ff-1");
-    expect(result).toEqual({ retained: false, reason: "recording-truncated" });
-    expect(storage.deleted).toContain(CoachArchiveService.recordingKey("ff-1"));
-  });
-
-  it("a resume answered by a temporary server error is tried again", async () => {
-    await seedSession("ff-1");
-    const requested: Array<string | undefined> = [];
-    let resumes = 0;
-    const { archive, stored } = archiveServing((range) => {
-      if (range === undefined) return whole(leg(0, 100, "drop", 300));
-      resumes += 1;
-      return resumes === 1
-        ? new Response("busy", { status: 503 })
-        : partial(300, leg(300, 100, "close"));
-    }, requested);
+    const { archive, storage } = archiveWith(g.fetch);
     const result = await archive.retain("ff-1");
     expect(result).toEqual({ retained: true, recordingBytes: RECORDING });
-    expect(requested).toEqual([undefined, "bytes=300-", "bytes=300-"]);
-    expect(stored[0]).toEqual(bytes);
+    expect(
+      g.requested.filter((r) => r.startsWith("bytes=3")).length,
+    ).toBeGreaterThan(MAX_CHUNK_ATTEMPTS);
+    expect(storage.multipart[0].completed).toEqual(bytes);
   });
 
-  it("a connection that drops again and again while still delivering bytes is carried to the end", async () => {
+  it("a chunk answered by a temporary server error is asked again", async () => {
     await seedSession("ff-1");
-    const requested: Array<string | undefined> = [];
-    const { archive, stored } = archiveServing((range) => {
-      const from = range === undefined ? 0 : Number(range.slice(6, -1));
-      const leg100 = leg(from, 100, "drop", from + 100);
-      return range === undefined ? whole(leg100) : partial(from, leg100);
-    }, requested);
+    const g = gateway((range, nth) =>
+      range === "bytes=600-699" && nth === 1 ? "busy" : undefined,
+    );
+    const { archive, storage } = archiveWith(g.fetch);
     const result = await archive.retain("ff-1");
     expect(result).toEqual({ retained: true, recordingBytes: RECORDING });
-    expect(requested.length).toBe(RECORDING / 100);
-    expect(stored[0]).toEqual(bytes);
+    expect(g.requested.filter((r) => r === "bytes=600-699")).toHaveLength(2);
+    expect(storage.multipart[0].completed).toEqual(bytes);
   });
 
-  it("resumes that bring no bytes are given up after a bounded number in a row", async () => {
+  it("a chunk that keeps failing without progress is given up, and the upload is aborted", async () => {
     await seedSession("ff-1");
-    const requested: Array<string | undefined> = [];
-    const { archive } = archiveServing(
-      (range) =>
-        range === undefined
-          ? whole(leg(0, 100, "drop", 300))
-          : partial(300, leg(300, 100, "drop", 300)),
-      requested,
+    const g = gateway((range) =>
+      range === "bytes=500-599" ? "busy" : undefined,
     );
+    const { archive, storage } = archiveWith(g.fetch);
     const result = await archive.retain("ff-1");
     expect(result).toEqual({ retained: false, reason: "retrieval-failed" });
-    expect(requested.length).toBe(1 + MAX_RETRIEVAL_RESUMES);
+    expect(g.requested.filter((r) => r === "bytes=500-599")).toHaveLength(
+      MAX_CHUNK_ATTEMPTS,
+    );
+    expect(storage.multipart[0].aborted).toBe(true);
+    expect(storage.multipart[0].completed).toBeNull();
   });
 
-  it("a resume asks for the same file the transfer started with", async () => {
+  for (const fault of ["whole", "elsewhere"] as const)
+    it(`a chunk answered with ${fault === "whole" ? "the whole file" : "another range"} leaves the recording truncated, and the upload is aborted`, async () => {
+      await seedSession("ff-1");
+      const g = gateway((range) =>
+        range === "bytes=700-799" ? fault : undefined,
+      );
+      const { archive, storage } = archiveWith(g.fetch);
+      const result = await archive.retain("ff-1");
+      expect(result).toEqual({
+        retained: false,
+        reason: "recording-truncated",
+      });
+      expect(storage.multipart[0].aborted).toBe(true);
+    });
+
+  it("a provider that answers the range probe with the whole file is read as one stream", async () => {
     await seedSession("ff-1");
-    const sent: Array<Record<string, string> | undefined> = [];
+    const g = gateway(() => "whole");
+    const { archive, storage } = archiveWith(g.fetch);
+    const result = await archive.retain("ff-1");
+    expect(result).toEqual({ retained: true, recordingBytes: RECORDING });
+    expect(g.requested).toEqual(["bytes=0-0"]);
+    expect(storage.multipart).toEqual([]);
+    expect(storage.puts).toContainEqual({
+      key: CoachArchiveService.recordingKey("ff-1"),
+      bytes: RECORDING,
+      contentType: "video/mp4",
+    });
+  });
+
+  it("a range probe answered without a known total is read again as one stream", async () => {
+    await seedSession("ff-1");
+    const g = gateway((range) =>
+      range === "bytes=0-0" ? "unknown-total" : undefined,
+    );
+    const { archive, storage } = archiveWith(g.fetch);
+    const result = await archive.retain("ff-1");
+    expect(result).toEqual({ retained: true, recordingBytes: RECORDING });
+    expect(g.requested).toEqual(["bytes=0-0", "whole"]);
+    expect(storage.multipart).toEqual([]);
+  });
+
+  it("a recording over the bound is refused from the probe, before any chunk is fetched", async () => {
+    await seedSession("ff-1");
+    const g = gateway();
     const storage = new FakeStorage();
     const result = await new CoachArchiveService(
       Database,
@@ -1037,27 +1117,14 @@ describe("a recording whose connection drops mid-transfer resumes from the byte 
       {
         storage: storage as any,
         resolve: publicAddress,
-        fetch: async (_url, init) => {
-          const headers = init.headers as Record<string, string> | undefined;
-          sent.push(headers);
-          if (headers?.range === undefined)
-            return new Response(leg(0, 100, "drop", 300), {
-              headers: {
-                "content-length": String(RECORDING),
-                etag: '"v1"',
-              },
-            });
-          return headers["if-range"] === '"v1"'
-            ? partial(300, leg(300, 100, "close"))
-            : whole(leg(0, 100, "close"));
-        },
-        stallTimeoutMs: 100,
-        retrievalTimeoutMs: 5000,
-        resumeDelayMs: 0,
+        fetch: g.fetch,
+        chunkBytes: CHUNK,
+        maxRecordingBytes: RECORDING - 1,
       },
     ).retain("ff-1");
-    expect(result).toEqual({ retained: true, recordingBytes: RECORDING });
-    expect(sent[1]).toEqual({ range: "bytes=300-", "if-range": '"v1"' });
+    expect(result).toEqual({ retained: false, reason: "recording-too-large" });
+    expect(g.requested).toEqual(["bytes=0-0"]);
+    expect(storage.multipart).toEqual([]);
   });
 });
 
