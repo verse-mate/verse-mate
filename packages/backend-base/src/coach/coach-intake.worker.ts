@@ -19,8 +19,10 @@ import {
 import { CoachIntakeService } from "./coach-intake.service";
 import { alertNotetakerFailures } from "./coach-notetaker-alert.service";
 import { CoachNotetakerIntakeService } from "./coach-notetaker-intake.service";
-import { startNotetakerRetrieval } from "./coach-notetaker-retrieval.queue";
-import { liveCopiesPending } from "./coach-notetaker-retrieval.worker";
+import {
+  liveCopiesPending,
+  startNotetakerRetrieval,
+} from "./coach-notetaker-retrieval.queue";
 import {
   CoachPipelineService,
   type PipelineResult,
@@ -47,10 +49,6 @@ import {
 import type { CoachReportsWriter } from "./repository/coach-reports.repository";
 
 /**
- * Recordings the shadow fetches per tick, against the bot's 20. Each can take
- * minutes from the gateway, and one tick runs at a time.
- */
-/**
  * The coaching pipeline's clock (change: port-coach-pipeline, task 4.3).
  *
  * This replaces the 30-minute systemd timer on the retired host, and it is the
@@ -71,7 +69,6 @@ import type { CoachReportsWriter } from "./repository/coach-reports.repository";
  * 1 and 2 and stopped, so scoring, publishing, delivery and frame extraction
  * were unreachable code and recordings were retrieved, stored and paid for
  * without a report ever being produced.
- *
  */
 
 export interface CoachIntakeRunResult {
@@ -241,14 +238,6 @@ export async function runCoachIntakeTick(
       console.error("[COACH-INTAKE] retrieval phase failed:", error);
     }
   }
-  const retrieveNotetakerCopies = async () => {
-    try {
-      await startRetrieval();
-    } catch (error) {
-      console.error("[COACH-NOTETAKER] could not start retrieval:", error);
-    }
-  };
-  if (gateway) await retrieveNotetakerCopies();
   await reconcile();
 
   const mailer = new EmailNotificationConsumer();
@@ -289,7 +278,6 @@ export async function runCoachIntakeTick(
     } catch (error) {
       console.error("[COACH-NOTETAKER-SHADOW] poll phase failed:", error);
     }
-    await retrieveNotetakerCopies();
     try {
       // No mailer: this run sends nothing whatever it scores.
       shadowScored = await pipelineFor(exportsClient, null).run({
@@ -297,6 +285,14 @@ export async function runCoachIntakeTick(
       });
     } catch (error) {
       console.error("[COACH-NOTETAKER-SHADOW] pipeline phase failed:", error);
+    }
+  }
+
+  if (gateway || shadow) {
+    try {
+      await startRetrieval();
+    } catch (error) {
+      console.error("[COACH-NOTETAKER] could not start retrieval:", error);
     }
   }
 

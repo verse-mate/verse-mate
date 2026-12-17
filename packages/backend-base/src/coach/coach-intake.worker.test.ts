@@ -13,6 +13,10 @@ import {
 } from "./coach-intake.worker";
 import { NOTETAKER_URL } from "./coach-notetaker";
 import {
+  COACH_NOTETAKER_RETRIEVAL_JOB,
+  COACH_NOTETAKER_RETRIEVAL_JOB_OPTIONS,
+} from "./coach-notetaker-retrieval.queue";
+import {
   COACH_NOTETAKER_RETRIEVAL_WORKER_OPTIONS,
   NOTETAKER_SWEEP_LIMIT,
   coachNotetakerRetrievalWorker,
@@ -105,6 +109,14 @@ describe("the pipeline's clock lives inside VerseMate", () => {
     expect(COACH_NOTETAKER_RETRIEVAL_WORKER_OPTIONS).toEqual({
       autorun: false,
       concurrency: 1,
+    });
+  });
+
+  it("a retrieval start while one is waiting or running adds nothing, and a finished one leaves no trace that would swallow the next start", () => {
+    expect(COACH_NOTETAKER_RETRIEVAL_JOB_OPTIONS).toEqual({
+      jobId: COACH_NOTETAKER_RETRIEVAL_JOB,
+      removeOnComplete: true,
+      removeOnFail: true,
     });
   });
 
@@ -208,8 +220,8 @@ describe("the pipeline's clock lives inside VerseMate", () => {
         expect(log).toEqual([
           "pipeline:leaders",
           "notetaker:list",
-          "retrieval:start",
           "pipeline:only",
+          "retrieval:start",
         ]);
         log.length = 0;
         const retrieval = await runNotetakerRetrieval(() => gateway);

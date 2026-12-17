@@ -320,3 +320,38 @@ describe("a sweep stops starting retrievals once its time budget is spent", () =
     ]);
   });
 });
+
+describe("a copy superseded while its retrieval runs keeps what the reconcile wrote", () => {
+  beforeEach(clear);
+  afterEach(clear);
+
+  it("its failed last attempt neither fails it nor asks anyone to re-share", async () => {
+    await seed("ff-head", { state: "retained" });
+    await seed("ff-1", {
+      state: "held",
+      retry_count: RETRIEVAL_ATTEMPT_LIMIT - 1,
+    });
+    const archive = {
+      retain: async (): Promise<RetainResult> => {
+        await conn
+          .updateTable("coach_intake_sessions")
+          .set({
+            state: "duplicate",
+            superseded_from: "held",
+            duplicate_of: "ff-head",
+            fallback_of: "ff-head",
+          })
+          .where("source_session_id", "=", "ff-1")
+          .execute();
+        return { retained: false, reason: "retrieval-failed" };
+      },
+    };
+
+    await new CoachRetrievalService(Database, archive).sweep();
+
+    const r = await row("ff-1");
+    expect(r.state).toBe("duplicate");
+    expect(r.retry_count).toBe(RETRIEVAL_ATTEMPT_LIMIT - 1);
+    expect(r.reshare_requested_at).toBeNull();
+  });
+});

@@ -6,6 +6,7 @@ import { CoachArchiveService } from "./coach-archive.service";
 import {
   COACH_NOTETAKER_RETRIEVAL_QUEUE,
   type CoachNotetakerRetrievalJobData,
+  liveCopiesPending,
 } from "./coach-notetaker-retrieval.queue";
 import {
   CoachRetrievalService,
@@ -23,18 +24,6 @@ import {
 } from "./notetaker-exports.client";
 
 export const NOTETAKER_SWEEP_LIMIT = 3;
-
-export async function liveCopiesPending(): Promise<boolean> {
-  const row = await Database.getOrCreateConnection()
-    .selectFrom("coach_intake_sessions")
-    .select("source_session_id")
-    .where("source", "=", NOTETAKER_SOURCE)
-    .where("shadow", "=", false)
-    .where("state", "in", ["observed", "held", "retained"])
-    .limit(1)
-    .executeTakeFirst();
-  return row !== undefined;
-}
 
 export interface NotetakerRetrievalResult {
   live?: SweepResult;
