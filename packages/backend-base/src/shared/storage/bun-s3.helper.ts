@@ -63,8 +63,19 @@ const S3_MAX_PARTS = 10_000;
  */
 const MULTIPART_URL_LIFETIME_SECONDS = 6 * 60 * 60;
 
+const MULTIPART_CALL_TIMEOUT_MS = 10 * 60 * 1000;
+
 export const MAX_STREAMED_OBJECT_BYTES =
   MULTIPART_PART_SIZE_BYTES * S3_MAX_PARTS;
+
+export interface MultipartUpload {
+  uploadPart(
+    partNumber: number,
+    bytes: ArrayBuffer | Uint8Array,
+  ): Promise<void>;
+  complete(): Promise<number>;
+  abort(): Promise<void>;
+}
 
 /**
  * Bun-native S3 helper.
@@ -108,19 +119,10 @@ export class BunS3Helper {
     this.bucket = bucket;
   }
 
-  /**
-   * Upload a stream as a multipart object, returning the byte count written.
-   *
-   * The whole object never sits in memory, which is the difference between
-   * staging a session recording and OOM-ing the container on one. Also lifts
-   * the ceiling from S3's 5 GB single-PUT limit to
-   * `MAX_STREAMED_OBJECT_BYTES`.
-   */
-  async putObjectStream(
+  async startMultipart(
     key: string,
-    body: ReadableStream<Uint8Array>,
     contentType?: string,
-  ): Promise<number> {
+  ): Promise<MultipartUpload> {
     const presigned = this.client.presign(key, {
       method: "PUT",
       expiresIn: MULTIPART_URL_LIFETIME_SECONDS,
@@ -129,17 +131,21 @@ export class BunS3Helper {
       method: string,
       query: Record<string, string>,
       init: {
-        body?: ArrayBuffer | string;
+        body?: ArrayBuffer | Uint8Array | string;
         headers?: Record<string, string>;
       } = {},
     ) => {
       const response = await this.send(
         signPresigned(presigned, method, query, this.secretAccessKey),
-        { method, ...init },
+        {
+          method,
+          ...init,
+          signal: AbortSignal.timeout(MULTIPART_CALL_TIMEOUT_MS),
+        } as RequestInit,
       );
       if (!response.ok)
         throw new InternalServerError(
-          `Bun S3 putObjectStream ${method} for ${key} answered ${response.status}`,
+          `Bun S3 multipart ${method} for ${key} answered ${response.status}`,
         );
       return response;
     };
@@ -154,28 +160,80 @@ export class BunS3Helper {
     const uploadId = /<UploadId>([^<]+)<\/UploadId>/.exec(created)?.[1];
     if (!uploadId)
       throw new InternalServerError(
-        `Bun S3 putObjectStream got no upload id for ${key}`,
+        `Bun S3 multipart got no upload id for ${key}`,
       );
 
-    const etags: string[] = [];
-    const uploadPart = async (bytes: ArrayBuffer) => {
-      const response = await call(
-        "PUT",
-        {
-          partNumber: String(etags.length + 1),
-          uploadId,
-        },
-        { body: bytes },
-      );
-      etags.push(response.headers.get("etag") ?? "");
+    const parts = new Map<number, { etag: string; bytes: number }>();
+    return {
+      uploadPart: async (partNumber, bytes) => {
+        if (
+          !Number.isInteger(partNumber) ||
+          partNumber < 1 ||
+          partNumber > S3_MAX_PARTS
+        )
+          throw new InternalServerError(
+            `Bun S3 multipart part ${partNumber} for ${key} is out of range`,
+          );
+        const response = await call(
+          "PUT",
+          { partNumber: String(partNumber), uploadId },
+          { body: bytes },
+        );
+        parts.set(partNumber, {
+          etag: response.headers.get("etag") ?? "",
+          bytes: bytes.byteLength,
+        });
+      },
+      complete: async () => {
+        const numbers = [...parts.keys()].sort((a, b) => a - b);
+        if (numbers.some((n, i) => n !== i + 1))
+          throw new InternalServerError(
+            `Bun S3 multipart for ${key} is missing a part: has ${numbers.join(",")}`,
+          );
+        const xml = numbers
+          .map(
+            (n) =>
+              `<Part><PartNumber>${n}</PartNumber><ETag>${parts.get(n)?.etag}</ETag></Part>`,
+          )
+          .join("");
+        await call(
+          "POST",
+          { uploadId },
+          {
+            body: `<CompleteMultipartUpload>${xml}</CompleteMultipartUpload>`,
+            headers: { "content-type": "application/xml" },
+          },
+        );
+        return numbers.reduce((sum, n) => sum + (parts.get(n)?.bytes ?? 0), 0);
+      },
+      abort: async () => {
+        await call("DELETE", { uploadId }).catch(() => undefined);
+      },
     };
+  }
 
+  /**
+   * Upload a stream as a multipart object, returning the byte count written.
+   *
+   * The whole object never sits in memory, which is the difference between
+   * staging a session recording and OOM-ing the container on one. Also lifts
+   * the ceiling from S3's 5 GB single-PUT limit to
+   * `MAX_STREAMED_OBJECT_BYTES`.
+   */
+  async putObjectStream(
+    key: string,
+    body: ReadableStream<Uint8Array>,
+    contentType?: string,
+  ): Promise<number> {
     const reader = body.getReader();
-    const buffer = new ArrayBuffer(this.partSize);
-    const part = new Uint8Array(buffer);
-    let filled = 0;
-    let written = 0;
+    let upload: MultipartUpload | undefined;
     try {
+      upload = await this.startMultipart(key, contentType);
+      const buffer = new ArrayBuffer(this.partSize);
+      const part = new Uint8Array(buffer);
+      let filled = 0;
+      let written = 0;
+      let partNumber = 0;
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -191,31 +249,19 @@ export class BunS3Helper {
           filled += take;
           at += take;
           if (filled === this.partSize) {
-            await uploadPart(buffer.slice(0));
+            partNumber += 1;
+            await upload.uploadPart(partNumber, buffer.slice(0));
             filled = 0;
           }
         }
       }
-      if (filled > 0 || etags.length === 0)
-        await uploadPart(buffer.slice(0, filled));
-      const parts = etags
-        .map(
-          (etag, i) =>
-            `<Part><PartNumber>${i + 1}</PartNumber><ETag>${etag}</ETag></Part>`,
-        )
-        .join("");
-      await call(
-        "POST",
-        { uploadId },
-        {
-          body: `<CompleteMultipartUpload>${parts}</CompleteMultipartUpload>`,
-          headers: { "content-type": "application/xml" },
-        },
-      );
+      if (filled > 0 || partNumber === 0)
+        await upload.uploadPart(partNumber + 1, buffer.slice(0, filled));
+      await upload.complete();
       return written;
     } catch (error) {
       await reader.cancel().catch(() => undefined);
-      await call("DELETE", { uploadId }).catch(() => undefined);
+      await upload?.abort();
       if (error instanceof InternalServerError) throw error;
       throw new InternalServerError(
         `Bun S3 putObjectStream failed: ${error instanceof Error ? error.message : String(error)}`,

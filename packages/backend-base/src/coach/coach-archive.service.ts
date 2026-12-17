@@ -3,6 +3,7 @@ import { BlockList, isIP } from "node:net";
 import { sql } from "kysely";
 
 import type { db } from "../shared/shared.plugin";
+import { MULTIPART_PART_SIZE_BYTES } from "../shared/storage/bun-s3.helper";
 import { ObjectStorageService } from "../shared/storage/storage.service";
 import { lockMeetings } from "./coach-class-meeting";
 import { headCopy } from "./coach-session-state";
@@ -51,17 +52,54 @@ function resumeValidator(headers: Headers): string | null {
   return etag && !etag.startsWith("W/") ? etag : null;
 }
 
-export const MAX_RETRIEVAL_RESUMES = 5;
+export const RETRIEVAL_CHUNK_BYTES = MULTIPART_PART_SIZE_BYTES;
 
-const RESUME_DELAY_MS = 5000;
+export const RETRIEVAL_CONCURRENCY = 6;
 
-function resumedFrom(headers: Headers, total: number): number | null {
+export const MAX_CHUNK_ATTEMPTS = 5;
+
+const RETRY_DELAY_MS = 5000;
+
+const MAX_PART_UPLOADS = 3;
+
+interface ByteRange {
+  start: number;
+  end: number;
+  total: number;
+}
+
+function contentRange(headers: Headers): ByteRange | null {
   const range = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(
     headers.get("content-range")?.trim() ?? "",
   );
-  if (!range || Number(range[2]) !== total - 1 || Number(range[3]) !== total)
-    return null;
-  return Number(range[1]);
+  return range
+    ? {
+        start: Number(range[1]),
+        end: Number(range[2]),
+        total: Number(range[3]),
+      }
+    : null;
+}
+
+function stallGuard(parent: AbortSignal, ms: number, onStall: () => void) {
+  const own = new AbortController();
+  const timer = setTimeout(() => {
+    own.abort(new Error(`no progress for ${ms / 1000}s`));
+    onStall();
+  }, ms);
+  return {
+    signal: AbortSignal.any([parent, own.signal]),
+    touch: () => timer.refresh(),
+    done: () => clearTimeout(timer),
+  };
+}
+
+interface RetrievalMeter {
+  received: number;
+  total: number | null;
+  retried: number;
+  peakRss: number;
+  mode: string;
 }
 
 const mb = (bytes: number) => `${(bytes / 1024 ** 2).toFixed(1)} MB`;
@@ -229,7 +267,10 @@ export interface RetainResult {
 export interface ArchiveDeps {
   storage?: Pick<
     ObjectStorageService,
-    "putGlobalObjectStream" | "putGlobalObject" | "deleteObject"
+    | "putGlobalObjectStream"
+    | "putGlobalObject"
+    | "deleteObject"
+    | "startGlobalMultipart"
   >;
   fetch?: (
     url: string,
@@ -247,7 +288,9 @@ export interface ArchiveDeps {
   videoHosts?: string[];
   stallTimeoutMs?: number;
   retrievalTimeoutMs?: number;
-  resumeDelayMs?: number;
+  retryDelayMs?: number;
+  chunkBytes?: number;
+  concurrency?: number;
 }
 
 export class CoachArchiveService {
@@ -258,7 +301,9 @@ export class CoachArchiveService {
   private readonly videoHosts: string[] | undefined;
   private readonly stallTimeoutMs: number;
   private readonly retrievalTimeoutMs: number;
-  private readonly resumeDelayMs: number;
+  private readonly retryDelayMs: number;
+  private readonly chunkBytes: number;
+  private readonly concurrency: number;
 
   constructor(
     private readonly db: db,
@@ -272,7 +317,9 @@ export class CoachArchiveService {
     this.videoHosts = deps.videoHosts?.map((h) => h.trim().toLowerCase());
     this.stallTimeoutMs = deps.stallTimeoutMs ?? RETRIEVAL_STALL_MS;
     this.retrievalTimeoutMs = deps.retrievalTimeoutMs ?? RETRIEVAL_TIMEOUT_MS;
-    this.resumeDelayMs = deps.resumeDelayMs ?? RESUME_DELAY_MS;
+    this.retryDelayMs = deps.retryDelayMs ?? RETRY_DELAY_MS;
+    this.chunkBytes = deps.chunkBytes ?? RETRIEVAL_CHUNK_BYTES;
+    this.concurrency = deps.concurrency ?? RETRIEVAL_CONCURRENCY;
   }
 
   private allowed(url: string): boolean {
@@ -420,164 +467,310 @@ export class CoachArchiveService {
   ): Promise<number | RetainFailure> {
     const started = Date.now();
     const abort = new AbortController();
-    let leg = new AbortController();
-    const legSignal = () => AbortSignal.any([abort.signal, leg.signal]);
-    let failBody: ((error: Error) => void) | undefined;
-    const giveUp = (why: string | RetrievalGivenUp) => {
-      const error = typeof why === "string" ? new RetrievalGivenUp(why) : why;
-      abort.abort(error);
-      failBody?.(error);
-      return error;
-    };
-    let onStall = () => {
-      giveUp(`no progress for ${this.stallTimeoutMs / 1000}s`);
-    };
-    const stall = setTimeout(() => onStall(), this.stallTimeoutMs);
     const ceiling = setTimeout(
-      () => giveUp(`not finished after ${this.retrievalTimeoutMs / 1000}s`),
+      () =>
+        abort.abort(
+          new RetrievalGivenUp(
+            `not finished after ${this.retrievalTimeoutMs / 1000}s`,
+          ),
+        ),
       this.retrievalTimeoutMs,
     );
-    const limit = this.maxRecordingBytes;
-    const recordingKey = CoachArchiveService.recordingKey(sourceSessionId);
-    let streamed = 0;
-    let declared: number | null = null;
-    let waitingOnProvider = 0;
-    let resumes = 0;
-    let lostInARow = 0;
-    let validator: string | null = null;
-    const seconds = (ms: number) => Math.round(ms / 1000);
-    const progress = () =>
-      `${mb(streamed)}${declared === null ? "" : ` of ${mb(declared)}`} in ${seconds(Date.now() - started)}s, ${seconds(waitingOnProvider)}s of it waiting on the provider, ${resumes} resumed, rss ${mb(process.memoryUsage().rss)}`;
+    const meter: RetrievalMeter = {
+      received: 0,
+      total: null,
+      retried: 0,
+      peakRss: 0,
+      mode: "",
+    };
+    const progress = () => {
+      const rss = process.memoryUsage().rss;
+      meter.peakRss = Math.max(meter.peakRss, rss);
+      const elapsed = Math.max((Date.now() - started) / 1000, 0.001);
+      return `${mb(meter.received)}${meter.total === null ? "" : ` of ${mb(meter.total)}`} in ${Math.round(elapsed)}s, ${(meter.received / 1024 ** 2 / elapsed).toFixed(2)} MB/s${meter.mode}, ${meter.retried} retried, rss ${mb(rss)} (peak ${mb(meter.peakRss)})`;
+    };
     const report = setInterval(
       () => console.log(`[COACH-ARCHIVE] ${sourceSessionId}: ${progress()}`),
       RETRIEVAL_PROGRESS_MS,
     );
-    const resume = async (
-      total: number,
-    ): Promise<ReadableStreamDefaultReader<Uint8Array>> => {
-      for (;;) {
-        if (abort.signal.aborted) throw abort.signal.reason;
-        if (lostInARow >= MAX_RETRIEVAL_RESUMES)
-          throw giveUp(
-            `no bytes after ${lostInARow} resumes in a row at byte ${streamed}`,
-          );
-        lostInARow += 1;
-        resumes += 1;
-        console.log(
-          `[COACH-ARCHIVE] ${sourceSessionId}: connection lost, resuming at byte ${streamed} (${progress()})`,
+    const answered = async (headers?: Record<string, string>) => {
+      const guard = stallGuard(abort.signal, this.stallTimeoutMs, () =>
+        abort.abort(
+          new RetrievalGivenUp(`no answer for ${this.stallTimeoutMs / 1000}s`),
+        ),
+      );
+      try {
+        return await this.fetchFollowingAllowedRedirects(
+          videoUrl,
+          guard.signal,
+          headers,
         );
-        await Bun.sleep(this.resumeDelayMs * lostInARow);
-        leg = new AbortController();
-        stall.refresh();
-        try {
-          const next = await this.fetchFollowingAllowedRedirects(
-            videoUrl,
-            legSignal(),
-            {
-              range: `bytes=${streamed}-`,
-              ...(validator === null ? {} : { "if-range": validator }),
-            },
-          );
-          if (next === "retrieval-failed") continue;
-          if (!(next instanceof Response))
-            throw giveUp(
-              new ResumeRefused(`the resume was refused: ${next}`, next),
-            );
-          if (TRANSIENT_STATUS.has(next.status)) {
-            await next.body?.cancel().catch(() => undefined);
-            continue;
-          }
-          if (
-            next.status !== 206 ||
-            !next.body ||
-            resumedFrom(next.headers, total) !== streamed
-          ) {
-            await next.body?.cancel().catch(() => undefined);
-            throw giveUp(
-              new ResumeRefused(
-                `the provider would not resume at byte ${streamed} (status ${next.status})`,
-              ),
-            );
-          }
-          return (next.body as ReadableStream<Uint8Array>).getReader();
-        } catch {
-          if (abort.signal.aborted) throw abort.signal.reason;
-        }
+      } finally {
+        guard.done();
       }
     };
     try {
-      const response = await this.fetchFollowingAllowedRedirects(
-        videoUrl,
-        legSignal(),
-      );
-      if (!(response instanceof Response)) return response;
-      if (!response.ok || !response.body) return "retrieval-failed";
+      const probe = await answered({ range: "bytes=0-0" });
+      if (!(probe instanceof Response)) return probe;
 
-      declared = declaredLength(response.headers);
-      if (declared !== null && declared > limit) {
-        await response.body.cancel();
-        return "recording-too-large";
+      let stored: number | RetainFailure;
+      const range = contentRange(probe.headers);
+      if (probe.status === 206 && range?.start === 0) {
+        await probe.body?.cancel().catch(() => undefined);
+        meter.total = range.total;
+        if (range.total > this.maxRecordingBytes) return "recording-too-large";
+        if (range.total === 0) return "recording-truncated";
+        stored = await this.retrieveInChunks(
+          sourceSessionId,
+          videoUrl,
+          range.total,
+          resumeValidator(probe.headers),
+          abort,
+          meter,
+        );
+      } else {
+        let whole = probe;
+        if (probe.status === 206 || probe.status === 416) {
+          await probe.body?.cancel().catch(() => undefined);
+          const again = await answered();
+          if (!(again instanceof Response)) return again;
+          whole = again;
+        }
+        if (!whole.ok || whole.status === 206 || !whole.body)
+          return "retrieval-failed";
+        stored = await this.retrieveAsOneStream(
+          sourceSessionId,
+          whole,
+          abort,
+          meter,
+        );
       }
-
-      const boxes = new Mp4BoxWalk();
-      const known = declared;
-      validator = resumeValidator(response.headers);
-      let source = (response.body as ReadableStream<Uint8Array>).getReader();
-      if (known !== null)
-        onStall = () => {
-          leg.abort(new Error("no progress on this connection"));
-          source.cancel().catch(() => undefined);
-        };
-      const bounded = new ReadableStream<Uint8Array>(
-        {
-          start(controller) {
-            failBody = (error) => {
-              controller.error(error);
-              source.cancel(error).catch(() => undefined);
-            };
-          },
-          async pull(controller) {
-            for (;;) {
-              const asked = Date.now();
-              let chunk: Awaited<ReturnType<typeof source.read>>;
-              try {
-                chunk = await source.read();
-              } catch (error) {
-                waitingOnProvider += Date.now() - asked;
-                if (known === null || abort.signal.aborted) throw error;
-                if (streamed >= known) return controller.close();
-                source = await resume(known);
-                continue;
-              }
-              waitingOnProvider += Date.now() - asked;
-              const { done, value } = chunk;
-              if (done) {
-                if (known !== null && streamed < known) {
-                  source = await resume(known);
-                  continue;
-                }
-                return controller.close();
-              }
-              stall.refresh();
-              lostInARow = 0;
-              streamed += value.byteLength;
-              if (streamed > limit) {
-                controller.error(new RecordingTooLarge());
-                await source.cancel().catch(() => undefined);
-                return;
-              }
-              if (known === null) boxes.feed(value);
-              controller.enqueue(value);
-              return;
-            }
-          },
-          cancel(reason) {
-            return source.cancel(reason);
-          },
-        },
-        { highWaterMark: 0 },
+      if (typeof stored === "number")
+        console.log(`[COACH-ARCHIVE] ${sourceSessionId}: stored ${progress()}`);
+      return stored;
+    } catch (error) {
+      const reason = abort.signal.reason;
+      if (!(reason instanceof RetrievalGivenUp)) throw error;
+      console.error(
+        `[COACH-ARCHIVE] ${sourceSessionId}: recording retrieval given up, ${reason.message} (${progress()})`,
       );
+      return reason instanceof ResumeRefused
+        ? reason.failure
+        : "retrieval-failed";
+    } finally {
+      clearTimeout(ceiling);
+      clearInterval(report);
+    }
+  }
 
+  private async retrieveInChunks(
+    sourceSessionId: string,
+    videoUrl: string,
+    total: number,
+    validator: string | null,
+    abort: AbortController,
+    meter: RetrievalMeter,
+  ): Promise<number | RetainFailure> {
+    const size = this.chunkBytes;
+    const count = Math.ceil(total / size);
+    const lanes = Math.min(this.concurrency, count);
+    meter.mode = ` in ${count} chunks, ${lanes} at a time`;
+    const giveUp = (error: RetrievalGivenUp) => {
+      abort.abort(error);
+      return error;
+    };
+
+    const fetchChunk = async (
+      index: number,
+      buffer: Uint8Array,
+    ): Promise<Uint8Array> => {
+      const start = index * size;
+      const end = Math.min(start + size, total) - 1;
+      const label = `chunk ${index + 1} of ${count}`;
+      const bytes = buffer.subarray(0, end - start + 1);
+      let got = 0;
+      let lost = 0;
+      for (;;) {
+        if (abort.signal.aborted) throw abort.signal.reason;
+        let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+        const guard = stallGuard(abort.signal, this.stallTimeoutMs, () => {
+          reader?.cancel().catch(() => undefined);
+        });
+        const from = start + got;
+        const before = got;
+        try {
+          const response = await this.fetchFollowingAllowedRedirects(
+            videoUrl,
+            guard.signal,
+            {
+              range: `bytes=${from}-${end}`,
+              ...(validator === null ? {} : { "if-range": validator }),
+            },
+          );
+          if (!(response instanceof Response)) {
+            if (response === "retrieval-failed")
+              throw new Error("the request did not reach the provider");
+            throw giveUp(new ResumeRefused(`${label}: ${response}`, response));
+          }
+          if (TRANSIENT_STATUS.has(response.status)) {
+            await response.body?.cancel().catch(() => undefined);
+            throw new Error(`status ${response.status}`);
+          }
+          const range = contentRange(response.headers);
+          if (
+            response.status !== 206 ||
+            !response.body ||
+            range?.start !== from ||
+            range.end !== end ||
+            range.total !== total
+          ) {
+            await response.body?.cancel().catch(() => undefined);
+            throw giveUp(
+              new ResumeRefused(
+                `${label}: the provider answered ${response.status} ${response.headers.get("content-range") ?? ""} for bytes ${from}-${end}`,
+              ),
+            );
+          }
+          reader = (response.body as ReadableStream<Uint8Array>).getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            guard.touch();
+            if (got + value.byteLength > bytes.byteLength)
+              throw new Error("the provider sent more than was asked");
+            bytes.set(value, got);
+            got += value.byteLength;
+            meter.received += value.byteLength;
+          }
+          if (got !== bytes.byteLength)
+            throw new Error(`ended after ${got} of ${bytes.byteLength} bytes`);
+          return bytes;
+        } catch (error) {
+          await reader?.cancel().catch(() => undefined);
+          if (abort.signal.aborted) throw abort.signal.reason;
+          lost = got > before ? 1 : lost + 1;
+          const why = error instanceof Error ? error.message : String(error);
+          if (lost >= MAX_CHUNK_ATTEMPTS)
+            throw giveUp(
+              new RetrievalGivenUp(
+                `${label} failed ${lost} times in a row at byte ${start + got}, last: ${why}`,
+              ),
+            );
+          meter.retried += 1;
+          console.log(
+            `[COACH-ARCHIVE] ${sourceSessionId}: ${label} retried from byte ${start + got} (${why})`,
+          );
+          await Bun.sleep(this.retryDelayMs * lost);
+        } finally {
+          guard.done();
+        }
+      }
+    };
+
+    const key = CoachArchiveService.recordingKey(sourceSessionId);
+    const upload = await this.storage.startGlobalMultipart({
+      key,
+      contentType: "video/mp4",
+    });
+    let next = 0;
+    const lane = async () => {
+      const buffer = new Uint8Array(size);
+      while (!abort.signal.aborted && next < count) {
+        const index = next;
+        next += 1;
+        const bytes = await fetchChunk(index, buffer);
+        for (let tries = 1; ; tries += 1) {
+          if (abort.signal.aborted) return;
+          try {
+            await upload.uploadPart(index + 1, bytes);
+            break;
+          } catch (error) {
+            if (tries >= MAX_PART_UPLOADS) throw error;
+            await Bun.sleep(this.retryDelayMs * tries);
+          }
+        }
+        meter.peakRss = Math.max(meter.peakRss, process.memoryUsage().rss);
+      }
+    };
+    const settled = await Promise.allSettled(
+      Array.from({ length: lanes }, () =>
+        lane().catch((error) => {
+          if (!abort.signal.aborted) abort.abort(error);
+          throw error;
+        }),
+      ),
+    );
+    const failed = settled.find((r) => r.status === "rejected");
+    if (failed || abort.signal.aborted) {
+      await upload.abort();
+      throw abort.signal.reason ?? (failed as PromiseRejectedResult).reason;
+    }
+    try {
+      return await upload.complete();
+    } catch (error) {
+      await upload.abort();
+      throw error;
+    }
+  }
+
+  private async retrieveAsOneStream(
+    sourceSessionId: string,
+    response: Response,
+    abort: AbortController,
+    meter: RetrievalMeter,
+  ): Promise<number | RetainFailure> {
+    meter.mode = " as one stream";
+    const limit = this.maxRecordingBytes;
+    const declared = declaredLength(response.headers);
+    meter.total = declared;
+    if (declared !== null && declared > limit) {
+      await response.body?.cancel();
+      return "recording-too-large";
+    }
+    const source = (response.body as ReadableStream<Uint8Array>).getReader();
+    let failBody: ((error: Error) => void) | undefined;
+    const guard = stallGuard(abort.signal, this.stallTimeoutMs, () => {
+      const error = new RetrievalGivenUp(
+        `no progress for ${this.stallTimeoutMs / 1000}s`,
+      );
+      abort.abort(error);
+      failBody?.(error);
+    });
+    const onCeiling = () => failBody?.(abort.signal.reason);
+    abort.signal.addEventListener("abort", onCeiling);
+    const boxes = new Mp4BoxWalk();
+    let streamed = 0;
+    const bounded = new ReadableStream<Uint8Array>(
+      {
+        start(controller) {
+          failBody = (error) => {
+            controller.error(error);
+            source.cancel(error).catch(() => undefined);
+          };
+        },
+        async pull(controller) {
+          const { done, value } = await source.read();
+          if (done) return controller.close();
+          guard.touch();
+          streamed += value.byteLength;
+          meter.received = streamed;
+          if (streamed > limit) {
+            controller.error(new RecordingTooLarge());
+            await source.cancel().catch(() => undefined);
+            return;
+          }
+          if (declared === null) boxes.feed(value);
+          controller.enqueue(value);
+        },
+        cancel(reason) {
+          return source.cancel(reason);
+        },
+      },
+      { highWaterMark: 0 },
+    );
+
+    const recordingKey = CoachArchiveService.recordingKey(sourceSessionId);
+    try {
       let recordingBytes: number;
       try {
         recordingBytes = await this.storage.putGlobalObjectStream({
@@ -593,26 +786,15 @@ export class CoachArchiveService {
       }
       if (
         recordingBytes === 0 ||
-        (known === null ? !boxes.complete() : recordingBytes !== known)
+        (declared === null ? !boxes.complete() : recordingBytes !== declared)
       ) {
         await this.storage.deleteObject(recordingKey).catch(() => false);
         return "recording-truncated";
       }
-      console.log(`[COACH-ARCHIVE] ${sourceSessionId}: stored ${progress()}`);
       return recordingBytes;
-    } catch (error) {
-      const reason = abort.signal.reason;
-      if (!(reason instanceof RetrievalGivenUp)) throw error;
-      console.error(
-        `[COACH-ARCHIVE] ${sourceSessionId}: recording retrieval given up, ${reason.message} (${progress()})`,
-      );
-      return reason instanceof ResumeRefused
-        ? reason.failure
-        : "retrieval-failed";
     } finally {
-      clearTimeout(stall);
-      clearTimeout(ceiling);
-      clearInterval(report);
+      guard.done();
+      abort.signal.removeEventListener("abort", onCeiling);
     }
   }
 
