@@ -12,6 +12,7 @@ import { db as Database } from "database";
 import {
   CoachArchiveService,
   MAX_RECORDING_BYTES,
+  MAX_RETRIEVAL_RESUMES,
   MAX_VIDEO_REDIRECTS,
   isAllowedVideoUrl,
   pinnedFetch,
@@ -606,6 +607,7 @@ describe("the recording body is bounded and checked, whatever the headers say", 
       storage: storage as any,
       resolve: publicAddress,
       fetch: async () => response(),
+      resumeDelayMs: 0,
       ...(maxRecordingBytes === undefined ? {} : { maxRecordingBytes }),
     });
   }
@@ -789,10 +791,25 @@ describe("a slow recording is retrieved while bytes keep arriving, and a stalled
     return new CoachArchiveService(Database, new FakeClient(detail()), {
       storage: storage as any,
       resolve: publicAddress,
-      fetch: async () =>
-        new Response(body(), {
-          headers: { "content-length": String(RECORDING) },
-        }),
+      fetch: async (_url, init) => {
+        const range = (init.headers as Record<string, string> | undefined)
+          ?.range;
+        if (range === undefined)
+          return new Response(body(), {
+            headers: { "content-length": String(RECORDING) },
+          });
+        const from = Number(range.slice("bytes=".length, -1));
+        const silent = new ReadableStream<Uint8Array>({
+          pull: () => new Promise(() => undefined),
+        });
+        return new Response(silent, {
+          status: 206,
+          headers: {
+            "content-range": `bytes ${from}-${RECORDING - 1}/${RECORDING}`,
+          },
+        });
+      },
+      resumeDelayMs: 0,
       ...timing,
     });
   }
@@ -844,6 +861,203 @@ describe("a slow recording is retrieved while bytes keep arriving, and a stalled
       { stallTimeoutMs: 100, retrievalTimeoutMs: 200 },
     ).retain("ff-1");
     expect(result).toEqual({ retained: false, reason: "retrieval-failed" });
+  });
+});
+
+describe("a recording whose connection drops mid-transfer resumes from the byte it reached", () => {
+  beforeEach(clear);
+  afterEach(clear);
+
+  const RECORDING = 1000;
+  const bytes = Uint8Array.from({ length: RECORDING }, (_, i) => i % 251);
+
+  function leg(
+    from: number,
+    chunk: number,
+    end: "close" | "drop" | "stall",
+    upTo = RECORDING,
+  ): ReadableStream<Uint8Array> {
+    let at = from;
+    return new ReadableStream({
+      pull(controller) {
+        if (at >= upTo) {
+          if (end === "drop") return controller.error(new Error("ECONNRESET"));
+          if (end === "stall") return new Promise(() => undefined);
+          return controller.close();
+        }
+        controller.enqueue(bytes.slice(at, Math.min(at + chunk, upTo)));
+        at += chunk;
+      },
+    });
+  }
+
+  function archiveServing(
+    answer: (range: string | undefined) => Response,
+    requested: Array<string | undefined>,
+  ) {
+    const stored: Uint8Array[] = [];
+    const storage = new FakeStorage();
+    storage.putGlobalObjectStream = async ({ body }) => {
+      const all = new Uint8Array(await new Response(body).arrayBuffer());
+      stored.push(all);
+      return all.byteLength;
+    };
+    const archive = new CoachArchiveService(
+      Database,
+      new FakeClient(detail()),
+      {
+        storage: storage as any,
+        resolve: publicAddress,
+        fetch: async (_url, init) => {
+          const range = (init.headers as Record<string, string> | undefined)
+            ?.range;
+          requested.push(range);
+          return answer(range);
+        },
+        stallTimeoutMs: 100,
+        retrievalTimeoutMs: 5000,
+        resumeDelayMs: 0,
+      },
+    );
+    return { archive, stored, storage };
+  }
+
+  const partial = (from: number, body: ReadableStream<Uint8Array>) =>
+    new Response(body, {
+      status: 206,
+      headers: {
+        "content-length": String(RECORDING - from),
+        "content-range": `bytes ${from}-${RECORDING - 1}/${RECORDING}`,
+      },
+    });
+
+  const whole = (body: ReadableStream<Uint8Array>) =>
+    new Response(body, {
+      headers: { "content-length": String(RECORDING) },
+    });
+
+  for (const end of ["drop", "stall", "close"] as const)
+    it(`a connection that ends in a ${end} at byte 300 is resumed there, and the stored recording is whole`, async () => {
+      await seedSession("ff-1");
+      const requested: Array<string | undefined> = [];
+      const { archive, stored } = archiveServing(
+        (range) =>
+          range === undefined
+            ? whole(leg(0, 100, end, 300))
+            : partial(300, leg(300, 100, "close")),
+        requested,
+      );
+      const result = await archive.retain("ff-1");
+      expect(result).toEqual({ retained: true, recordingBytes: RECORDING });
+      expect(requested).toEqual([undefined, "bytes=300-"]);
+      expect(stored[0]).toEqual(bytes);
+    });
+
+  it("a provider that answers a resume with the whole file again leaves the recording truncated, and nothing of it is kept", async () => {
+    await seedSession("ff-1");
+    const requested: Array<string | undefined> = [];
+    const { archive, storage } = archiveServing(
+      () => whole(leg(0, 100, "drop", 300)),
+      requested,
+    );
+    const result = await archive.retain("ff-1");
+    expect(result).toEqual({ retained: false, reason: "recording-truncated" });
+    expect(requested).toEqual([undefined, "bytes=300-"]);
+    expect(storage.deleted).toContain(CoachArchiveService.recordingKey("ff-1"));
+  });
+
+  it("a resume that starts at the wrong byte is refused, and nothing of it is kept", async () => {
+    await seedSession("ff-1");
+    const requested: Array<string | undefined> = [];
+    const { archive, storage } = archiveServing(
+      (range) =>
+        range === undefined
+          ? whole(leg(0, 100, "drop", 300))
+          : partial(0, leg(0, 100, "close")),
+      requested,
+    );
+    const result = await archive.retain("ff-1");
+    expect(result).toEqual({ retained: false, reason: "recording-truncated" });
+    expect(storage.deleted).toContain(CoachArchiveService.recordingKey("ff-1"));
+  });
+
+  it("a resume answered by a temporary server error is tried again", async () => {
+    await seedSession("ff-1");
+    const requested: Array<string | undefined> = [];
+    let resumes = 0;
+    const { archive, stored } = archiveServing((range) => {
+      if (range === undefined) return whole(leg(0, 100, "drop", 300));
+      resumes += 1;
+      return resumes === 1
+        ? new Response("busy", { status: 503 })
+        : partial(300, leg(300, 100, "close"));
+    }, requested);
+    const result = await archive.retain("ff-1");
+    expect(result).toEqual({ retained: true, recordingBytes: RECORDING });
+    expect(requested).toEqual([undefined, "bytes=300-", "bytes=300-"]);
+    expect(stored[0]).toEqual(bytes);
+  });
+
+  it("a connection that drops again and again while still delivering bytes is carried to the end", async () => {
+    await seedSession("ff-1");
+    const requested: Array<string | undefined> = [];
+    const { archive, stored } = archiveServing((range) => {
+      const from = range === undefined ? 0 : Number(range.slice(6, -1));
+      const leg100 = leg(from, 100, "drop", from + 100);
+      return range === undefined ? whole(leg100) : partial(from, leg100);
+    }, requested);
+    const result = await archive.retain("ff-1");
+    expect(result).toEqual({ retained: true, recordingBytes: RECORDING });
+    expect(requested.length).toBe(RECORDING / 100);
+    expect(stored[0]).toEqual(bytes);
+  });
+
+  it("resumes that bring no bytes are given up after a bounded number in a row", async () => {
+    await seedSession("ff-1");
+    const requested: Array<string | undefined> = [];
+    const { archive } = archiveServing(
+      (range) =>
+        range === undefined
+          ? whole(leg(0, 100, "drop", 300))
+          : partial(300, leg(300, 100, "drop", 300)),
+      requested,
+    );
+    const result = await archive.retain("ff-1");
+    expect(result).toEqual({ retained: false, reason: "retrieval-failed" });
+    expect(requested.length).toBe(1 + MAX_RETRIEVAL_RESUMES);
+  });
+
+  it("a resume asks for the same file the transfer started with", async () => {
+    await seedSession("ff-1");
+    const sent: Array<Record<string, string> | undefined> = [];
+    const storage = new FakeStorage();
+    const result = await new CoachArchiveService(
+      Database,
+      new FakeClient(detail()),
+      {
+        storage: storage as any,
+        resolve: publicAddress,
+        fetch: async (_url, init) => {
+          const headers = init.headers as Record<string, string> | undefined;
+          sent.push(headers);
+          if (headers?.range === undefined)
+            return new Response(leg(0, 100, "drop", 300), {
+              headers: {
+                "content-length": String(RECORDING),
+                etag: '"v1"',
+              },
+            });
+          return headers["if-range"] === '"v1"'
+            ? partial(300, leg(300, 100, "close"))
+            : whole(leg(0, 100, "close"));
+        },
+        stallTimeoutMs: 100,
+        retrievalTimeoutMs: 5000,
+        resumeDelayMs: 0,
+      },
+    ).retain("ff-1");
+    expect(result).toEqual({ retained: true, recordingBytes: RECORDING });
+    expect(sent[1]).toEqual({ range: "bytes=300-", "if-range": '"v1"' });
   });
 });
 
@@ -1043,7 +1257,7 @@ describe("the recording is fetched from the address that was checked, on port 44
     };
     await pinnedFetch(
       "https://cdn.provider.test/a/b.mp4?sig=1",
-      { redirect: "manual" },
+      { redirect: "manual", headers: { range: "bytes=5-" } },
       "93.184.216.34",
       delegate,
     );
@@ -1054,7 +1268,10 @@ describe("the recording is fetched from the address that was checked, on port 44
       delegate,
     );
     expect(seen[0].url).toBe("https://93.184.216.34/a/b.mp4?sig=1");
-    expect(seen[0].init.headers).toEqual({ host: "cdn.provider.test" });
+    expect(seen[0].init.headers).toEqual({
+      range: "bytes=5-",
+      host: "cdn.provider.test",
+    });
     expect(seen[0].init.tls).toEqual({ serverName: "cdn.provider.test" });
     expect(seen[0].init.redirect).toBe("manual");
     expect(seen[1].url).toBe("https://[2606:2800:220:1::1]/c.mp4");
