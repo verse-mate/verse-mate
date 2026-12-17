@@ -183,6 +183,8 @@ import {
   coachMonthlyWorker,
   registerCoachMonthlyCron,
 } from "../coach/coach-monthly.worker";
+import { coachNotetakerRetrievalQueue } from "../coach/coach-notetaker-retrieval.queue";
+import { coachNotetakerRetrievalWorker } from "../coach/coach-notetaker-retrieval.worker";
 import { coachReminderQueue } from "../coach/coach-reminder.queue";
 import {
   coachReminderWorker,
@@ -228,6 +230,7 @@ export const QUEUE_WORKERS: QueueWorkerEntry[] = [
     worker: coachIntakeWorker,
     registerCron: registerCoachIntakeCron,
   },
+  { name: "Coach notetaker retrieval", worker: coachNotetakerRetrievalWorker },
   {
     name: "Coach reminder",
     worker: coachReminderWorker,
@@ -384,6 +387,8 @@ setup.onStop(async () => {
   verseNotificationWorker.close();
   coachIntakeQueue.close();
   coachIntakeWorker.close();
+  coachNotetakerRetrievalQueue.close();
+  coachNotetakerRetrievalWorker.close();
   coachReminderQueue.close();
   coachReminderWorker.close();
   coachMonthlyQueue.close();
