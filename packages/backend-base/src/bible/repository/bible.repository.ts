@@ -3,7 +3,7 @@ import FavoriteTypeEnum from "database/src/models/public/FavoriteTypeEnum";
 import type HighlightColorEnum from "database/src/models/public/HighlightColorEnum";
 import type { NewVerseHighlights } from "database/src/models/public/VerseHighlights";
 import { sql } from "kysely";
-import { NotFoundError } from "../../common/errors";
+import { InternalServerError, NotFoundError } from "../../common/errors";
 import { safeDbError } from "../../common/safe-db-error";
 import type { db } from "../../shared/shared.plugin";
 import type { ChapterDto } from "../dto/book/chapter.dto";
@@ -22,6 +22,22 @@ import {
   sameCharRange,
   unionOfCharRanges,
 } from "../utils/highlight-range";
+
+const UNIQUE_VIOLATION = "23505";
+const FOREIGN_KEY_VIOLATION = "23503";
+const MAX_INT4 = 2_147_483_647;
+
+function sqlState(error: unknown): string | undefined {
+  const code =
+    typeof error === "object" && error !== null
+      ? (error as { code?: unknown }).code
+      : undefined;
+  return typeof code === "string" ? code : undefined;
+}
+
+function isInt4Id(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= MAX_INT4;
+}
 
 /** Maps a failed highlight insert to the route's `{ success: false }` body. */
 function highlightWriteError(error: unknown) {
@@ -50,11 +66,7 @@ function highlightWriteError(error: unknown) {
       };
     }
   }
-  return {
-    highlight: null,
-    success: false as const,
-    error: error instanceof Error ? error.message : "Unknown error",
-  };
+  throw new InternalServerError("Could not save the highlight");
 }
 
 export class BibleRepository {
@@ -326,6 +338,9 @@ export class BibleRepository {
     book_id,
     chapter_number,
   }: Pick<ChapterDto, "book_id" | "chapter_number">) {
+    if (!isInt4Id(book_id) || !isInt4Id(chapter_number)) {
+      return { chapter_id: null };
+    }
     try {
       const connection = this.db.getOrCreateConnection();
 
@@ -342,7 +357,7 @@ export class BibleRepository {
         "Repository: Error getting chapter_id:",
         safeDbError(error),
       );
-      return { chapter_id: null };
+      throw new InternalServerError("Could not read the chapter");
     }
   }
 
@@ -746,20 +761,10 @@ export class BibleRepository {
       return { success: true };
     } catch (error) {
       console.error("Repository: Error adding favorite:", safeDbError(error));
-      if (error instanceof Error) {
-        // Check for specific error types
-        if (error.message.includes("foreign key constraint")) {
-          console.error(
-            "Repository: Foreign key constraint violation - check if user_id and chapter_id exist",
-          );
-        }
-        if (error.message.includes("duplicate key")) {
-          console.error(
-            "Repository: Duplicate key violation - favorite may already exist",
-          );
-        }
-      }
-      return { success: false };
+      const state = sqlState(error);
+      if (state === UNIQUE_VIOLATION) return { success: true };
+      if (state === FOREIGN_KEY_VIOLATION) return { success: false };
+      throw new InternalServerError("Could not save the bookmark");
     }
   }
 
@@ -789,7 +794,7 @@ export class BibleRepository {
       return { success: true };
     } catch (error) {
       console.error("Repository: Error removing favorite:", safeDbError(error));
-      return { success: false };
+      throw new InternalServerError("Could not remove the bookmark");
     }
   }
 
@@ -1068,7 +1073,7 @@ export class BibleRepository {
       return { highlights };
     } catch (error) {
       console.error("Error fetching highlights:", safeDbError(error));
-      return { highlights: [] };
+      throw new InternalServerError("Could not read the highlights");
     }
   }
 
@@ -1206,6 +1211,8 @@ export class BibleRepository {
   }
 
   async updateHighlight({ highlight_id, user_id, color }: UpdateHighlightDto) {
+    if (!isInt4Id(highlight_id))
+      return { highlight: undefined, success: false };
     try {
       const result = await this.db
         .getOrCreateConnection()
@@ -1219,11 +1226,12 @@ export class BibleRepository {
       return { highlight: result, success: !!result };
     } catch (error) {
       console.error("Error updating highlight:", safeDbError(error));
-      return { highlight: null, success: false };
+      throw new InternalServerError("Could not update the highlight");
     }
   }
 
   async removeHighlight({ highlight_id, user_id }: DeleteHighlightDto) {
+    if (!isInt4Id(highlight_id)) return { success: false };
     try {
       const result = await this.db
         .getOrCreateConnection()
@@ -1235,7 +1243,7 @@ export class BibleRepository {
       return { success: Number(result.numDeletedRows) > 0 };
     } catch (error) {
       console.error("Error removing highlight:", safeDbError(error));
-      return { success: false };
+      throw new InternalServerError("Could not remove the highlight");
     }
   }
 
