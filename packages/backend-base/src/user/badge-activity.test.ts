@@ -118,14 +118,18 @@ describe("badge activity kept with the account", () => {
       chapters_read: [
         { book_id: 1, chapter_number: 51 },
         { book_id: 43, chapter_number: 3 },
+        { book_id: 99999999999, chapter_number: 1 },
       ],
       chapters_heard: [{ book_id: 67, chapter_number: 1 }],
-      words_looked_up: ["Q12", "H0430", "G0000"],
+      words_looked_up: ["Q12", "H0430", "G0000", "G0026G0026G0026G0026"],
     });
     expect(answer.rejected).toEqual({
-      chapters_read: [{ book_id: 1, chapter_number: 51 }],
+      chapters_read: [
+        { book_id: 1, chapter_number: 51 },
+        { book_id: 99999999999, chapter_number: 1 },
+      ],
       chapters_heard: [{ book_id: 67, chapter_number: 1 }],
-      words_looked_up: ["Q12", "G0000"],
+      words_looked_up: ["Q12", "G0000", "G0026G0026G0026G0026"],
     });
     const saved = await get(reader);
     expect(saved.chapters_read).toContainEqual({
@@ -133,6 +137,44 @@ describe("badge activity kept with the account", () => {
       chapter_number: 3,
     });
     expect(saved.words_looked_up).toContain("H0430");
+  });
+
+  it("counts a chapter sent twice in one request once", async () => {
+    const listener = await createTestUser();
+    const answer = await post(listener, {
+      chapters_heard: [
+        { book_id: 43, chapter_number: 3 },
+        { book_id: 43, chapter_number: 3 },
+      ],
+    });
+    expect(answer.chapters_heard).toBe(1);
+  });
+
+  it("takes a request at exactly the limits: every Bible chapter and 1000 words", async () => {
+    const whole = await createTestUser();
+    const every = await Backend.store.db
+      .getOrCreateConnection()
+      .selectFrom("chapters")
+      .select(["book_id", "chapter_number"])
+      .execute();
+    expect(every).toHaveLength(1189);
+    const answer = await post(whole, {
+      chapters_read: every,
+      words_looked_up: Array.from({ length: 1000 }, (_, i) => `H${i + 1}`),
+    });
+    expect(answer).toMatchObject({
+      chapters_read: 1189,
+      words_looked_up: 1000,
+    });
+  });
+
+  it("slows down one account that keeps posting", async () => {
+    const busy = await createTestUser();
+    const calm = await createTestUser();
+    const body = { words_looked_up: ["G26"] };
+    for (let i = 0; i < 60; i++) await post(busy, body);
+    expect((await request("POST", busy, body)).status).toBe(429);
+    expect((await request("POST", calm, body)).status).toBe(200);
   });
 
   it("refuses a request over the limits and saves nothing of it", async () => {

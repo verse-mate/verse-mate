@@ -13,7 +13,7 @@ const ChapterSchema = t.Object({
 const Chapters = (description: string) =>
   t.Array(ChapterSchema, { maxItems: BIBLE_CHAPTERS, description });
 
-const Words = t.Array(t.String({ maxLength: 16 }), {
+const Words = t.Array(t.String({ maxLength: 64 }), {
   maxItems: WORDS_PER_REQUEST,
   description:
     "Strong's numbers whose definition was opened, e.g. G26, g0026 or H430",

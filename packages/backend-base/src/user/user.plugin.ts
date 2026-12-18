@@ -8,6 +8,7 @@ import {
   UnauthorizedError,
   ValidationError,
 } from "../common/errors";
+import { createRateLimit } from "../common/rate-limit.middleware";
 import {
   BooleanResponse,
   GuardedUnauthorizedResponse,
@@ -28,6 +29,14 @@ import {
 } from "./schemas/recently-viewed-books.schema";
 import { UserSchema, UsersArraySchema } from "./schemas/user-response.schema";
 import { UserService } from "./user.service";
+
+const badgeActivityRateLimit = createRateLimit({
+  windowSeconds: 60,
+  max: 60,
+  keyGenerator: (context) =>
+    `badge-activity:${context.currentUserId ?? "signed-out"}`,
+  message: "Too many badge activity updates, please try again in a minute",
+});
 
 const plugin = new Elysia()
   .use(shared)
@@ -218,6 +227,7 @@ const plugin = new Elysia()
                 "Adds chapters read or heard to the end and Strong's words looked up to the signed-in account. Each counts once; sending one again changes nothing. Items that are not a Bible chapter or a Strong's number come back in rejected and the rest is saved.",
               tags: ["User"],
             },
+            beforeHandle: badgeActivityRateLimit,
             body: RecordBadgeActivitySchema,
             response: {
               200: RecordBadgeActivityResponseSchema,

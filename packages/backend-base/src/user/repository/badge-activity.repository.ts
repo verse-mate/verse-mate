@@ -6,6 +6,16 @@ export type ChapterKind = "read_at" | "heard_at";
 
 const STRONGS = /^([GH])(\d+)$/;
 const HIGHEST_STRONGS = 9999;
+const LAST_BOOK = 66;
+const LONGEST_BOOK = 150;
+
+const inBibleRange = (chapter: Chapter) =>
+  Number.isSafeInteger(chapter.book_id) &&
+  Number.isSafeInteger(chapter.chapter_number) &&
+  chapter.book_id >= 1 &&
+  chapter.book_id <= LAST_BOOK &&
+  chapter.chapter_number >= 1 &&
+  chapter.chapter_number <= LONGEST_BOOK;
 
 export function normalizeStrongs(raw: string): string | null {
   const match = raw.trim().toUpperCase().match(STRONGS);
@@ -79,7 +89,9 @@ export class BadgeActivityRepository {
   ) {
     const read = input.chapters_read ?? [];
     const heard = input.chapters_heard ?? [];
-    const known = await this.existingChapters([...read, ...heard]);
+    const known = await this.existingChapters(
+      [...read, ...heard].filter(inBibleRange),
+    );
     const split = (chapters: Chapter[]) => {
       const kept = new Map<string, Chapter>();
       const rejected: Chapter[] = [];
