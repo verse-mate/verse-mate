@@ -70,6 +70,11 @@ import { PromptService } from "./services/prompt.service";
 
 const model = "gpt-6-luna";
 const NOTE_CONTENT_MAX_LENGTH = 20_000;
+const InsightTypeSchema = t.Union([
+  t.Literal("summary"),
+  t.Literal("byline"),
+  t.Literal("detailed"),
+]);
 
 // Search-as-you-type sends a request per typing pause; 120/min per client
 // leaves room for that while capping what one client can make Postgres do.
@@ -884,7 +889,7 @@ const plugin = new Elysia()
             user_id: t.String({ format: "uuid" }),
             book_id: t.Number(),
             chapter_number: t.Number(),
-            insight_type: t.Optional(t.String()),
+            insight_type: t.Optional(InsightTypeSchema),
           }),
           response: {
             200: BookmarkActionSchema,
@@ -924,7 +929,7 @@ const plugin = new Elysia()
             user_id: t.String({ format: "uuid" }),
             book_id: t.String(),
             chapter_number: t.String(),
-            insight_type: t.Optional(t.String()),
+            insight_type: t.Optional(InsightTypeSchema),
           }),
           response: {
             200: BookmarkActionSchema,
@@ -966,7 +971,7 @@ const plugin = new Elysia()
             user_id: t.String({ format: "uuid" }),
             book_id: t.Number(),
             chapter_number: t.Number(),
-            insight_type: t.Optional(t.String()),
+            insight_type: t.Optional(InsightTypeSchema),
           }),
           response: {
             200: BookmarkActionSchema,

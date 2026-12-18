@@ -23,14 +23,20 @@ import {
   unionOfCharRanges,
 } from "../utils/highlight-range";
 
-const REFUSED_WRITE_CODES = new Set(["23503", "23505"]);
+const UNIQUE_VIOLATION = "23505";
+const FOREIGN_KEY_VIOLATION = "23503";
+const MAX_INT4 = 2_147_483_647;
 
-function isRefusedWrite(error: unknown): boolean {
+function sqlState(error: unknown): string | undefined {
   const code =
     typeof error === "object" && error !== null
       ? (error as { code?: unknown }).code
       : undefined;
-  return REFUSED_WRITE_CODES.has(String(code));
+  return typeof code === "string" ? code : undefined;
+}
+
+function isInt4Id(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= MAX_INT4;
 }
 
 /** Maps a failed highlight insert to the route's `{ success: false }` body. */
@@ -336,6 +342,9 @@ export class BibleRepository {
     book_id,
     chapter_number,
   }: Pick<ChapterDto, "book_id" | "chapter_number">) {
+    if (!isInt4Id(book_id) || !isInt4Id(chapter_number)) {
+      return { chapter_id: null };
+    }
     try {
       const connection = this.db.getOrCreateConnection();
 
@@ -352,7 +361,7 @@ export class BibleRepository {
         "Repository: Error getting chapter_id:",
         safeDbError(error),
       );
-      return { chapter_id: null };
+      throw new InternalServerError("Could not read the chapter");
     }
   }
 
@@ -756,7 +765,9 @@ export class BibleRepository {
       return { success: true };
     } catch (error) {
       console.error("Repository: Error adding favorite:", safeDbError(error));
-      if (isRefusedWrite(error)) return { success: false };
+      const state = sqlState(error);
+      if (state === UNIQUE_VIOLATION) return { success: true };
+      if (state === FOREIGN_KEY_VIOLATION) return { success: false };
       throw new InternalServerError("Could not save the bookmark");
     }
   }
@@ -1204,6 +1215,8 @@ export class BibleRepository {
   }
 
   async updateHighlight({ highlight_id, user_id, color }: UpdateHighlightDto) {
+    if (!isInt4Id(highlight_id))
+      return { highlight: undefined, success: false };
     try {
       const result = await this.db
         .getOrCreateConnection()
@@ -1222,6 +1235,7 @@ export class BibleRepository {
   }
 
   async removeHighlight({ highlight_id, user_id }: DeleteHighlightDto) {
+    if (!isInt4Id(highlight_id)) return { success: false };
     try {
       const result = await this.db
         .getOrCreateConnection()
