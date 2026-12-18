@@ -1828,6 +1828,16 @@ export class AuthService {
           .where("user_id", "=", userId)
           .execute();
 
+        await trx
+          .deleteFrom("user_chapter_activity")
+          .where("user_id", "=", userId)
+          .execute();
+
+        await trx
+          .deleteFrom("user_word_lookups")
+          .where("user_id", "=", userId)
+          .execute();
+
         // 10. User SSO accounts
         await trx
           .deleteFrom("user_sso_accounts")
