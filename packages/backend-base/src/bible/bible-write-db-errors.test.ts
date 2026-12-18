@@ -8,10 +8,12 @@ import {
   spyOn,
 } from "bun:test";
 import { faker } from "@faker-js/faker";
+import { Elysia } from "elysia";
 import cacheConstants from "../shared/cache.constants";
 import shared from "../shared/shared.plugin";
 import plugin from "./bible.plugin";
 
+const app = new Elysia().use(plugin);
 const conn = shared.store.db.getOrCreateConnection();
 const cache = shared.store.cache;
 
@@ -65,7 +67,7 @@ const outage = () =>
 const lostConnection = () => new Error("Connection terminated unexpectedly");
 
 function request(method: string, path: string, body?: unknown) {
-  return plugin.handle(
+  return app.handle(
     new Request(`http://localhost/bible${path}`, {
       method,
       headers: {
