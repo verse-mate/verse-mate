@@ -105,6 +105,7 @@ import type { default as TopicsTable } from "./Topics";
 import type { default as TranslationJobsTable } from "./TranslationJobs";
 import type { default as TranslationTemplatesTable } from "./TranslationTemplates";
 import type { default as UserTable } from "./User";
+import type { default as UserChapterActivityTable } from "./UserChapterActivity";
 import type { default as UserProgressTable } from "./UserProgress";
 import type { default as UserPromptTemplatesTable } from "./UserPromptTemplates";
 import type { default as UserReadingDaysTable } from "./UserReadingDays";
@@ -114,6 +115,7 @@ import type { default as UserRecentlyViewedBooksTable } from "./UserRecentlyView
 import type { default as UserSsoAccountsTable } from "./UserSsoAccounts";
 import type { default as UserThemePreferencesTable } from "./UserThemePreferences";
 import type { default as UserViewedBookIntroductionsTable } from "./UserViewedBookIntroductions";
+import type { default as UserWordLookupsTable } from "./UserWordLookups";
 import type { default as VerseHighlightsTable } from "./VerseHighlights";
 import type { default as VersesTable } from "./Verses";
 import type { default as VersionBookNamesTable } from "./VersionBookNames";
@@ -211,6 +213,7 @@ export default interface PublicSchema {
 
   jesus_collection_events: JesusCollectionEventsTable;
 
+  user_chapter_activity: UserChapterActivityTable;
   user_recently_viewed_books: UserRecentlyViewedBooksTable;
 
   coach_zoom_links: CoachZoomLinksTable;
@@ -289,6 +292,7 @@ export default interface PublicSchema {
   book_introductions: BookIntroductionsTable;
 
   user_viewed_book_introductions: UserViewedBookIntroductionsTable;
+  user_word_lookups: UserWordLookupsTable;
 
   support_conversations: SupportConversationsTable;
 
