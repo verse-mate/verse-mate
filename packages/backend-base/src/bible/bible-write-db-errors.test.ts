@@ -20,7 +20,12 @@ let token: string;
 let highlightId: number;
 let restoreConnection: (() => void) | undefined;
 
-type Query = "selectFrom" | "insertInto" | "deleteFrom" | "updateTable";
+type Query =
+  | "selectFrom"
+  | "insertInto"
+  | "deleteFrom"
+  | "updateTable"
+  | "transaction";
 
 const SERVER_ERROR_BODY = {
   error: "INTERNAL_SERVER_ERROR",
@@ -31,7 +36,7 @@ function databaseError(code: string, message: string) {
   return Object.assign(new Error(message), { code });
 }
 
-function failQuery(method: Query, table: string, error: Error) {
+function failQuery(method: Query, table: string | null, error: Error) {
   const hits = { count: 0 };
   const failing = new Proxy(conn, {
     get(target, property, receiver) {
@@ -39,7 +44,7 @@ function failQuery(method: Query, table: string, error: Error) {
       if (typeof value !== "function") return value;
       if (property !== method) return value.bind(target);
       return (name: string, ...rest: unknown[]) => {
-        if (name === table) {
+        if (table === null || name === table) {
           hits.count += 1;
           throw error;
         }
@@ -98,6 +103,21 @@ const recolour = (id: number | string) =>
 
 const removeHighlight = (id: number | string) =>
   request("DELETE", `/highlight/${id}`);
+
+const addHighlight = (chars?: { start_char: number; end_char: number }) =>
+  request("POST", "/highlight/add", {
+    user_id: userId,
+    book_id: 1,
+    chapter_number: 2,
+    start_verse: 1,
+    end_verse: 1,
+    color: "yellow",
+    ...chars,
+  });
+
+const readChapterHighlights = () => request("GET", `/highlights/${userId}/1/1`);
+
+const readAllHighlights = () => request("GET", `/highlights/${userId}`);
 
 beforeAll(async () => {
   const user = await conn
@@ -165,6 +185,25 @@ describe("a database failure on a bookmark or highlight write", () => {
       "deleteFrom",
       "favorites",
       removeBookmarkByPost,
+    ],
+    ["adding a highlight", "insertInto", "verse_highlights", addHighlight],
+    [
+      "adding a highlight by characters",
+      "transaction",
+      null,
+      () => addHighlight({ start_char: 0, end_char: 4 }),
+    ],
+    [
+      "reading a chapter's highlights",
+      "selectFrom",
+      "verse_highlights",
+      readChapterHighlights,
+    ],
+    [
+      "reading all of a user's highlights",
+      "selectFrom",
+      "verse_highlights",
+      readAllHighlights,
     ],
     [
       "recolouring a highlight",

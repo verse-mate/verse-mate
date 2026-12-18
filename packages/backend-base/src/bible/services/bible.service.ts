@@ -620,17 +620,7 @@ export class BibleService {
    * Verse Highlight Methods
    */
   async getUserHighlights({ user_id, chapter_id }: GetHighlightsServiceDto) {
-    try {
-      const { highlights } = await this.bibleRepository.getHighlights({
-        user_id,
-        chapter_id,
-      });
-
-      return { highlights };
-    } catch (error) {
-      console.error("Error in getUserHighlights:", safeDbError(error));
-      return { highlights: [] };
-    }
+    return this.bibleRepository.getHighlights({ user_id, chapter_id });
   }
 
   async createHighlight({

@@ -66,11 +66,7 @@ function highlightWriteError(error: unknown) {
       };
     }
   }
-  return {
-    highlight: null,
-    success: false as const,
-    error: error instanceof Error ? error.message : "Unknown error",
-  };
+  throw new InternalServerError("Could not save the highlight");
 }
 
 export class BibleRepository {
@@ -1077,7 +1073,7 @@ export class BibleRepository {
       return { highlights };
     } catch (error) {
       console.error("Error fetching highlights:", safeDbError(error));
-      return { highlights: [] };
+      throw new InternalServerError("Could not read the highlights");
     }
   }
 
