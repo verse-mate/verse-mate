@@ -8,6 +8,7 @@ import {
   UnauthorizedError,
   ValidationError,
 } from "../common/errors";
+import { createRateLimit } from "../common/rate-limit.middleware";
 import {
   BooleanResponse,
   GuardedUnauthorizedResponse,
@@ -16,6 +17,12 @@ import {
 } from "../common/response-schemas";
 import shared from "../shared/shared.plugin";
 import type { User } from "./entities/user.entity";
+import { BadgeActivityRepository } from "./repository/badge-activity.repository";
+import {
+  BadgeActivitySchema,
+  RecordBadgeActivityResponseSchema,
+  RecordBadgeActivitySchema,
+} from "./schemas/badge-activity.schema";
 import {
   RecentlyViewedBooksSchema,
   SyncRecentlyViewedBooksRequestSchema,
@@ -23,12 +30,21 @@ import {
 import { UserSchema, UsersArraySchema } from "./schemas/user-response.schema";
 import { UserService } from "./user.service";
 
+const badgeActivityRateLimit = createRateLimit({
+  windowSeconds: 60,
+  max: 60,
+  keyGenerator: (context) =>
+    `badge-activity:${context.currentUserId ?? "signed-out"}`,
+  message: "Too many badge activity updates, please try again in a minute",
+});
+
 const plugin = new Elysia()
   .use(shared)
   .onError(createErrorHandler("user plugin"))
   .state((state) => ({
     ...state,
     userService: new UserService(state.db),
+    badgeActivity: new BadgeActivityRepository(state.db),
   }))
   .guard(authGuard, (app) => {
     return app.resolve({ as: "scoped" }, authDerive).group("/user", (app) => {
@@ -171,6 +187,52 @@ const plugin = new Elysia()
             response: {
               200: BooleanResponse,
               ...StandardErrorResponses,
+            },
+          },
+        )
+        .get(
+          "/badge-activity",
+          async ({ currentUserId, store: { badgeActivity } }) => {
+            if (!currentUserId) {
+              throw new UnauthorizedError("Authentication required");
+            }
+            return await badgeActivity.activity(currentUserId);
+          },
+          {
+            detail: {
+              summary: "Get badge activity",
+              description:
+                "Every chapter the signed-in account has read to the end or listened to the end, and every Strong's word it has looked up",
+              tags: ["User"],
+            },
+            response: {
+              200: BadgeActivitySchema,
+              ...StandardErrorResponses,
+              ...GuardedUnauthorizedResponse,
+            },
+          },
+        )
+        .post(
+          "/badge-activity",
+          async ({ currentUserId, body, store: { badgeActivity } }) => {
+            if (!currentUserId) {
+              throw new UnauthorizedError("Authentication required");
+            }
+            return await badgeActivity.record(currentUserId, body);
+          },
+          {
+            detail: {
+              summary: "Record badge activity",
+              description:
+                "Adds chapters read or heard to the end and Strong's words looked up to the signed-in account. Each counts once; sending one again changes nothing. Items that are not a Bible chapter or a Strong's number come back in rejected and the rest is saved.",
+              tags: ["User"],
+            },
+            beforeHandle: badgeActivityRateLimit,
+            body: RecordBadgeActivitySchema,
+            response: {
+              200: RecordBadgeActivityResponseSchema,
+              ...StandardErrorResponses,
+              ...GuardedUnauthorizedResponse,
             },
           },
         )
