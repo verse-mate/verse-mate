@@ -3,20 +3,22 @@ export const BYLINE_CHUNK_THRESHOLD = 50;
 export const MIN_SUMMARY_SENTENCES = 3;
 export const BYLINE_SUMMARY_REQUIREMENT = `- Every verse's ### Summary must contain at least ${MIN_SUMMARY_SENTENCES} complete sentences, however short the verse is.`;
 
-const SENTENCE_ABBREVIATIONS =
-  /\b(?:e\.g|i\.e|cf|vs|vv|v|ch|chs|etc|Mr|Mrs|Ms|Dr|St|Jr|Sr|ca|approx)\./gi;
+const SENTENCE_TITLES = /\b(?:e\.g|i\.e|cf|vs|vv|Mr|Mrs|Ms|Dr|St|Jr|Sr)\./gi;
+const LATIN_SENTENCE_END =
+  /[.!?]+["'”’)\]]*(?=\s+["'“‘(\[]?[\p{Lu}\p{Lo}]|\s*$)/gu;
+const OTHER_SENTENCE_END = /[।。！？؟]+/gu;
+const ENDS_WITH_TERMINATOR = /[.!?।。！？؟]["'”’)\]]*$/u;
 
 export function countSentences(text: string): number {
   const plain = text
     .replace(/[*_`]/g, "")
-    .replace(SENTENCE_ABBREVIATIONS, (abbreviation) =>
-      abbreviation.slice(0, -1),
-    )
+    .replace(SENTENCE_TITLES, (title) => title.slice(0, -1))
     .trim();
   if (!plain) return 0;
-  const endings = plain.match(/[.!?]+["'”’)\]]*(?=\s|$)/g)?.length ?? 0;
-  const trailing = /[.!?]["'”’)\]]*$/.test(plain) ? 0 : 1;
-  return endings + trailing;
+  const endings =
+    (plain.match(LATIN_SENTENCE_END)?.length ?? 0) +
+    (plain.match(OTHER_SENTENCE_END)?.length ?? 0);
+  return endings + (ENDS_WITH_TERMINATOR.test(plain) ? 0 : 1);
 }
 
 function summaryRetryHint(shortVerses: number[]): string {
@@ -46,6 +48,7 @@ type GenerateChunkedBylineParams = {
   chunkSize?: number;
   maxRetries?: number;
   logPrefix?: string;
+  enforceSummaryMinimum?: boolean;
   generateChunk: (params: GenerateBylineChunkParams) => Promise<string>;
 };
 
@@ -189,17 +192,17 @@ export function findVersesMissingSummary(
   return missing;
 }
 
-export function findVersesWithShortSummary(
+function summaryTextByVerse(
   output: string,
   chapterNumber: number,
-  startVerse: number,
-  endVerse: number,
-): number[] {
+): Map<number, string> {
   const chapterHeading = new RegExp(
     `\\b${chapterNumber}\\s*[:\\-]\\s*(\\d{1,3})\\b`,
   );
   const simpleHeading = /^##\s*(\d{1,3})\b/;
-  const summaries = new Map<number, string>();
+  const boldLabel = /^\*\*([^*]+?)\*\*:?\s*/;
+  const summaryProse = new Map<number, string[]>();
+  const otherProse = new Map<number, string[]>();
   let current: number | null = null;
   let inSummary = false;
 
@@ -212,22 +215,43 @@ export function findVersesWithShortSummary(
         : simple
           ? Number.parseInt(simple[1], 10)
           : null;
-      inSummary = true;
-      if (current !== null && !summaries.has(current)) {
-        summaries.set(current, "");
-      }
+      inSummary = false;
       continue;
     }
     if (current === null) continue;
-    const trimmed = line.trim();
+    let trimmed = line.trim();
     if (trimmed.startsWith("#")) {
-      inSummary = /summary/i.test(trimmed);
+      inSummary = /^#{3,}\s*summary\s*:?\s*$/i.test(trimmed);
       continue;
     }
-    if (!inSummary || !trimmed || trimmed.startsWith(">")) continue;
-    summaries.set(current, `${summaries.get(current) ?? ""} ${trimmed}`);
+    const label = trimmed.match(boldLabel);
+    if (label) {
+      inSummary = /^summary\s*:?$/i.test(label[1].trim());
+      trimmed = trimmed.slice(label[0].length).trim();
+    }
+    if (!trimmed || trimmed.startsWith(">")) continue;
+    if (!inSummary && /^["“]/.test(trimmed)) continue;
+    const bucket = inSummary ? summaryProse : otherProse;
+    bucket.set(current, [...(bucket.get(current) ?? []), trimmed]);
   }
 
+  const text = new Map<number, string>();
+  for (const verse of new Set([...summaryProse.keys(), ...otherProse.keys()])) {
+    text.set(
+      verse,
+      (summaryProse.get(verse) ?? otherProse.get(verse) ?? []).join(" "),
+    );
+  }
+  return text;
+}
+
+export function findVersesWithShortSummary(
+  output: string,
+  chapterNumber: number,
+  startVerse: number,
+  endVerse: number,
+): number[] {
+  const summaries = summaryTextByVerse(output, chapterNumber);
   const short: number[] = [];
   for (let v = startVerse; v <= endVerse; v++) {
     if (countSentences(summaries.get(v) ?? "") < MIN_SUMMARY_SENTENCES) {
@@ -254,18 +278,30 @@ export async function generateBylineWithSummaryMinimum({
   logPrefix?: string;
   generate: (prompt: string) => Promise<string>;
 }): Promise<string> {
-  let best: { text: string; short: number[] } | null = null;
+  let best: { text: string; missing: number; short: number[] } | null = null;
   let nextPrompt = prompt;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     const text = await generate(nextPrompt);
+    const missing = findVersesMissingSummary(
+      text,
+      chapterNumber,
+      startVerse,
+      endVerse,
+    ).length;
     const short = findVersesWithShortSummary(
       text,
       chapterNumber,
       startVerse,
       endVerse,
     );
-    if (!best || short.length < best.short.length) best = { text, short };
+    if (
+      !best ||
+      missing < best.missing ||
+      (missing === best.missing && short.length < best.short.length)
+    ) {
+      best = { text, missing, short };
+    }
     if (short.length === 0) break;
     console.warn(
       `${logPrefix} attempt ${attempt + 1}/${maxRetries + 1}: summaries under ${MIN_SUMMARY_SENTENCES} sentences for verses [${short.join(", ")}]`,
@@ -464,6 +500,7 @@ export async function generateChunkedByline({
   chunkSize = BYLINE_CHUNK_SIZE,
   maxRetries = 1,
   logPrefix = "[BYLINE_CHUNK]",
+  enforceSummaryMinimum = true,
   generateChunk,
 }: GenerateChunkedBylineParams): Promise<string> {
   const sortedVerses = [...verses].sort(
@@ -541,12 +578,14 @@ export async function generateChunkedByline({
         continue;
       }
 
-      const short = findVersesWithShortSummary(
-        chunkText,
-        chapterNumber,
-        startVerse,
-        endVerse,
-      );
+      const short = enforceSummaryMinimum
+        ? findVersesWithShortSummary(
+            chunkText,
+            chapterNumber,
+            startVerse,
+            endVerse,
+          )
+        : [];
       if (!best || short.length < best.short.length) {
         best = { text: chunkText, short };
       }
@@ -590,6 +629,7 @@ export async function generateChunkedBylineParallel({
   chunkSize = BYLINE_CHUNK_SIZE,
   maxRetries = 1,
   logPrefix = "[BYLINE_CHUNK_PARALLEL]",
+  enforceSummaryMinimum = true,
   generateChunk,
 }: GenerateChunkedBylineParams): Promise<string> {
   const chunkPrompts = buildBylineChunkPrompts({
@@ -638,12 +678,14 @@ export async function generateChunkedBylineParallel({
           continue;
         }
 
-        const short = findVersesWithShortSummary(
-          text,
-          chapterNumber,
-          chunk.startVerse,
-          chunk.endVerse,
-        );
+        const short = enforceSummaryMinimum
+          ? findVersesWithShortSummary(
+              text,
+              chapterNumber,
+              chunk.startVerse,
+              chunk.endVerse,
+            )
+          : [];
         if (!best || short.length < best.short.length) {
           best = { text, short };
         }

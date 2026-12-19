@@ -2,6 +2,7 @@ import { db } from "database";
 import ExplanationTypeEnum from "database/src/models/public/ExplanationTypeEnum";
 import OpenAI from "openai";
 import {
+  BYLINE_SUMMARY_REQUIREMENT,
   generateChunkedByline,
   shouldUseBylineChunking,
   toBylineVerses,
@@ -54,7 +55,8 @@ CRITICAL INSTRUCTIONS:
 - Keep chronological order at all times
 - Do not group verses unless absolutely necessary
 - Ensure takeaways and themes are full sentences
-- Use proper markdown formatting with line breaks`,
+- Use proper markdown formatting with line breaks
+${BYLINE_SUMMARY_REQUIREMENT}`,
         temperature: 0.2,
       };
     case ExplanationTypeEnum.detailed:

@@ -4,6 +4,7 @@ import {
   BYLINE_CHUNK_THRESHOLD,
   type BylineVerse,
   VERSE_SUMMARY_MAX_CHARS,
+  countSentences,
   extractVerseSummary,
   findVersesMissingSummary,
   findVersesWithShortSummary,
@@ -726,6 +727,55 @@ describe("findVersesWithShortSummary", () => {
   });
 });
 
+describe("countSentences", () => {
+  it.each([
+    ["Ps. 23 says so.", 1],
+    ["Paul cites Gen. 50:20 and Rom. 5:3 here.", 1],
+    ["Mr. Smith left early. He came back, etc.", 2],
+    ["He wept. Then he rose! Did they see?", 3],
+    ["यह पहला वाक्य है। यह दूसरा है। और तीसरा।", 3],
+    ["No ending punctuation at all", 1],
+  ])("counts %p as %p", (text, expected) => {
+    expect(countSentences(text)).toBe(expected);
+  });
+});
+
+describe("findVersesWithShortSummary on other layouts", () => {
+  it("does not count a quoted verse line as part of the Summary", () => {
+    const output = `## Matthew 10:29
+
+"Are not two sparrows sold for a cent? And yet not one of them will fall to the ground apart from your Father." (NASB)
+
+### Summary
+God cares about tiny things too, like sparrows.`;
+    expect(findVersesWithShortSummary(output, 10, 29, 29)).toEqual([29]);
+  });
+
+  it("reads an inline bold Summary label and stops at the Analysis label", () => {
+    const output = `## Matthew 10:29
+> Are not two sparrows sold for a cent?
+
+**Summary:** God cares about tiny things too.
+
+**Analysis:**
+- One point here. Another point. A third point.`;
+    expect(findVersesWithShortSummary(output, 10, 29, 29)).toEqual([29]);
+  });
+
+  it("does not take Analysis prose under a sub-header that mentions summary", () => {
+    const output = `## Matthew 10:29
+> Are not two sparrows sold for a cent?
+
+### Summary
+God cares about tiny things too.
+
+### Analysis
+#### Summary of the point
+- One point here. Another point. A third point.`;
+    expect(findVersesWithShortSummary(output, 10, 29, 29)).toEqual([29]);
+  });
+});
+
 describe("summary minimum in chunked generation", () => {
   for (const [name, generate] of [
     ["generateChunkedByline", generateChunkedByline],
@@ -795,5 +845,26 @@ describe("generateBylineWithSummaryMinimum", () => {
     expect(prompts[0]).toBe("single shot prompt");
     expect(prompts[1]).toContain("verse 2");
     expect(findVersesWithShortSummary(result, 1, 1, 3)).toEqual([]);
+  });
+
+  it("never prefers a retry that dropped verses over a complete answer", async () => {
+    let calls = 0;
+    const result = await generateBylineWithSummaryMinimum({
+      prompt: "single shot prompt",
+      chapterNumber: 1,
+      startVerse: 1,
+      endVerse: 10,
+      generate: async () => {
+        calls++;
+        return calls === 1
+          ? bylineWithSummaries(1, 1, 10, (v) =>
+              v <= 4 ? "Short." : threeSentences(v),
+            )
+          : bylineWithSummaries(1, 1, 8, threeSentences);
+      },
+    });
+
+    expect(calls).toBe(2);
+    expect(findVersesMissingSummary(result, 1, 1, 10)).toEqual([]);
   });
 });
