@@ -4,9 +4,13 @@ import {
   BYLINE_CHUNK_THRESHOLD,
   type BylineVerse,
   VERSE_SUMMARY_MAX_CHARS,
+  countSentences,
   extractVerseSummary,
   findVersesMissingSummary,
+  findVersesWithShortSummary,
+  generateBylineWithSummaryMinimum,
   generateChunkedByline,
+  generateChunkedBylineParallel,
   shouldUseBylineChunking,
   splitBylineForTranslation,
   stitchBylineChunks,
@@ -136,7 +140,7 @@ function mockGenerator(bookName: string, chapterNumber: number) {
     const lines: string[] = [];
     for (let v = startVerse; v <= endVerse; v++) {
       lines.push(
-        `## ${bookName} ${chapterNumber}:${v}\n> Verse ${v} text.\nExplanation for verse ${v}.`,
+        `## ${bookName} ${chapterNumber}:${v}\n> Verse ${v} text.\nExplanation for verse ${v}. It has a second sentence. And a third one.`,
       );
     }
     return lines.join("\n\n");
@@ -661,5 +665,206 @@ God **so** loved the _world_ that he gave his [only Son](https://x.test).
     if (summary === null) throw new Error("expected a summary");
     expect(summary.endsWith("…")).toBe(false);
     expect(summary.length).toBe(realistic.length);
+  });
+});
+
+const MATTHEW_10_29_TO_31 = `## Matthew 10:29
+> Are not two sparrows sold for a cent? And yet not one of them will fall to the ground apart from your Father.
+
+### Summary
+God cares about tiny things too, like sparrows. If he watches over sparrows, he cares even more for you, his people.
+
+## Matthew 10:30
+> But the very hairs of your head are all numbered.
+
+### Summary
+God knows every hair on your head. He sees every detail of your life, even the ones you never notice. Nothing that happens to you, cf. v. 29, escapes his care.
+
+### Analysis
+- **Care:** One. Two. Three. Four.
+
+## Matthew 10:31
+> So do not fear; you are more valuable than many sparrows.
+
+### Summary
+If God cares for sparrows, he cares much more for you. So don’t be afraid.`;
+
+function threeSentences(verse: number) {
+  return `Verse ${verse} opens the thought. It also adds a second point! Does it end with a third?`;
+}
+
+function bylineWithSummaries(
+  chapterNumber: number,
+  startVerse: number,
+  endVerse: number,
+  summaryFor: (verse: number) => string,
+) {
+  const sections: string[] = [];
+  for (let v = startVerse; v <= endVerse; v++) {
+    sections.push(
+      `## Genesis ${chapterNumber}:${v}\n> Verse ${v} text.\n\n### Summary\n${summaryFor(v)}`,
+    );
+  }
+  return sections.join("\n\n");
+}
+
+describe("findVersesWithShortSummary", () => {
+  it("flags the Matthew 10 summaries under three sentences and only counts the Summary", () => {
+    expect(findVersesWithShortSummary(MATTHEW_10_29_TO_31, 10, 29, 31)).toEqual(
+      [29, 31],
+    );
+  });
+
+  it("counts a verse with no summary at all as short", () => {
+    expect(
+      findVersesWithShortSummary(
+        bylineWithSummaries(1, 1, 2, threeSentences),
+        1,
+        1,
+        3,
+      ),
+    ).toEqual([3]);
+  });
+});
+
+describe("countSentences", () => {
+  it.each([
+    ["Ps. 23 says so.", 1],
+    ["Paul cites Gen. 50:20 and Rom. 5:3 here.", 1],
+    ["Mr. Smith left early. He came back, etc.", 2],
+    ["He wept. Then he rose! Did they see?", 3],
+    ["यह पहला वाक्य है। यह दूसरा है। और तीसरा।", 3],
+    ["No ending punctuation at all", 1],
+  ])("counts %p as %p", (text, expected) => {
+    expect(countSentences(text)).toBe(expected);
+  });
+});
+
+describe("findVersesWithShortSummary on other layouts", () => {
+  it("does not count a quoted verse line as part of the Summary", () => {
+    const output = `## Matthew 10:29
+
+"Are not two sparrows sold for a cent? And yet not one of them will fall to the ground apart from your Father." (NASB)
+
+### Summary
+God cares about tiny things too, like sparrows.`;
+    expect(findVersesWithShortSummary(output, 10, 29, 29)).toEqual([29]);
+  });
+
+  it("reads an inline bold Summary label and stops at the Analysis label", () => {
+    const output = `## Matthew 10:29
+> Are not two sparrows sold for a cent?
+
+**Summary:** God cares about tiny things too.
+
+**Analysis:**
+- One point here. Another point. A third point.`;
+    expect(findVersesWithShortSummary(output, 10, 29, 29)).toEqual([29]);
+  });
+
+  it("does not take Analysis prose under a sub-header that mentions summary", () => {
+    const output = `## Matthew 10:29
+> Are not two sparrows sold for a cent?
+
+### Summary
+God cares about tiny things too.
+
+### Analysis
+#### Summary of the point
+- One point here. Another point. A third point.`;
+    expect(findVersesWithShortSummary(output, 10, 29, 29)).toEqual([29]);
+  });
+});
+
+describe("summary minimum in chunked generation", () => {
+  for (const [name, generate] of [
+    ["generateChunkedByline", generateChunkedByline],
+    ["generateChunkedBylineParallel", generateChunkedBylineParallel],
+  ] as const) {
+    it(`${name} retries a chunk with short summaries, naming the verses`, async () => {
+      const prompts: string[] = [];
+      const result = await generate({
+        verses: makeVerses(5),
+        bookName: "Genesis",
+        chapterNumber: 1,
+        bylineTemplate: "test template",
+        maxRetries: 1,
+        generateChunk: async ({ prompt, startVerse, endVerse }) => {
+          prompts.push(prompt);
+          return bylineWithSummaries(1, startVerse, endVerse, (v) =>
+            prompts.length === 1 && v === 4 ? "Too short." : threeSentences(v),
+          );
+        },
+      });
+
+      expect(prompts).toHaveLength(2);
+      expect(prompts[1]).toContain("verse 4");
+      expect(findVersesWithShortSummary(result, 1, 1, 5)).toEqual([]);
+    });
+
+    it(`${name} keeps the best attempt instead of failing when summaries stay short`, async () => {
+      let calls = 0;
+      const result = await generate({
+        verses: makeVerses(4),
+        bookName: "Genesis",
+        chapterNumber: 1,
+        bylineTemplate: "test template",
+        maxRetries: 2,
+        generateChunk: async ({ startVerse, endVerse }) => {
+          calls++;
+          const shortVerses = calls === 2 ? [1] : [1, 2, 3];
+          return bylineWithSummaries(1, startVerse, endVerse, (v) =>
+            shortVerses.includes(v) ? "Short." : threeSentences(v),
+          );
+        },
+      });
+
+      expect(calls).toBe(3);
+      expect(findVersesWithShortSummary(result, 1, 1, 4)).toEqual([1]);
+    });
+  }
+});
+
+describe("generateBylineWithSummaryMinimum", () => {
+  it("asks again for the verses whose summary is short and returns the full answer", async () => {
+    const prompts: string[] = [];
+    const result = await generateBylineWithSummaryMinimum({
+      prompt: "single shot prompt",
+      chapterNumber: 1,
+      startVerse: 1,
+      endVerse: 3,
+      generate: async (prompt) => {
+        prompts.push(prompt);
+        return bylineWithSummaries(1, 1, 3, (v) =>
+          prompts.length === 1 && v === 2 ? "Short." : threeSentences(v),
+        );
+      },
+    });
+
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).toBe("single shot prompt");
+    expect(prompts[1]).toContain("verse 2");
+    expect(findVersesWithShortSummary(result, 1, 1, 3)).toEqual([]);
+  });
+
+  it("never prefers a retry that dropped verses over a complete answer", async () => {
+    let calls = 0;
+    const result = await generateBylineWithSummaryMinimum({
+      prompt: "single shot prompt",
+      chapterNumber: 1,
+      startVerse: 1,
+      endVerse: 10,
+      generate: async () => {
+        calls++;
+        return calls === 1
+          ? bylineWithSummaries(1, 1, 10, (v) =>
+              v <= 4 ? "Short." : threeSentences(v),
+            )
+          : bylineWithSummaries(1, 1, 8, threeSentences);
+      },
+    });
+
+    expect(calls).toBe(2);
+    expect(findVersesMissingSummary(result, 1, 1, 10)).toEqual([]);
   });
 });

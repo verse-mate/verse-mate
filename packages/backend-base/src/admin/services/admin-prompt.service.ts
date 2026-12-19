@@ -294,6 +294,7 @@ export class AdminPromptService {
                 .replaceAll("{bookName}", book_name)
                 .replaceAll("{chapterNumber}", chapter_number.toString()),
               logPrefix: "[PLAYGROUND_BYLINE]",
+              enforceSummaryMinimum: false,
               generateChunk: async ({ prompt }) =>
                 this.generateText({
                   instructions: system_prompt,
