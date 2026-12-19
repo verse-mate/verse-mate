@@ -1,6 +1,12 @@
 import ExplanationTypeEnum from "database/src/models/public/ExplanationTypeEnum";
 import { UserPromptRepository } from "../bible/repository/user-prompt.repository";
+import { BYLINE_SUMMARY_REQUIREMENT } from "./byline-chunking";
 import { defaultUserPromptTemplates } from "./prompts";
+
+const withTypeRequirements = (type: ExplanationTypeEnum, prompt: string) =>
+  type === ExplanationTypeEnum.byline
+    ? `${prompt}\n\n${BYLINE_SUMMARY_REQUIREMENT}`
+    : prompt;
 
 export const getExplanationTypePrompt = async (
   type: ExplanationTypeEnum,
@@ -21,10 +27,13 @@ export const getExplanationTypePrompt = async (
             ? 0.2
             : 0.3;
       return {
-        prompt: (promptTemplate as any).prompt_template
-          .replaceAll("{bookName}", bookName)
-          .replaceAll("{chapterNumber}", chapterNumber.toString())
-          .replaceAll("{language}", language),
+        prompt: withTypeRequirements(
+          type,
+          (promptTemplate as any).prompt_template
+            .replaceAll("{bookName}", bookName)
+            .replaceAll("{chapterNumber}", chapterNumber.toString())
+            .replaceAll("{language}", language),
+        ),
         temperature,
       };
     }
@@ -48,10 +57,13 @@ export const getExplanationTypePrompt = async (
           ? 0.2
           : 0.3;
     return {
-      prompt: fallbackTemplate.prompt_template
-        .replaceAll("{bookName}", bookName)
-        .replaceAll("{chapterNumber}", chapterNumber.toString())
-        .replaceAll("{language}", language),
+      prompt: withTypeRequirements(
+        type,
+        fallbackTemplate.prompt_template
+          .replaceAll("{bookName}", bookName)
+          .replaceAll("{chapterNumber}", chapterNumber.toString())
+          .replaceAll("{language}", language),
+      ),
       temperature,
     };
   }

@@ -1,5 +1,28 @@
 export const BYLINE_CHUNK_SIZE = 40;
 export const BYLINE_CHUNK_THRESHOLD = 50;
+export const MIN_SUMMARY_SENTENCES = 3;
+export const BYLINE_SUMMARY_REQUIREMENT = `- Every verse's ### Summary must contain at least ${MIN_SUMMARY_SENTENCES} complete sentences, however short the verse is.`;
+
+const SENTENCE_ABBREVIATIONS =
+  /\b(?:e\.g|i\.e|cf|vs|vv|v|ch|chs|etc|Mr|Mrs|Ms|Dr|St|Jr|Sr|ca|approx)\./gi;
+
+export function countSentences(text: string): number {
+  const plain = text
+    .replace(/[*_`]/g, "")
+    .replace(SENTENCE_ABBREVIATIONS, (abbreviation) =>
+      abbreviation.slice(0, -1),
+    )
+    .trim();
+  if (!plain) return 0;
+  const endings = plain.match(/[.!?]+["'”’)\]]*(?=\s|$)/g)?.length ?? 0;
+  const trailing = /[.!?]["'”’)\]]*$/.test(plain) ? 0 : 1;
+  return endings + trailing;
+}
+
+function summaryRetryHint(shortVerses: number[]): string {
+  const list = shortVerses.map((v) => `verse ${v}`).join(", ");
+  return `\n\n- Previous attempt gave a Summary shorter than ${MIN_SUMMARY_SENTENCES} complete sentences for ${list}. Write at least ${MIN_SUMMARY_SENTENCES} complete sentences in every verse's Summary.`;
+}
 
 export type BylineVerse = {
   verseNumber: number;
@@ -164,6 +187,98 @@ export function findVersesMissingSummary(
     if ((proseLength.get(v) ?? 0) === 0) missing.push(v);
   }
   return missing;
+}
+
+export function findVersesWithShortSummary(
+  output: string,
+  chapterNumber: number,
+  startVerse: number,
+  endVerse: number,
+): number[] {
+  const chapterHeading = new RegExp(
+    `\\b${chapterNumber}\\s*[:\\-]\\s*(\\d{1,3})\\b`,
+  );
+  const simpleHeading = /^##\s*(\d{1,3})\b/;
+  const summaries = new Map<number, string>();
+  let current: number | null = null;
+  let inSummary = false;
+
+  for (const line of output.replace(/\r\n/g, "\n").split("\n")) {
+    if (line.startsWith("## ")) {
+      const cv = line.match(chapterHeading);
+      const simple = line.match(simpleHeading);
+      current = cv
+        ? Number.parseInt(cv[1], 10)
+        : simple
+          ? Number.parseInt(simple[1], 10)
+          : null;
+      inSummary = true;
+      if (current !== null && !summaries.has(current)) {
+        summaries.set(current, "");
+      }
+      continue;
+    }
+    if (current === null) continue;
+    const trimmed = line.trim();
+    if (trimmed.startsWith("#")) {
+      inSummary = /summary/i.test(trimmed);
+      continue;
+    }
+    if (!inSummary || !trimmed || trimmed.startsWith(">")) continue;
+    summaries.set(current, `${summaries.get(current) ?? ""} ${trimmed}`);
+  }
+
+  const short: number[] = [];
+  for (let v = startVerse; v <= endVerse; v++) {
+    if (countSentences(summaries.get(v) ?? "") < MIN_SUMMARY_SENTENCES) {
+      short.push(v);
+    }
+  }
+  return short;
+}
+
+export async function generateBylineWithSummaryMinimum({
+  prompt,
+  chapterNumber,
+  startVerse,
+  endVerse,
+  maxRetries = 1,
+  logPrefix = "[BYLINE]",
+  generate,
+}: {
+  prompt: string;
+  chapterNumber: number;
+  startVerse: number;
+  endVerse: number;
+  maxRetries?: number;
+  logPrefix?: string;
+  generate: (prompt: string) => Promise<string>;
+}): Promise<string> {
+  let best: { text: string; short: number[] } | null = null;
+  let nextPrompt = prompt;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const text = await generate(nextPrompt);
+    const short = findVersesWithShortSummary(
+      text,
+      chapterNumber,
+      startVerse,
+      endVerse,
+    );
+    if (!best || short.length < best.short.length) best = { text, short };
+    if (short.length === 0) break;
+    console.warn(
+      `${logPrefix} attempt ${attempt + 1}/${maxRetries + 1}: summaries under ${MIN_SUMMARY_SENTENCES} sentences for verses [${short.join(", ")}]`,
+    );
+    nextPrompt = `${prompt}${summaryRetryHint(short)}`;
+  }
+
+  if (best && best.short.length > 0) {
+    console.warn(
+      `${logPrefix} keeping the attempt with the fewest short summaries: [${best.short.join(", ")}]`,
+    );
+  }
+  return best?.text ?? "";
 }
 
 /** Widget summaries are clamped to this many characters (GH-265 design). */
@@ -381,20 +496,22 @@ export async function generateChunkedByline({
       );
     }
 
-    let finalChunkText = "";
+    let best: { text: string; short: number[] } | null = null;
     let lastReason = "unknown";
+    let retryHint = "";
+    let coverageFailed = false;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
-      const prompt = buildRangePrompt({
+      const prompt = `${buildRangePrompt({
         bookName,
         chapterNumber,
         startVerse,
         endVerse,
         versesText,
         isFirst,
-        isRetry: attempt > 0,
+        isRetry: coverageFailed,
         bylineTemplate,
-      });
+      })}${retryHint}`;
 
       const attemptLabel = `${logPrefix} verses ${startVerse}-${endVerse} attempt ${attempt + 1}/${maxRetries + 1}`;
       console.log(`${attemptLabel} generating`);
@@ -414,25 +531,48 @@ export async function generateChunkedByline({
         endVerse,
       });
 
-      if (coverage.valid) {
-        console.log(`${attemptLabel} valid`);
-        finalChunkText = chunkText;
-        break;
+      if (!coverage.valid) {
+        lastReason = coverage.reason;
+        coverageFailed = true;
+        retryHint = "";
+        console.warn(
+          `${attemptLabel} invalid (${coverage.reason}), mentions in range: [${coverage.mentionsInRange.join(", ")}]`,
+        );
+        continue;
       }
 
-      lastReason = coverage.reason;
+      const short = findVersesWithShortSummary(
+        chunkText,
+        chapterNumber,
+        startVerse,
+        endVerse,
+      );
+      if (!best || short.length < best.short.length) {
+        best = { text: chunkText, short };
+      }
+      if (short.length === 0) {
+        console.log(`${attemptLabel} valid`);
+        break;
+      }
+      coverageFailed = false;
+      retryHint = summaryRetryHint(short);
       console.warn(
-        `${attemptLabel} invalid (${coverage.reason}), mentions in range: [${coverage.mentionsInRange.join(", ")}]`,
+        `${attemptLabel} summaries under ${MIN_SUMMARY_SENTENCES} sentences for verses [${short.join(", ")}]`,
       );
     }
 
-    if (!finalChunkText) {
+    if (!best) {
       throw new Error(
         `Failed to generate valid chunk for verses ${startVerse}-${endVerse}: ${lastReason}`,
       );
     }
+    if (best.short.length > 0) {
+      console.warn(
+        `${logPrefix} verses ${startVerse}-${endVerse}: keeping the attempt with the fewest short summaries [${best.short.join(", ")}]`,
+      );
+    }
 
-    chunks.push(finalChunkText);
+    chunks.push(best.text);
   }
 
   return chunks.join("\n\n");
@@ -466,15 +606,16 @@ export async function generateChunkedBylineParallel({
 
   const results = await Promise.all(
     chunkPrompts.map(async (chunk) => {
-      let finalText = "";
+      let best: { text: string; short: number[] } | null = null;
       let lastReason = "unknown";
+      let retryHint = "";
 
       for (let attempt = 0; attempt <= maxRetries; attempt++) {
         const attemptLabel = `${logPrefix} verses ${chunk.startVerse}-${chunk.endVerse} attempt ${attempt + 1}/${maxRetries + 1}`;
         console.log(`${attemptLabel} generating`);
 
         const text = await generateChunk({
-          prompt: chunk.prompt,
+          prompt: `${chunk.prompt}${retryHint}`,
           startVerse: chunk.startVerse,
           endVerse: chunk.endVerse,
           isFirst: chunk.chunkIndex === 0,
@@ -488,25 +629,46 @@ export async function generateChunkedBylineParallel({
           endVerse: chunk.endVerse,
         });
 
-        if (coverage.valid) {
-          console.log(`${attemptLabel} valid`);
-          finalText = text;
-          break;
+        if (!coverage.valid) {
+          lastReason = coverage.reason;
+          retryHint = "";
+          console.warn(
+            `${attemptLabel} invalid (${coverage.reason}), mentions: [${coverage.mentionsInRange.join(", ")}]`,
+          );
+          continue;
         }
 
-        lastReason = coverage.reason;
+        const short = findVersesWithShortSummary(
+          text,
+          chapterNumber,
+          chunk.startVerse,
+          chunk.endVerse,
+        );
+        if (!best || short.length < best.short.length) {
+          best = { text, short };
+        }
+        if (short.length === 0) {
+          console.log(`${attemptLabel} valid`);
+          break;
+        }
+        retryHint = summaryRetryHint(short);
         console.warn(
-          `${attemptLabel} invalid (${coverage.reason}), mentions: [${coverage.mentionsInRange.join(", ")}]`,
+          `${attemptLabel} summaries under ${MIN_SUMMARY_SENTENCES} sentences for verses [${short.join(", ")}]`,
         );
       }
 
-      if (!finalText) {
+      if (!best) {
         throw new Error(
           `Failed to generate valid chunk for verses ${chunk.startVerse}-${chunk.endVerse}: ${lastReason}`,
         );
       }
+      if (best.short.length > 0) {
+        console.warn(
+          `${logPrefix} verses ${chunk.startVerse}-${chunk.endVerse}: keeping the attempt with the fewest short summaries [${best.short.join(", ")}]`,
+        );
+      }
 
-      return { chunkIndex: chunk.chunkIndex, text: finalText };
+      return { chunkIndex: chunk.chunkIndex, text: best.text };
     }),
   );
 
