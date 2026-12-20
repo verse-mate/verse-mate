@@ -41,6 +41,39 @@ table: plain words, short sentences, no performance.
 - **Warm, not sentimental.** Speak to the reader as "you" or "we". Name real
   difficulty (grief, doubt, failure) without dramatising it.
 
+## What makes them read alike, and how to avoid it
+
+A reader meets one of these every day for a year. The pilot showed how they start to
+sound like a template, so:
+
+- **Aim for about 400 words.** 300 to 500 is the limit, not the target. A devotional
+  that walks through every verse of a long reading is a summary, not a devotional.
+- **Retelling serves the point.** Retell only what the point needs, and give the reader
+  room: at least a third of the devotional is meaning and application, not plot.
+- **Vary the number of paragraphs** (three, four or five) to fit the day.
+- **Do not invent a theme.** When a day's passages do not share a thread, do not make
+  one up. Take the strongest passage as the centre and let the others stand beside it,
+  or say plainly that they speak to different things.
+- **No "X, not Y" framing** ("a relationship, not a feeling", "through suffering, not
+  around it"). Say what the thing is.
+- **Vary the openings.** Never open with "Today's passages", "Today's reading" or
+  "Today". Start inside the text: a person, a scene, a verse's claim, a question the
+  passage raises.
+- **Vary the endings.** Do not end with an "If you are..." or "Whatever you are facing"
+  line, and do not end by telling the reader which verses to reread.
+- **Prayers in the day's own words.** Do not open every prayer with "Lord, thank you
+  that" or "Father, thank you for". Let the prayer pick up something specific from the
+  passage: a petition, a confession, a word of trust.
+- **Overlapping days take a different angle.** Several plans read the same chapters
+  (Genesis 1 opens both Bible in a Year and M'Cheyne). Before writing, check the other
+  plans' devotionals for the same passage and take a different point.
+- **Time and sequence as the text gives them.** Do not add "soon", "then" or "later"
+  where the passage gives no order, and keep events in the order the text tells them.
+- **Who acts.** Check the subject of every verb you attribute: who speaks, who gives,
+  who raises. Cite the verse that holds each word you lean on.
+- **American spelling** (fulfill, honor, Savior), and hyphenate compound adjectives
+  (well-watered plain).
+
 ## The theological ground
 
 VerseMate's explanations stand on historic, evangelical Christian belief: Scripture as
