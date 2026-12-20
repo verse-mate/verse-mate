@@ -54,6 +54,9 @@ sound like a template, so:
 - **Do not invent a theme.** When a day's passages do not share a thread, do not make
   one up. Take the strongest passage as the centre and let the others stand beside it,
   or say plainly that they speak to different things.
+- **No stock line for unrelated readings.** When the passages speak to different
+  things, do not announce it with a set phrase ("the other readings speak to different
+  things"). Just give each its own sentence or two.
 - **No "X, not Y" framing** ("a relationship, not a feeling", "through suffering, not
   around it"). Say what the thing is.
 - **Vary the openings.** Never open with "Today's passages", "Today's reading" or
@@ -61,6 +64,10 @@ sound like a template, so:
   passage raises.
 - **Vary the endings.** Do not end with an "If you are..." or "Whatever you are facing"
   line, and do not end by telling the reader which verses to reread.
+- **Prayers in different shapes.** Not every prayer opens by naming God by an attribute
+  and what he did. Some open with a petition, some with a confession, some with a line of
+  trust, some with a single plain request.
+- **Endings vary too.** Avoid closing most days on two short contrasting sentences.
 - **Prayers in the day's own words.** Do not open every prayer with "Lord, thank you
   that" or "Father, thank you for". Let the prayer pick up something specific from the
   passage: a petition, a confession, a word of trust.
