@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 export type SeedSegment = {
@@ -35,7 +35,21 @@ export type SeedShelf = {
   plans: string[];
 };
 
+export type SeedDevotionalDay = {
+  text: string;
+  writer?: string;
+  reviewer?: string;
+  review?: string;
+};
+
+export type SeedDevotionals = {
+  slug: string;
+  credit: string;
+  days: Record<string, SeedDevotionalDay>;
+};
+
 const SHELVES_FILE = "shelves.json";
+const DEVOTIONALS_DIRECTORY = "devotionals";
 
 export function loadReadingPlanSeed(directory = import.meta.dir) {
   const read = (file: string) =>
@@ -46,4 +60,17 @@ export function loadReadingPlanSeed(directory = import.meta.dir) {
     .map(read);
   const shelves: SeedShelf[] = read(SHELVES_FILE);
   return { plans, shelves };
+}
+
+export function loadDevotionals(
+  directory = path.join(import.meta.dir, DEVOTIONALS_DIRECTORY),
+): SeedDevotionals[] {
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory)
+    .filter((file) => file.endsWith(".json"))
+    .sort()
+    .map((file) => ({
+      ...JSON.parse(readFileSync(path.join(directory, file), "utf8")),
+      slug: path.basename(file, ".json"),
+    }));
 }
