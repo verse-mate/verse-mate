@@ -67,6 +67,8 @@ async function devotionalProblems(files: SeedDevotionals[]) {
       problems.push(`${file.slug}: no plan has this slug`);
       continue;
     }
+    if (file.credit !== "VerseMate")
+      problems.push(`${file.slug}: the credit is not VerseMate`);
     for (const [dayNumber, devotional] of Object.entries(file.days)) {
       const where = `${file.slug} day ${dayNumber}`;
       const day = plan.days.find((d) => String(d.day_number) === dayNumber);
@@ -233,6 +235,14 @@ describe("the devotional seed check", () => {
     expect(await devotionalProblems(hope({ "1": { text: quoted } }))).toEqual([
       "hope day 1: contains a quotation mark",
     ]);
+  });
+
+  it("rejects a devotional file whose credit is not VerseMate", async () => {
+    expect(
+      await devotionalProblems([
+        { slug: "hope", credit: "Written by AI", days: {} },
+      ]),
+    ).toEqual(["hope: the credit is not VerseMate"]);
   });
 
   it("rejects a devotional file for a plan that does not exist", async () => {

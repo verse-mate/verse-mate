@@ -76,13 +76,15 @@ A devotional is Markdown in exactly this shape:
 
 - **Title**: at most 60 characters. It may be the day's own title or a sharper one.
 - **Paragraphs**: three to five.
-- **Prayer**: one to three sentences, in a single quote block (`> `) at the end. Plain
+- **Prayer**: one to three sentences (avoid abbreviations such as `St.`, which count as
+  a sentence end), in a single quote block (`> `) at the end. Plain
   words addressed to God, following from the devotional. The app shows it under a
   "Prayer" label, so do not write "Prayer:" yourself.
 - **Length**: 300 to 500 words for the paragraphs and the prayer together (the title is
   not counted). That reads in about three minutes.
-- **No other Markdown**: no sub-headings, lists, bold or italics, and no quote block
-  except the prayer.
+- **No other Markdown**: no sub-headings, lists, bold or italics, links, images or
+  HTML, and no quote block except the prayer. The check rejects `*`, `_`, backticks,
+  angle and square brackets and web addresses anywhere in the text.
 - **English only.** Every plan is English today.
 
 ### References
@@ -91,18 +93,24 @@ A devotional is Markdown in exactly this shape:
   `(Romans 8:28)` or `(Romans 8:28-30)`.
 - Use the book names the app shows: `Genesis`, `1 Samuel`, `Song of Solomon`,
   `Psalms` (`Psalm 23:1` is also accepted for a single psalm), `Revelation`.
-- A range stays inside one chapter. For a passage across chapters, cite each part:
-  `(Romans 8:38-39; Romans 9:1)`.
+- A range stays inside one chapter. For a passage across chapters, cite each part,
+  naming the book every time: `(Romans 8:38-39; Romans 9:1)`, never `(Romans 8:38; 9:1)`.
+- Always give chapter and verse. A book of one chapter is cited as chapter 1:
+  `(Jude 1:3)`, `(Philemon 1:6)`, `(Obadiah 1:15)`.
+- Parentheses hold references and nothing else. Any parenthesis with a number in it is
+  read as a list of references, and anything in it that is not `Book C:V` or
+  `Book C:V-V` fails the check. No verse lists with commas (`Psalm 23:1, 4`): cite
+  `(Psalm 23:1; Psalm 23:4)`.
 - At least one reference falls inside the day's own passages.
 - Every reference must exist: the book, the chapter and every verse. The check rejects
   `Genesis 51:1` and `Psalm 23:7`.
 
 ### No quotations
 
-Nothing goes in quotation marks, straight (`"`) or curly (`“ ”`), and there is no
-single opening curly quote (`‘`). Say what a verse says in your own words and give the
+Nothing goes in quotation marks of any kind: straight (`"` or `'`), curly (`“ ”`,
+`‘ ’`) or guillemets (`« »`). Say what a verse says in your own words and give the
 reference. The reader has just read the text in their own translation; quoting another
-translation at them helps nobody. An apostrophe (`God’s`, `don't`) is fine.
+translation at them helps nobody. An apostrophe inside or after a word (`God’s`, `don't`, `the disciples'`) is fine.
 
 ## How a writer works
 
@@ -162,7 +170,7 @@ day:
    back. The rewritten day is reviewed again before it is marked `ok`, and the flag's
    outcome is added to `REVIEW.md`.
 
-A day ships only with a reviewer other than its writer and `"review": "ok"`, and after
+A day is ready to ship only with a reviewer other than its writer and `"review": "ok"`, and after
 the sign-off on the sample of reviewed days.
 
 ## A new plan
@@ -175,6 +183,6 @@ A plan VerseMate adds later gets its devotionals the same way before it ships:
    fewer, or 10 random days of a longer one;
 4. a migration that writes the devotionals to existing databases.
 
-The seed checks fail for a plan whose days have no devotional, so a plan cannot ship
-without them. A plan from another publisher keeps that publisher's own devotionals and
+Once every plan has its devotionals, the seed checks will also fail for a plan whose
+days have none, so a plan cannot ship without them. A plan from another publisher keeps that publisher's own devotionals and
 credit.

@@ -1,5 +1,3 @@
-import { extractQuotations } from "../jesus/utils/generation-validation";
-
 export type DevotionalSegment = {
   book_id: number;
   chapter_start: number;
@@ -22,6 +20,10 @@ const MAX_PARAGRAPHS = 5;
 const MAX_TITLE_LENGTH = 60;
 const MAX_PRAYER_SENTENCES = 3;
 const BOOK_ALIASES: Record<string, string> = { Psalm: "Psalms" };
+const QUOTATION_MARK = /["“”‘«»„]|(^|[\s(])'/m;
+const BLOCK_MARKUP = /^\s{0,3}(#{1,6}\s|>|[-*+]\s|\d+[.)]\s)/m;
+const INLINE_MARKUP = /[*_`<>[\]]|https?:\/\//;
+const PARENTHESIS_WITH_NUMBER = /\(([^()]*\d[^()]*)\)/g;
 
 type Reference = {
   label: string;
@@ -44,36 +46,53 @@ function bookIds(books: ReadonlyMap<string, number>) {
   return ids;
 }
 
-function findReferences(text: string, ids: ReadonlyMap<string, number>) {
-  const names = [...ids.keys()]
+function bookPattern(ids: ReadonlyMap<string, number>) {
+  return [...ids.keys()]
     .sort((a, b) => b.length - a.length)
-    .map(escapeRegExp);
-  const pattern = new RegExp(
-    `\\b(${names.join("|")})\\s+(\\d+)(?::(\\d+)(?:[-–](\\d+))?)?`,
-    "g",
-  );
-  const references: Reference[] = [];
-  for (const match of text.matchAll(pattern)) {
-    const bookId = ids.get(match[1]);
-    if (bookId === undefined) continue;
-    references.push({
-      label: match[0],
-      bookId,
-      chapter: Number(match[2]),
-      verseStart: match[3] ? Number(match[3]) : undefined,
-      verseEnd: match[4] ? Number(match[4]) : undefined,
-    });
-  }
-  return references;
+    .map(escapeRegExp)
+    .join("|");
 }
 
-function unknownBookCitations(text: string, ids: ReadonlyMap<string, number>) {
-  const unknown: string[] = [];
-  for (const match of text.matchAll(
-    /\(((?:[1-3] )?[A-Z][A-Za-z]*(?: (?:of )?[A-Z][A-Za-z]*)*) (\d+:\d+(?:[-–]\d+)?)\)/g,
-  ))
-    if (!ids.has(match[1])) unknown.push(`${match[1]} ${match[2]}`);
-  return unknown;
+function toReference(
+  match: RegExpMatchArray,
+  ids: ReadonlyMap<string, number>,
+): Reference | undefined {
+  const bookId = ids.get(match[1]);
+  if (bookId === undefined) return undefined;
+  return {
+    label: match[0].trim(),
+    bookId,
+    chapter: Number(match[2]),
+    verseStart: match[3] ? Number(match[3]) : undefined,
+    verseEnd: match[4] ? Number(match[4]) : undefined,
+  };
+}
+
+function citedReferences(text: string, ids: ReadonlyMap<string, number>) {
+  const citation = new RegExp(
+    `^(${bookPattern(ids)}) (\\d+):(\\d+)(?:[-–](\\d+))?$`,
+  );
+  const references: Reference[] = [];
+  const malformed: string[] = [];
+  for (const group of text.matchAll(PARENTHESIS_WITH_NUMBER))
+    for (const part of group[1].split(";").map((p) => p.trim())) {
+      const match = part.match(citation);
+      const reference = match ? toReference(match, ids) : undefined;
+      if (reference) references.push(reference);
+      else malformed.push(part);
+    }
+  return { references, malformed };
+}
+
+function proseReferences(text: string, ids: ReadonlyMap<string, number>) {
+  const mention = new RegExp(
+    `\\b(${bookPattern(ids)})\\s+(\\d+)(?::(\\d+)(?:[-–](\\d+))?)?`,
+    "g",
+  );
+  const prose = text.replace(PARENTHESIS_WITH_NUMBER, " ");
+  return [...prose.matchAll(mention)]
+    .map((match) => toReference(match, ids))
+    .filter((reference): reference is Reference => reference !== undefined);
 }
 
 function exists(
@@ -128,9 +147,10 @@ export function validateDevotional({
   const prayerBlock = rest.at(-1) ?? "";
   const hasPrayer = prayerBlock.startsWith(">");
   const paragraphs = hasPrayer ? rest.slice(0, -1) : rest;
+  const prayer = hasPrayer ? prayerBlock.replace(/^>\s?/gm, "").trim() : "";
 
   if (!heading?.startsWith("# "))
-    problems.push("starts without a `# ` title line");
+    problems.push("starts without a # title line");
   else if (heading.slice(2).trim().length > MAX_TITLE_LENGTH)
     problems.push(`title is longer than ${MAX_TITLE_LENGTH} characters`);
 
@@ -138,11 +158,13 @@ export function validateDevotional({
     problems.push(
       `has ${paragraphs.length} paragraphs, not ${MIN_PARAGRAPHS} to ${MAX_PARAGRAPHS}`,
     );
-  if (paragraphs.some((p) => p.startsWith(">") || p.startsWith("#")))
-    problems.push("has a heading or quote block before the prayer");
+  if (
+    paragraphs.some((p) => BLOCK_MARKUP.test(p) || INLINE_MARKUP.test(p)) ||
+    INLINE_MARKUP.test(prayer)
+  )
+    problems.push("has Markdown other than the title and the prayer");
 
-  const prayer = prayerBlock.replace(/^>\s?/gm, "").trim();
-  if (!hasPrayer || !prayer) problems.push("does not end with a > prayer");
+  if (!prayer) problems.push("does not end with a > prayer");
   else {
     const count = sentences(prayer);
     if (count > MAX_PRAYER_SENTENCES)
@@ -158,13 +180,13 @@ export function validateDevotional({
   if (words < MIN_WORDS || words > MAX_WORDS)
     problems.push(`has ${words} words, not ${MIN_WORDS} to ${MAX_WORDS}`);
 
-  if (/["“”‘]/.test(text) || extractQuotations(text).length > 0)
-    problems.push("contains a quotation mark");
+  if (QUOTATION_MARK.test(text)) problems.push("contains a quotation mark");
 
   const ids = bookIds(books);
-  for (const citation of unknownBookCitations(text, ids))
-    problems.push(`cites ${citation}, a book that does not exist`);
-  const references = findReferences(text, ids);
+  const cited = citedReferences(text, ids);
+  for (const part of cited.malformed)
+    problems.push(`cites (${part}), not in the form Book C:V or Book C:V-V`);
+  const references = [...cited.references, ...proseReferences(text, ids)];
   for (const reference of references)
     if (!exists(reference, verseCounts))
       problems.push(`cites ${reference.label}, which does not exist`);

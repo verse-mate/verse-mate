@@ -70,7 +70,7 @@ export function loadDevotionals(
     .filter((file) => file.endsWith(".json"))
     .sort()
     .map((file) => ({
-      slug: path.basename(file, ".json"),
       ...JSON.parse(readFileSync(path.join(directory, file), "utf8")),
+      slug: path.basename(file, ".json"),
     }));
 }
