@@ -283,17 +283,46 @@ describe("validateDevotional", () => {
     ).toEqual(["has an unpaired quotation mark"]);
   });
 
-  it.each(["NASB", "ESV", "King James Version", "New International Version"])(
-    "rejects naming the %s",
-    (version) => {
-      expect(
-        check(withSentence(`The ${version} reads it plainly (Romans 8:1).`)),
-      ).toEqual([`names a Bible version (${version})`]);
-    },
-  );
+  it.each([
+    "NASB",
+    "NASB1995",
+    "KJV",
+    "NKJV",
+    "ESV",
+    "NIV",
+    "NLT",
+    "CSB",
+    "HCSB",
+    "RSV",
+    "NRSV",
+    "ASV",
+    "LSB",
+    "BSB",
+    "NET",
+    "AMP",
+    "MSG",
+    "King James",
+    "King James Version",
+    "New International Version",
+    "English Standard Version",
+    "American Standard Version",
+    "Revised Standard Version",
+    "Legacy Standard Bible",
+    "Christian Standard Bible",
+    "Berean Standard Bible",
+    "New Living Translation",
+  ])("rejects naming the %s", (version) => {
+    expect(
+      check(withSentence(`The ${version} reads it plainly (Romans 8:1).`)),
+    ).toEqual([`names a Bible version (${version})`]);
+  });
 
   it("allows apostrophes inside words", () => {
-    expect(check(withCitation("God’s love and the Spirit's help"))).toEqual([]);
+    expect(
+      check(
+        withCitation("God’s love, the Spirit's help and the disciples' faith"),
+      ),
+    ).toEqual([]);
   });
 
   it.each([

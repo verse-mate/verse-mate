@@ -206,10 +206,10 @@ describe("the devotional seed check", () => {
     Array.from({ length: words }, (_, i) => `word${i}`).join(" ");
   const valid = [
     `# ${hopeDay1?.title}`,
-    `Hope rests on what God has already done (Romans 5:1). ${filler(110)}`,
-    `Suffering is not wasted (Romans 5:3-4). ${filler(100)}`,
-    `God's love has been poured out (Romans 5:5). ${filler(90)}`,
-    "> Father, give us hope that rests on your love today.",
+    `Hope rests on what God has already done (Romans 5:1). ${filler(60)}`,
+    `Suffering is not wasted (Romans 5:3-4). ${filler(50)}`,
+    `God's love has been poured out (Romans 5:5). ${filler(40)}`,
+    "> Where does your hope rest today?",
   ].join("\n\n");
   const hope = (days: SeedDevotionals["days"]): SeedDevotionals[] => [
     { slug: "hope", credit: "VerseMate", days },
@@ -227,13 +227,24 @@ describe("the devotional seed check", () => {
     ]);
   });
 
-  it("rejects a devotional holding a quotation", async () => {
+  it("accepts a short Scripture phrase in a sentence that cites its verse", async () => {
     const quoted = valid.replace(
       "Suffering is not wasted",
       'Paul says "suffering produces endurance"',
     );
+    expect(await devotionalProblems(hope({ "1": { text: quoted } }))).toEqual(
+      [],
+    );
+  });
+
+  it("rejects a devotional quoting a phrase of more than 12 words", async () => {
+    const phrase = filler(13);
+    const quoted = valid.replace(
+      "Suffering is not wasted",
+      `Paul says "${phrase}"`,
+    );
     expect(await devotionalProblems(hope({ "1": { text: quoted } }))).toEqual([
-      "hope day 1: contains a quotation mark",
+      `hope day 1: quotes "${phrase}", longer than 12 words`,
     ]);
   });
 
