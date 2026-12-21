@@ -7,70 +7,79 @@ last section).
 
 ## What a devotional is for
 
-The reader is about to read the day's passages. The devotional helps them read those
-passages well: it says what is happening in them, why it matters, and what it asks of
-the reader today. It is not a sermon on a theme the passages merely touch, and it does
-not replace reading them.
+The reader is about to read the day's passages. The devotional gives them one thing to
+think about while they read: a message drawn from the passages that turns toward their
+own life. It is a reflection, not an explanation (Andy, 2026-12-20: "a message to make
+you think"). It does not walk through the passages, summarize them or teach their
+background, and it does not replace reading them.
+
+A good one has a clear arc in about 200 words:
+
+1. **One opening line that states the point.** A claim the passages make true, in a
+   sentence the reader could repeat (for example: God often asks for obedience before
+   he gives understanding).
+2. **The human story.** The people in the day's passages, what they faced and what they
+   chose, told only as far as the point needs. Where the day has several passages, the
+   point usually lives in how they answer each other.
+3. **The turn to the reader.** The last paragraph speaks to the reader's own life:
+   what this asks of them, offers them or changes for them today.
+4. **The Meditation.** One question the reader carries into the passages and the day.
 
 ## The voice
 
-VerseMate explains Scripture the way a careful, warm Bible teacher does at a kitchen
+VerseMate speaks about Scripture the way a careful, warm Bible teacher does at a kitchen
 table: plain words, short sentences, no performance.
 
 - **Direct and concise.** Say the thing. No throat-clearing openers ("In today's
   passage we will see..."), no stock phrases ("God is good all the time", "let go and
   let God", "on fire for God"), no rhetorical questions stacked three deep.
-- **Context first.** Most of the work is seeing what the text says. Before anything
-  else, know where the passage sits: what came just before and just after, who is
-  speaking, who is listening, and what the author is trying to do. A devotional that
-  gets the setting right usually gets the meaning right.
-- **Then the meaning.** Draw the point out of what the passage actually says, and only
-  then turn it toward the reader. Application grows from the text; it is never pasted
-  on.
-- **Concrete where the Bible is concrete.** When a passage names a command, a day, a
-  practice or a promise, name it plainly, with its reference. Do not blur a specific
-  text into a general mood.
+- **Know the context, then leave most of it out.** Read where the passage sits: what
+  came before and after, who is speaking, who is listening. Getting the setting right
+  keeps the point true. But the reader does not need the setting taught; give only the
+  one fact the point stands on.
+- **One point, drawn from the text.** The message comes out of what the passages
+  actually say. Pick one thread and follow it; do not cover the day.
+- **Concrete where the Bible is concrete.** When a passage names a person, a command, a
+  choice or a promise, name it plainly, with its reference. Do not blur a specific text
+  into a general mood.
 - **Honest where Christians differ.** On questions sincere believers read differently
   (the end times, baptism, church order, the nature of final judgment, the day of
   worship), say what the passage states and stop there. Do not settle a debate the text
   does not settle, and do not promote one church's distinctives. Most days these
   questions do not arise: do not raise them where the passage only touches them.
-- **An occasional word study.** A Hebrew or Greek word may be explained when it truly
-  opens the verse (one per devotional at most), described in plain English. Never
-  build an argument on a word alone.
+- **No word studies.** A Hebrew or Greek word is explanation, not reflection. Leave it
+  to the reader's study notes.
 - **Warm, not sentimental.** Speak to the reader as "you" or "we". Name real
-  difficulty (grief, doubt, failure) without dramatising it.
+  difficulty (grief, doubt, failure, waiting) without dramatising it.
 
 ## What makes them read alike, and how to avoid it
 
-A reader meets one of these every day for a year. The pilot showed how they start to
-sound like a template, so:
+A reader meets one of these every day for a year. The first pilot showed how they start
+to sound like a template, so:
 
-- **Aim for about 400 words.** 300 to 500 is the limit, not the target. A devotional
-  that walks through every verse of a long reading is a summary, not a devotional.
-- **Retelling serves the point.** Retell only what the point needs, and give the reader
-  room: at least a third of the devotional is meaning and application, not plot.
+- **Aim for about 200 words.** 150 to 250 is the limit, not the target. Short
+  paragraphs, often two to four sentences.
+- **Retell only what the point needs.** Most of the words go to the point and the turn
+  to the reader, not to plot.
 - **Vary the number of paragraphs** (three, four or five) to fit the day.
 - **Do not invent a theme.** When a day's passages do not share a thread, do not make
   one up. Take the strongest passage as the centre and let the others stand beside it,
-  or say plainly that they speak to different things.
+  or leave them for the reader.
 - **No stock line for unrelated readings.** When the passages speak to different
   things, do not announce it with a set phrase ("the other readings speak to different
-  things"). Just give each its own sentence or two.
+  things").
 - **No "X, not Y" framing** ("a relationship, not a feeling", "through suffering, not
   around it"). Say what the thing is.
 - **Vary the openings.** Never open with "Today's passages", "Today's reading" or
-  "Today". Start inside the text: a person, a scene, a verse's claim, a question the
-  passage raises.
-- **Vary the endings.** Do not end with an "If you are..." or "Whatever you are facing"
-  line, and do not end by telling the reader which verses to reread.
-- **Prayers in different shapes.** Not every prayer opens by naming God by an attribute
-  and what he did. Some open with a petition, some with a confession, some with a line of
-  trust, some with a single plain request.
-- **Endings vary too.** Avoid closing most days on two short contrasting sentences.
-- **Prayers in the day's own words.** Do not open every prayer with "Lord, thank you
-  that" or "Father, thank you for". Let the prayer pick up something specific from the
-  passage: a petition, a confession, a word of trust.
+  "Today". The first line is the point, said in a fresh way each day: sometimes a
+  claim, sometimes a person in a moment, sometimes a contrast the passages draw.
+- **Vary the last paragraph.** Do not end with an "If you are..." or "Whatever you are
+  facing" line, and do not end by telling the reader which verses to reread. Avoid
+  closing most days on two short contrasting sentences.
+- **Meditations in different shapes.** Not every question starts with "How can you" or
+  "Where in your life". Some ask what the reader would have done in the scene, some ask
+  them to name one thing, some ask what a promise changes about a specific day ahead.
+  Keep it one honest question the reader can answer, never a quiz on the text.
 - **Overlapping days take a different angle.** Several plans read the same chapters
   (Genesis 1 opens both Bible in a Year and M'Cheyne). Before writing, check the other
   plans' devotionals for the same passage and take a different point.
@@ -95,8 +104,9 @@ return. A devotional never contradicts these. It also follows four content rules
    the day's passages stay the subject.
 3. Promise nothing Scripture does not promise: no guaranteed health, wealth or outcome,
    no "if you pray this, God will do that" beyond what a text says.
-4. Attribute no words to anyone outside Scripture: no quotations of preachers,
-   theologians, hymns or sayings, and no paraphrase presented as someone's words.
+4. Quote only short phrases of Scripture, and attribute no words to anyone outside it:
+   no quotations of preachers, theologians, hymns or sayings, and no paraphrase
+   presented as someone's words.
 
 ## The shape
 
@@ -111,20 +121,19 @@ A devotional is Markdown in exactly this shape:
 
 <paragraph>
 
-> <prayer>
+> <meditation question>
 ```
 
 - **Title**: at most 60 characters. It may be the day's own title or a sharper one.
-- **Paragraphs**: three to five.
-- **Prayer**: one to three sentences (avoid abbreviations such as `St.`, which count as
-  a sentence end), in a single quote block (`> `) at the end. Plain
-  words addressed to God, following from the devotional. The app shows it under a
-  "Prayer" label, so do not write "Prayer:" yourself.
-- **Length**: 300 to 500 words for the paragraphs and the prayer together (the title is
-  not counted). That reads in about three minutes.
+- **Paragraphs**: three to five, short.
+- **Meditation**: one question, one sentence ending in `?`, in a single quote block
+  (`> `) at the end. The app shows it under a "Meditation" label, so do not write
+  "Meditation:" yourself. No prayer, anywhere.
+- **Length**: 150 to 250 words for the paragraphs (the title and the question are not
+  counted). That reads in about two minutes.
 - **No other Markdown**: no sub-headings, lists, bold or italics, links, images or
-  HTML, and no quote block except the prayer. The check rejects `*`, `_`, backticks,
-  angle and square brackets and web addresses anywhere in the text.
+  HTML, and no quote block except the Meditation. The check rejects `*`, `_`,
+  backticks, angle and square brackets and web addresses anywhere in the text.
 - **English only.** Every plan is English today.
 
 ### References
@@ -145,12 +154,22 @@ A devotional is Markdown in exactly this shape:
 - Every reference must exist: the book, the chapter and every verse. The check rejects
   `Genesis 51:1` and `Psalm 23:7`.
 
-### No quotations
+### Short Scripture phrases
 
-Nothing goes in quotation marks of any kind: straight (`"` or `'`), curly (`“ ”`,
-`‘ ’`) or guillemets (`« »`). Say what a verse says in your own words and give the
-reference. The reader has just read the text in their own translation; quoting another
-translation at them helps nobody. An apostrophe inside or after a word (`God’s`, `don't`, `the disciples'`) is fine.
+A devotional may quote a short phrase of Scripture when the words themselves carry the
+point (the owner, 2026-12-21). Most days need one at most.
+
+- **In double quotation marks** (`"..."` or `“...”`), at most 12 words each, and at most
+  three in a devotional. Never single quotation marks, guillemets or a quote block.
+- **In a sentence that cites its verse**: `Jesus offers the weary "rest for your souls"
+  (Matthew 11:29).`
+- **Words that match the verse**, in wording close to how common translations render it.
+  Read the verse before quoting it; never quote from memory. Where translations differ
+  sharply, describe the verse in your own words instead.
+- **No translation named** (no NASB, KJV, ESV, NIV or any other), and no passage quoted
+  at length: the reader reads the full text in their own version right after.
+- Nothing else goes in quotation marks: no other speaker, no scare quotes, no titles.
+  An apostrophe inside or after a word (`God’s`, `don't`, `the disciples'`) is fine.
 
 ## How a writer works
 
@@ -189,7 +208,7 @@ The file for a plan is `<slug>.json` in this folder:
 {
   "credit": "VerseMate",
   "days": {
-    "1": { "text": "# Title\n\nParagraph...\n\n> Prayer.", "writer": "writer-1" }
+    "1": { "text": "# Title\n\nParagraph...\n\n> A question?", "writer": "writer-1" }
   }
 }
 ```

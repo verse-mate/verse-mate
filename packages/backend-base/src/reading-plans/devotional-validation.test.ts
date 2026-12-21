@@ -28,35 +28,44 @@ const romans8 = {
 const filler = (words: number) =>
   Array.from({ length: words }, (_, i) => `word${i}`).join(" ");
 
-const PRAYER =
-  "Father, thank you that in Christ there is no condemnation. Keep us close today.";
+const MEDITATION =
+  "What would change today if you believed the verdict is final?";
 
 function devotional({
   title = "No condemnation",
   paragraphs = [
-    `Paul opens with a verdict (Romans 8:1). ${filler(110)}`,
-    `The Spirit helps us in weakness (Romans 8:26). ${filler(100)}`,
-    `Nothing can separate us from that love (Romans 8:38-39). ${filler(90)}`,
+    `Paul opens with a verdict (Romans 8:1). ${filler(60)}`,
+    `The Spirit helps us in weakness (Romans 8:26). ${filler(50)}`,
+    `Nothing can separate us from that love (Romans 8:38-39). ${filler(40)}`,
   ],
-  prayer = PRAYER,
+  meditation = MEDITATION,
 } = {}) {
-  return `# ${title}\n\n${paragraphs.join("\n\n")}\n\n> ${prayer}\n`;
+  return `# ${title}\n\n${paragraphs.join("\n\n")}\n\n> ${meditation}\n`;
 }
 
 function withCitation(citation: string) {
   return devotional({
     paragraphs: [
-      `Paul opens with a verdict (Romans 8:1). ${filler(110)}`,
-      `See also ${citation}. ${filler(100)}`,
-      `More ${filler(90)}`,
+      `Paul opens with a verdict (Romans 8:1). ${filler(60)}`,
+      `See also ${citation}. ${filler(50)}`,
+      `More ${filler(40)}`,
+    ],
+  });
+}
+
+function withSentence(sentence: string) {
+  return devotional({
+    paragraphs: [
+      `Paul opens with a verdict (Romans 8:1). ${filler(60)}`,
+      `${sentence} ${filler(50)}`,
+      `More ${filler(40)}`,
     ],
   });
 }
 
 function sized(words: number) {
-  const prayerWords = PRAYER.split(" ").length;
   return devotional({
-    paragraphs: ["(Romans 8:1)", "x", `y ${filler(words - prayerWords - 4)}`],
+    paragraphs: ["(Romans 8:1)", "x", `y ${filler(words - 4)}`],
   });
 }
 
@@ -72,21 +81,30 @@ describe("validateDevotional", () => {
     expect(check(withCitation("(Psalm 23:1-6)"))).toEqual([]);
   });
 
-  it("accepts the bounds: 300 and 500 words, a 60-character title, a 3-sentence prayer", () => {
-    expect(check(sized(300))).toEqual([]);
-    expect(check(sized(500))).toEqual([]);
+  it("accepts the bounds: 150 and 250 words of paragraphs and a 60-character title", () => {
+    expect(check(sized(150))).toEqual([]);
+    expect(check(sized(250))).toEqual([]);
     expect(check(devotional({ title: "t".repeat(60) }))).toEqual([]);
+  });
+
+  it("does not count the title or the Meditation", () => {
     expect(
-      check(devotional({ prayer: "Lord, hear us. Keep us close. Amen." })),
+      check(
+        devotional({
+          title: "t ".repeat(29),
+          paragraphs: ["(Romans 8:1)", "x", `y ${filler(246)}`],
+          meditation: `${filler(30)} today?`,
+        }),
+      ),
     ).toEqual([]);
   });
 
-  it.each([299, 501])("rejects %i words", (words) => {
-    expect(check(sized(words))).toEqual([`has ${words} words, not 300 to 500`]);
+  it.each([149, 251])("rejects %i words", (words) => {
+    expect(check(sized(words))).toEqual([`has ${words} words, not 150 to 250`]);
   });
 
   it.each([2, 6])("rejects %i paragraphs", (count) => {
-    const each = Math.floor(380 / count);
+    const each = Math.floor(200 / count);
     const paragraphs = Array.from(
       { length: count },
       (_, i) => `${i === 0 ? "(Romans 8:1) " : ""}${filler(each)}`,
@@ -107,23 +125,27 @@ describe("validateDevotional", () => {
     expect(check(text)).toContain("starts without a # title line");
   });
 
-  it("rejects a prayer of four sentences", () => {
-    expect(
-      check(devotional({ prayer: "Lord, hear us. Keep us. Lead us. Amen." })),
-    ).toEqual(["prayer has 4 sentences, more than 3"]);
+  it.each([
+    ["a prayer", "Lord, keep us close today."],
+    ["two sentences", "Paul says it is final. Do you believe him?"],
+    ["two questions", "Is it final? Do you believe it?"],
+  ])("rejects a Meditation that is %s", (_, meditation) => {
+    expect(check(devotional({ meditation }))).toEqual([
+      "Meditation is not one question ending in ?",
+    ]);
   });
 
-  it("rejects text that does not end with a prayer", () => {
+  it("rejects text that does not end with a Meditation", () => {
     const text = devotional().replace(/\n\n> .*\n$/, "\n");
-    expect(check(text)).toContain("does not end with a > prayer");
+    expect(check(text)).toContain("does not end with a > Meditation question");
   });
 
   it("rejects a reference to another book at the same chapter as the day", () => {
     const text = devotional({
       paragraphs: [
-        `The flood waters recede (Genesis 8:1). ${filler(110)}`,
-        `More ${filler(100)}`,
-        `More ${filler(90)}`,
+        `The flood waters recede (Genesis 8:1). ${filler(60)}`,
+        `More ${filler(50)}`,
+        `More ${filler(40)}`,
       ],
     });
     expect(check(text)).toEqual(["cites nothing inside the day's passages"]);
@@ -151,9 +173,9 @@ describe("validateDevotional", () => {
       };
       const text = devotional({
         paragraphs: [
-          `Paul writes (${reference}). ${filler(110)}`,
-          `More ${filler(100)}`,
-          `More ${filler(90)}`,
+          `Paul writes (${reference}). ${filler(60)}`,
+          `More ${filler(50)}`,
+          `More ${filler(40)}`,
         ],
       });
       expect(check(text, day)).toEqual(
@@ -198,16 +220,77 @@ describe("validateDevotional", () => {
   });
 
   it.each([
-    ["straight", '"walk by the Spirit"'],
-    ["curly", "“walk by the Spirit”"],
+    [
+      "straight",
+      'Paul names "no condemnation" for those in Christ (Romans 8:1).',
+    ],
+    ["curly", "Paul names “no condemnation” for those in Christ (Romans 8:1)."],
+    ["a question", 'Paul asks "who will separate us" (Romans 8:35).'],
+    ["a prose reference", 'In Romans 8:1 Paul names "no condemnation" for us.'],
+  ])("accepts a short Scripture phrase in %s form", (_, sentence) => {
+    expect(check(withSentence(sentence))).toEqual([]);
+  });
+
+  it("accepts three phrases of 12 words", () => {
+    const phrase = `"${filler(12)}"`;
+    expect(
+      check(
+        withSentence(
+          `He says ${phrase} (Romans 8:1). Then ${phrase} (Romans 8:2). And ${phrase} (Romans 8:3).`,
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("rejects a quoted phrase of 13 words", () => {
+    const phrase = filler(13);
+    expect(check(withSentence(`He says "${phrase}" (Romans 8:1).`))).toEqual([
+      `quotes "${phrase}", longer than 12 words`,
+    ]);
+  });
+
+  it("rejects four quoted phrases", () => {
+    expect(
+      check(
+        withSentence(
+          'He says "a" (Romans 8:1). Then "b" (Romans 8:2). And "c" (Romans 8:3). Also "d" (Romans 8:4).',
+        ),
+      ),
+    ).toEqual(["quotes 4 phrases, more than 3"]);
+  });
+
+  it("rejects a quoted phrase in a sentence that cites no reference", () => {
+    expect(
+      check(withSentence('Paul names "no condemnation" for those in Christ.')),
+    ).toEqual([
+      'quotes "no condemnation" in a sentence that cites no reference',
+    ]);
+  });
+
+  it.each([
     ["single curly", "‘walk by the Spirit’"],
     ["single straight", "'walk by the Spirit'"],
     ["guillemet", "«walk by the Spirit»"],
   ])("rejects a phrase in %s quotation marks", (_, quoted) => {
-    expect(check(withCitation(`to ${quoted}`))).toEqual([
-      "contains a quotation mark",
+    expect(check(withSentence(`Walk ${quoted} (Romans 8:4).`))).toEqual([
+      "contains a quotation mark other than double quotation marks",
     ]);
   });
+
+  it("rejects an unpaired double quotation mark", () => {
+    expect(
+      check(withSentence('Paul says "walk by the Spirit (Romans 8:4).')),
+    ).toEqual(["has an unpaired quotation mark"]);
+  });
+
+  it.each(["NASB", "ESV", "King James Version", "New International Version"])(
+    "rejects naming the %s",
+    (version) => {
+      expect(
+        check(withSentence(`The ${version} reads it plainly (Romans 8:1).`)),
+      ).toEqual([`names a Bible version (${version})`]);
+    },
+  );
 
   it("allows apostrophes inside words", () => {
     expect(check(withCitation("God’s love and the Spirit's help"))).toEqual([]);
@@ -223,7 +306,7 @@ describe("validateDevotional", () => {
     ["raw HTML", "<b>bold</b>"],
   ])("rejects %s", (_, markup) => {
     expect(check(withCitation(markup))).toContain(
-      "has Markdown other than the title and the prayer",
+      "has Markdown other than the title and the Meditation",
     );
   });
 });

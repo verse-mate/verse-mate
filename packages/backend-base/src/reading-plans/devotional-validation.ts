@@ -13,14 +13,19 @@ export type DevotionalInput = {
   verseCounts: ReadonlyMap<string, number>;
 };
 
-const MIN_WORDS = 300;
-const MAX_WORDS = 500;
+const MIN_WORDS = 150;
+const MAX_WORDS = 250;
 const MIN_PARAGRAPHS = 3;
 const MAX_PARAGRAPHS = 5;
 const MAX_TITLE_LENGTH = 60;
-const MAX_PRAYER_SENTENCES = 3;
+const MAX_QUOTED_WORDS = 12;
+const MAX_QUOTES = 3;
 const BOOK_ALIASES: Record<string, string> = { Psalm: "Psalms" };
-const QUOTATION_MARK = /["“”‘«»„]|(^|[\s(])'/m;
+const DOUBLE_QUOTED = /"([^"\n]*)"|“([^”\n]*)”/g;
+const DOUBLE_QUOTATION_MARK = /["“”]/;
+const OTHER_QUOTATION_MARK = /[‘«»„]|(^|[\s(])'/m;
+const BIBLE_VERSION =
+  /\b(NASB(?:1995)?|N?KJV|ESV|NIV|NLT|CSB|HCSB|N?RSV|ASV|LSB|BSB|NET|AMP|MSG|King James(?: Version)?|(?:New )?(?:International|English Standard|American Standard|Revised Standard|Legacy Standard|Christian Standard|Berean Standard|Living) (?:Version|Bible|Translation))\b/;
 const BLOCK_MARKUP = /^\s{0,3}(#{1,6}\s|>|[-*+]\s|\d+[.)]\s)/m;
 const INLINE_MARKUP = /[*_`<>[\]]|https?:\/\//;
 const PARENTHESIS_WITH_NUMBER = /\(([^()]*\d[^()]*)\)/g;
@@ -129,7 +134,40 @@ function insideSegment(reference: Reference, segment: DevotionalSegment) {
 }
 
 function sentences(text: string) {
-  return text.split(/(?<=[.!?])\s+/).filter((s) => s.trim()).length;
+  return text
+    .split(/(?<=[.!?]["”]?)\s+(?!\()/)
+    .filter((sentence) => sentence.trim());
+}
+
+function quoteProblems(blocks: string[], ids: ReadonlyMap<string, number>) {
+  const problems: string[] = [];
+  let count = 0;
+  for (const block of blocks)
+    for (const sentence of sentences(block)) {
+      const phrases = [...sentence.matchAll(DOUBLE_QUOTED)].map(
+        (match) => match[1] ?? match[2],
+      );
+      if (DOUBLE_QUOTATION_MARK.test(sentence.replace(DOUBLE_QUOTED, "")))
+        problems.push("has an unpaired quotation mark");
+      if (phrases.length === 0) continue;
+      count += phrases.length;
+      const cites =
+        citedReferences(sentence, ids).references.length > 0 ||
+        proseReferences(sentence, ids).length > 0;
+      for (const phrase of phrases) {
+        if (phrase.split(/\s+/).filter(Boolean).length > MAX_QUOTED_WORDS)
+          problems.push(
+            `quotes "${phrase}", longer than ${MAX_QUOTED_WORDS} words`,
+          );
+        if (!cites)
+          problems.push(
+            `quotes "${phrase}" in a sentence that cites no reference`,
+          );
+      }
+    }
+  if (count > MAX_QUOTES)
+    problems.push(`quotes ${count} phrases, more than ${MAX_QUOTES}`);
+  return problems;
 }
 
 export function validateDevotional({
@@ -144,10 +182,12 @@ export function validateDevotional({
     .split(/\n\s*\n/)
     .map((block) => block.trim());
   const [heading, ...rest] = blocks;
-  const prayerBlock = rest.at(-1) ?? "";
-  const hasPrayer = prayerBlock.startsWith(">");
-  const paragraphs = hasPrayer ? rest.slice(0, -1) : rest;
-  const prayer = hasPrayer ? prayerBlock.replace(/^>\s?/gm, "").trim() : "";
+  const lastBlock = rest.at(-1) ?? "";
+  const hasMeditation = lastBlock.startsWith(">");
+  const paragraphs = hasMeditation ? rest.slice(0, -1) : rest;
+  const meditation = hasMeditation
+    ? lastBlock.replace(/^>\s?/gm, "").trim()
+    : "";
 
   if (!heading?.startsWith("# "))
     problems.push("starts without a # title line");
@@ -160,29 +200,27 @@ export function validateDevotional({
     );
   if (
     paragraphs.some((p) => BLOCK_MARKUP.test(p) || INLINE_MARKUP.test(p)) ||
-    INLINE_MARKUP.test(prayer)
+    INLINE_MARKUP.test(meditation)
   )
-    problems.push("has Markdown other than the title and the prayer");
+    problems.push("has Markdown other than the title and the Meditation");
 
-  if (!prayer) problems.push("does not end with a > prayer");
-  else {
-    const count = sentences(prayer);
-    if (count > MAX_PRAYER_SENTENCES)
-      problems.push(
-        `prayer has ${count} sentences, more than ${MAX_PRAYER_SENTENCES}`,
-      );
-  }
+  if (!meditation) problems.push("does not end with a > Meditation question");
+  else if (!meditation.endsWith("?") || sentences(meditation).length !== 1)
+    problems.push("Meditation is not one question ending in ?");
 
-  const words = [...paragraphs, prayer]
-    .join(" ")
-    .split(/\s+/)
-    .filter(Boolean).length;
+  const words = paragraphs.join(" ").split(/\s+/).filter(Boolean).length;
   if (words < MIN_WORDS || words > MAX_WORDS)
     problems.push(`has ${words} words, not ${MIN_WORDS} to ${MAX_WORDS}`);
 
-  if (QUOTATION_MARK.test(text)) problems.push("contains a quotation mark");
-
   const ids = bookIds(books);
+  if (OTHER_QUOTATION_MARK.test(text))
+    problems.push(
+      "contains a quotation mark other than double quotation marks",
+    );
+  problems.push(...quoteProblems([...paragraphs, meditation], ids));
+  const version = text.match(BIBLE_VERSION);
+  if (version) problems.push(`names a Bible version (${version[1]})`);
+
   const cited = citedReferences(text, ids);
   for (const part of cited.malformed)
     problems.push(`cites (${part}), not in the form Book C:V or Book C:V-V`);
