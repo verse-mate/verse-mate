@@ -236,6 +236,19 @@ point (the owner, 2026-12-21). Most days need one at most.
 - Nothing else goes in quotation marks: no other speaker, no scare quotes, no titles.
   An apostrophe inside or after a word (`God’s`, `don't`, `the disciples'`) is fine.
 
+## Before you hand a day over
+
+Each line is a mistake the first review of every plan found again and again (2026-12-23).
+
+- Check the first line against the cited verses: place, speaker, order, count, time, motive.
+- Read every cited or quoted verse to its end, and the verse before it. Do not drop the half
+  that disagrees, and do not soften what the chapter says happened.
+- Another translation's phrasing is not our own words: quote the Berean, or use plain words.
+- Read the turn as someone in a harmful home, in grief, or childless would.
+- Compare with every day on the same event, in the other Gospels and in Kings and Chronicles
+  too, and with the plan's nearby days for the same turn or Meditation.
+- Vary the close: not always "You may ...", nor always a small domestic scene. Some end plainer.
+
 ## How a writer works
 
 Each writer takes one range of days. Two writers may share a plan with separate day
