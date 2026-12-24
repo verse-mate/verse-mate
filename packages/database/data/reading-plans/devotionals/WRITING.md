@@ -241,8 +241,10 @@ point (the owner, 2026-12-21). Most days need one at most.
 Each line is a mistake the first review of every plan found again and again (2026-12-23).
 
 - Check the first line against the cited verses: place, speaker, order, count, time, motive.
-- Read every cited or quoted verse to its end, and the verse before it. Do not drop the half
-  that disagrees, and do not soften what the chapter says happened.
+- Read every cited or quoted verse to its end, and the whole scene around it. Do not drop the
+  half that disagrees, and do not soften what the chapter says happened.
+- When the verse you cite names God's anger, judgment or warning, name it too, in a clause.
+- Never tell an imagined detail as fact: mark it as a guess, or leave it out.
 - Another translation's phrasing is not our own words: quote the Berean, or use plain words.
 - Read the turn as someone in a harmful home, in grief, or childless would.
 - Compare with every day on the same event, in the other Gospels and in Kings and Chronicles
