@@ -18,10 +18,14 @@ const devotionals = loadDevotionals();
 const SEED_HASH_AT_MIGRATION =
   "abf973f2bb787fefa234aab903d1b9c5062e5df66a1812ffaa132d2d7aefa675";
 
-function seedHash() {
-  const directory = path.dirname(
-    Bun.resolveSync("database/data/reading-plans/load", import.meta.dir),
-  );
+const DEVOTIONALS_HASH_AT_MIGRATION =
+  "d67f8efbc4592bf135fcce99abb4a3ae8ace7bd091ff06ddb4f3359c6387c1fa";
+
+const seedDirectory = path.dirname(
+  Bun.resolveSync("database/data/reading-plans/load", import.meta.dir),
+);
+
+function filesHash(directory: string) {
   const hash = createHash("sha256");
   for (const file of readdirSync(directory)
     .filter((name) => name.endsWith(".json"))
@@ -83,6 +87,31 @@ async function devotionalProblems(files: SeedDevotionals[]) {
         verseCounts: lastVerse,
       }))
         problems.push(`${where}: ${problem}`);
+    }
+  }
+  return problems;
+}
+
+function unreadyDevotionals(
+  catalog: Pick<SeedPlan, "slug" | "days">[],
+  files: SeedDevotionals[],
+) {
+  const problems: string[] = [];
+  for (const plan of catalog) {
+    const written = files.find((file) => file.slug === plan.slug)?.days ?? {};
+    for (const { day_number } of plan.days) {
+      const where = `${plan.slug} day ${day_number}`;
+      const devotional = written[String(day_number)];
+      if (!devotional) {
+        problems.push(`${where}: has no devotional`);
+        continue;
+      }
+      const { writer, reviewer, review } = devotional;
+      if (!writer) problems.push(`${where}: names no writer`);
+      if (!reviewer) problems.push(`${where}: names no reviewer`);
+      else if (reviewer === writer)
+        problems.push(`${where}: was reviewed by its own writer`);
+      if (review !== "ok") problems.push(`${where}: review is not ok`);
     }
   }
   return problems;
@@ -190,13 +219,24 @@ describe("the seeded reading plans", () => {
 
   it("match the files the latest seed migration applied", () => {
     expect(
-      seedHash(),
+      filesHash(seedDirectory),
       "The reading plan seed files changed after the migration that inserts them. Databases that already ran it keep the old plans: write a new migration that applies the change, then update SEED_HASH_AT_MIGRATION.",
     ).toBe(SEED_HASH_AT_MIGRATION);
   });
 
   it("give every devotional present an existing plan day and pass the devotional check", async () => {
     expect(await devotionalProblems(devotionals)).toEqual([]);
+  });
+
+  it("give every day of every plan a devotional passed by a reviewer who did not write it", () => {
+    expect(unreadyDevotionals(plans, devotionals)).toEqual([]);
+  });
+
+  it("match the devotionals the latest devotional migration applied", () => {
+    expect(
+      filesHash(path.join(seedDirectory, "devotionals")),
+      "The devotional files changed after the migration that writes them. Databases that already ran it keep the old text: write a new migration that applies the change, then update DEVOTIONALS_HASH_AT_MIGRATION.",
+    ).toBe(DEVOTIONALS_HASH_AT_MIGRATION);
   });
 });
 
@@ -206,10 +246,10 @@ describe("the devotional seed check", () => {
     Array.from({ length: words }, (_, i) => `word${i}`).join(" ");
   const valid = [
     `# ${hopeDay1?.title}`,
-    `Hope rests on what God has already done (Romans 5:1). ${filler(110)}`,
-    `Suffering is not wasted (Romans 5:3-4). ${filler(100)}`,
-    `God's love has been poured out (Romans 5:5). ${filler(90)}`,
-    "> Father, give us hope that rests on your love today.",
+    `Hope rests on what God has already done (Romans 5:1). ${filler(60)}`,
+    `Suffering is not wasted (Romans 5:3-4). ${filler(50)}`,
+    `God's love has been poured out (Romans 5:5). ${filler(40)}`,
+    "> Where does your hope rest today?",
   ].join("\n\n");
   const hope = (days: SeedDevotionals["days"]): SeedDevotionals[] => [
     { slug: "hope", credit: "VerseMate", days },
@@ -227,13 +267,24 @@ describe("the devotional seed check", () => {
     ]);
   });
 
-  it("rejects a devotional holding a quotation", async () => {
+  it("accepts a short Scripture phrase in a sentence that cites its verse", async () => {
     const quoted = valid.replace(
       "Suffering is not wasted",
       'Paul says "suffering produces endurance"',
     );
+    expect(await devotionalProblems(hope({ "1": { text: quoted } }))).toEqual(
+      [],
+    );
+  });
+
+  it("rejects a devotional quoting a phrase of more than 12 words", async () => {
+    const phrase = filler(13);
+    const quoted = valid.replace(
+      "Suffering is not wasted",
+      `Paul says "${phrase}"`,
+    );
     expect(await devotionalProblems(hope({ "1": { text: quoted } }))).toEqual([
-      "hope day 1: contains a quotation mark",
+      `hope day 1: quotes "${phrase}", longer than 12 words`,
     ]);
   });
 
@@ -251,5 +302,64 @@ describe("the devotional seed check", () => {
         { slug: "no-such-plan", credit: "VerseMate", days: {} },
       ]),
     ).toEqual(["no-such-plan: no plan has this slug"]);
+  });
+
+  describe("on a plan of two days", () => {
+    const passed = {
+      text: valid,
+      writer: "writer-1",
+      reviewer: "reviewer-1",
+      review: "ok",
+    };
+    const plan = {
+      slug: "two-days",
+      days: [1, 2].map((day_number) => ({
+        day_number,
+        title: `Day ${day_number}`,
+        segments: [],
+      })),
+    };
+    const written = (second?: SeedDevotionals["days"][string]) => [
+      {
+        slug: "two-days",
+        credit: "VerseMate",
+        days: { "1": passed, ...(second ? { "2": second } : {}) },
+      },
+    ];
+
+    it("accepts days passed by another reviewer", () => {
+      expect(unreadyDevotionals([plan], written(passed))).toEqual([]);
+    });
+
+    it("rejects a plan with no devotional file, naming every day", () => {
+      expect(unreadyDevotionals([plan], [])).toEqual([
+        "two-days day 1: has no devotional",
+        "two-days day 2: has no devotional",
+      ]);
+    });
+
+    it.each([
+      ["with no devotional", undefined, "has no devotional"],
+      ["with no writer", { ...passed, writer: undefined }, "names no writer"],
+      [
+        "with no reviewer",
+        { ...passed, reviewer: undefined },
+        "names no reviewer",
+      ],
+      [
+        "reviewed by its own writer",
+        { ...passed, reviewer: "writer-1" },
+        "was reviewed by its own writer",
+      ],
+      [
+        "whose review is not ok",
+        { ...passed, review: "flagged" },
+        "review is not ok",
+      ],
+    ])("rejects a day %s", (_, second, problem) => {
+      expect(unreadyDevotionals([plan], written(second))).toEqual([
+        `two-days day 2: ${problem}`,
+      ]);
+    });
   });
 });
