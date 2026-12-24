@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 export type SeedSegment = {
@@ -65,7 +65,6 @@ export function loadReadingPlanSeed(directory = import.meta.dir) {
 export function loadDevotionals(
   directory = path.join(import.meta.dir, DEVOTIONALS_DIRECTORY),
 ): SeedDevotionals[] {
-  if (!existsSync(directory)) return [];
   return readdirSync(directory)
     .filter((file) => file.endsWith(".json"))
     .sort()

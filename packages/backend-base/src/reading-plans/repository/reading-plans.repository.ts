@@ -176,6 +176,15 @@ export class ReadingPlansRepository {
       .execute();
   }
 
+  async dayTitles(planId: number) {
+    return this.conn
+      .selectFrom("reading_plan_days")
+      .select(["day_number", "title"])
+      .where("plan_id", "=", planId)
+      .orderBy("day_number")
+      .execute();
+  }
+
   async segments(planId: number, dayNumber?: number): Promise<SegmentRow[]> {
     let query = this.conn
       .selectFrom("reading_plan_segments")

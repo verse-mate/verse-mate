@@ -219,7 +219,7 @@ export class ReadingPlansService {
   private async runDetail(run: RunRow, today: string, conn = this.conn) {
     const plan = await this.repository.planById(run.plan_id);
     const [days, required, ticks] = await Promise.all([
-      this.repository.days(run.plan_id),
+      this.repository.dayTitles(run.plan_id),
       this.repository.requiredPositions(run.plan_id, conn),
       this.repository.ticks([run.subscription_id], conn),
     ]);

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { loadReadingPlanSeed } from "database/data/reading-plans/load";
+import {
+  loadDevotionals,
+  loadReadingPlanSeed,
+} from "database/data/reading-plans/load";
 import { contractApp } from "../contract/contract-app";
 import { OPENAPI_SPEC_PATH, openapiDocs } from "../contract/openapi-document";
 
@@ -59,18 +62,23 @@ describe("the reading plan catalog", () => {
     }
   });
 
-  it("returns a plan with its days and labelled passages", async () => {
+  it("returns a plan with its days, each day's devotional first and then its labelled passages", async () => {
     const { status, body } = await get("/reading-plans/plans/bible-in-a-year");
     expect(status).toBe(200);
     expect(body.days).toHaveLength(365);
     expect(body.days[0]).toMatchObject({
       day_number: 1,
       title: "Genesis 1-3",
-      devotional: null,
+      devotional: {
+        text: loadDevotionals().find((d) => d.slug === "bible-in-a-year")?.days[
+          "1"
+        ].text,
+        credit: "VerseMate",
+      },
     });
     expect(
       body.days[0].segments.map((s: { label: string }) => s.label),
-    ).toEqual(["Genesis 1", "Genesis 2", "Genesis 3"]);
+    ).toEqual(["Devotional", "Genesis 1", "Genesis 2", "Genesis 3"]);
   });
 
   it("answers 404 for a plan that does not exist", async () => {
