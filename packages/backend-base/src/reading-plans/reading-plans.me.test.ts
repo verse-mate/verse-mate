@@ -11,6 +11,7 @@ import { addDays } from "./plan-schedule";
 const app = contractApp();
 const conn = shared.store.db.getOrCreateConnection();
 const PASSWORD = "PlanReader1234";
+const DEVOTIONAL = 0;
 let created: string[] = [];
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -113,7 +114,7 @@ async function positions(slug: string, day: number) {
     .where("reading_plan_segments.day_number", "=", day)
     .orderBy("reading_plan_segments.position")
     .execute();
-  return rows.map((row) => row.position);
+  return [DEVOTIONAL, ...rows.map((row) => row.position)];
 }
 
 async function completeDay(r: Reader, run: string, slug: string, day: number) {
@@ -668,7 +669,15 @@ describe("badges", () => {
       const last = segments.pop() as (typeof segments)[number];
       await conn
         .insertInto("user_reading_plan_progress")
-        .values(segments.map((s) => ({ subscription_id: run, ...s })))
+        .values(
+          [
+            ...segments,
+            ...Array.from({ length: last.day_number }, (_, index) => ({
+              day_number: index + 1,
+              position: DEVOTIONAL,
+            })),
+          ].map((s) => ({ subscription_id: run, ...s })),
+        )
         .execute();
       return () => tick(r, run, last.day_number, last.position);
     };
