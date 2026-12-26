@@ -118,9 +118,15 @@
           "setup": ["signed-in", "dialog-open"]
         },
         {
+          "name": "confirm-worried",
+          "route": "/noticket-94-design/item/confirm-worried",
+          "fixtures": "queue",
+          "setup": ["signed-in", "dialog-open"]
+        },
+        {
           "name": "taken",
           "route": "/noticket-94-design/item/taken",
-          "fixtures": "queue",
+          "fixtures": "taken",
           "setup": ["signed-in"]
         },
         {
@@ -236,6 +242,17 @@
           "from": "item/reported",
           "action": "Remove",
           "to": "item/confirm-stop"
+        }
+      ]
+    },
+    {
+      "name": "Someone may be in danger",
+      "screens": ["item"],
+      "steps": [
+        {
+          "from": "item/worried",
+          "action": "Keep",
+          "to": "item/confirm-worried"
         }
       ]
     },

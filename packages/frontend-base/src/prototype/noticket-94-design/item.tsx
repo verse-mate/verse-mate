@@ -1,6 +1,14 @@
 import { Copy, EyeOff, Mail, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { type Decision, type Item, type Verdict, moved } from "./api";
+import { flushSync } from "react-dom";
+import {
+  type Decision,
+  type Item,
+  type Verdict,
+  moved,
+  say,
+  useSession,
+} from "./api";
 import { type Asked, Confirm } from "./confirm";
 import {
   KIND,
@@ -11,6 +19,7 @@ import {
   erasedOn,
   first,
   heldUntilShown,
+  people,
   reasons,
   sentence,
   shortDay,
@@ -85,6 +94,10 @@ const NEAR = 2;
 
 function Before({ item }: { item: Item }) {
   const [all, setAll] = useState(false);
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    if (all) list.current?.querySelector("li")?.focus();
+  }, [all]);
   const comments = item.before ?? [];
   const folded = all ? 0 : Math.max(0, comments.length - NEAR);
   if (!comments.length) return null;
@@ -95,9 +108,9 @@ function Before({ item }: { item: Item }) {
           {`Show ${folded} earlier ${folded === 1 ? "comment" : "comments"}`}
         </button>
       ) : null}
-      <ol aria-label="The comments before it">
+      <ol ref={list} aria-label="The comments before it">
         {comments.slice(folded).map(({ name, body }) => (
-          <li key={body}>
+          <li key={body} tabIndex={-1}>
             <span className="who">{name}</span> {body}
           </li>
         ))}
@@ -111,10 +124,14 @@ function Words({
   shown,
   onShow,
 }: { item: Item; shown: boolean; onShow: () => void }) {
+  const revealed = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (shown) revealed.current?.focus();
+  }, [shown]);
   if (item.covered && !shown) return <Covered item={item} onShow={onShow} />;
   if (item.covered)
     return (
-      <p className="adm-label">
+      <p ref={revealed} tabIndex={-1} className="adm-label">
         {item.kind === "reported_person"
           ? "The drawing holds no picture here."
           : "The drawing holds no words here."}
@@ -130,12 +147,16 @@ function Words({
 function Reasons({ item }: { item: Item }) {
   const name = first(item.person?.name);
   const reason = why(item);
+  const all = reasons(item);
   const [last] = item.decisions;
   return (
     <div className="adm-why">
-      {reasons(item).map(({ reason, by, reports }) => (
+      {all.length > 1 ? (
+        <p>{`Reported by ${people(item.reports?.length ?? 0)}`}</p>
+      ) : null}
+      {all.map(({ reason, by, reports }) => (
         <div key={reason}>
-          <p>{`Reported by ${by}: ${reason}`}</p>
+          <p>{all.length > 1 ? reason : `Reported by ${by}: ${reason}`}</p>
           {reports.map(({ note, at }) => (
             <p key={at} className="adm-label">
               {note ? `${sentence(when(at))}: “${note}”` : sentence(when(at))}
@@ -184,13 +205,21 @@ function Write({ item }: { item: Item }) {
           <Mail size={20} strokeWidth={1.75} aria-hidden />
           {`Write to ${name}`}
         </a>
-        <button type="button" className="adm-button">
+        <button
+          type="button"
+          className="adm-button"
+          onClick={() => say(`${name}’s address is copied.`)}
+        >
           <Copy size={20} strokeWidth={1.75} aria-hidden />
           Copy Address
         </button>
-        <button type="button" className="adm-button">
+        <button
+          type="button"
+          className="adm-button"
+          onClick={() => say("The message is copied.")}
+        >
           <Copy size={20} strokeWidth={1.75} aria-hidden />
-          Copy Text
+          Copy Message
         </button>
       </div>
     </div>
@@ -245,24 +274,44 @@ function Facts({ item, again }: { item: Item; again?: Decision }) {
   );
 }
 
+function Said() {
+  const { toast } = useSession();
+  return toast ? (
+    <span className="adm-toast" aria-hidden>
+      {toast}
+    </span>
+  ) : null;
+}
+
 function Decide({
   item,
   shown,
   onDecide,
-}: { item: Item; shown: boolean; onDecide: (id: Verdict) => void }) {
+  onCancel,
+}: {
+  item: Item;
+  shown: boolean;
+  onDecide: (id: Verdict) => void;
+  onCancel?: () => void;
+}) {
   const held = shown ? null : heldUntilShown(item);
   const what = item.kind === "reported_person" ? "picture" : "comment";
   return (
     <div className="adm-decide">
+      <Said />
+      {onCancel ? <Decisions item={item} /> : null}
       <div className="adm-buttons">
         {choices(item).map((choice) => (
           <button
             key={choice.id}
             type="button"
             className="adm-button"
-            disabled={held === choice.id}
+            data-choice={choice.id}
+            aria-disabled={held === choice.id || undefined}
             aria-describedby={held === choice.id ? "held" : undefined}
-            onClick={() => onDecide(choice.id)}
+            onClick={() => {
+              if (held !== choice.id) onDecide(choice.id);
+            }}
           >
             {choice.label}
           </button>
@@ -272,6 +321,11 @@ function Decide({
         <p id="held" className="adm-label">
           {`Show the ${what} before choosing ${choices(item).find(({ id }) => id === held)?.label}.`}
         </p>
+      ) : null}
+      {onCancel ? (
+        <button type="button" className="adm-link" onClick={onCancel}>
+          Leave It as It Is
+        </button>
       ) : null}
     </div>
   );
@@ -297,6 +351,7 @@ function Decided({
 }: { item: Item; taken?: boolean; onAgain: () => void }) {
   return (
     <div className="adm-decide">
+      <Said />
       {taken ? (
         <p>{takenBy(item, item.decisions[0])}</p>
       ) : (
@@ -335,19 +390,37 @@ export function ItemView({
   useEffect(() => {
     if (moved() && !asked) heading.current?.focus();
   }, [asked]);
+  const page = useRef<HTMLElement>(null);
+  const reopen = (open: boolean) => {
+    flushSync(() => setReopened(open));
+    page.current
+      ?.querySelector<HTMLElement>(".adm-decide .adm-button")
+      ?.focus();
+  };
   const closed = item.decisions.length > 0 && !reopened;
   return (
-    <article className="adm-item" aria-labelledby={`item-${item.id}`}>
+    <article
+      ref={page}
+      className="adm-item"
+      aria-labelledby={`item-${item.id}`}
+    >
       <div className="scroll">
         <header>
-          <p className="meta">
+          <p className="meta" id={`meta-${item.id}`}>
             {item.urgent && !closed ? <Urgent /> : null}
-            {closed ? null : <span>{`Waiting ${since(item.opened_at)}`}</span>}
+            {item.decisions.length ? null : (
+              <span>{`Waiting ${since(item.opened_at)}`}</span>
+            )}
             {item.kind === "reported_person" ? null : (
               <span>{`Sent ${when(item.sent_at ?? item.opened_at)}`}</span>
             )}
           </p>
-          <h2 id={`item-${item.id}`} ref={heading} tabIndex={-1}>
+          <h2
+            id={`item-${item.id}`}
+            aria-describedby={`meta-${item.id}`}
+            ref={heading}
+            tabIndex={-1}
+          >
             {title(item)}
           </h2>
         </header>
@@ -361,11 +434,12 @@ export function ItemView({
         <Facts item={item} again={again} />
       </div>
       {item.erased_at ? null : closed ? (
-        <Decided item={item} taken={taken} onAgain={() => setReopened(true)} />
+        <Decided item={item} taken={taken} onAgain={() => reopen(true)} />
       ) : (
         <Decide
           item={item}
           shown={shown}
+          onCancel={reopened ? () => reopen(false) : undefined}
           onDecide={(id) => (steps?.[id] ?? (() => setAsking({ id })))()}
         />
       )}
@@ -373,10 +447,15 @@ export function ItemView({
         <Confirm
           item={item}
           asked={asking}
-          onClose={() => setAsking(undefined)}
+          onClose={() => {
+            flushSync(() => setAsking(undefined));
+            page.current
+              ?.querySelector<HTMLElement>(`[data-choice="${asking.id}"]`)
+              ?.focus();
+          }}
           onDone={(decision) => {
-            setAsking(undefined);
-            setReopened(false);
+            flushSync(() => setAsking(undefined));
+            if (reopened) reopen(false);
             onDone(item, decision);
           }}
         />

@@ -72,21 +72,29 @@ export function title(item: Item) {
 
 export const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
 
+const WORRIED = "I’m worried about this person";
+
 export function because(item: Item) {
   if (item.kind === "help") return "May be in danger";
   if (item.kind === "refused") return sentence(item.rule ?? "");
   const all = [...new Set((item.reports ?? []).map(({ reason }) => reason))];
   return all
-    .map((reason, i) =>
-      i && !reason.startsWith("I’m") ? reason.toLowerCase() : reason,
+    .map((reason) =>
+      reason === WORRIED ? "Someone is worried about them" : reason,
     )
+    .map((reason, i) => (i ? reason.toLowerCase() : reason))
     .join(", ");
 }
 
-const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
+export const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
 
 export const worried = (item: Item) =>
-  item.kind === "reported_comment" && item.urgent;
+  item.kind === "reported_comment" && item.urgent && !item.covered;
+
+const STOPS: Verdict[] = ["keep-refused", "remove", "hide"];
+
+export const canStop = (item: Item, what: Verdict) =>
+  STOPS.includes(what) && !worried(item) && !item.person?.stopped;
 
 export function why(item: Item) {
   const name = nameOf(item);
@@ -100,7 +108,7 @@ export function why(item: Item) {
     case "reported_comment":
       if (item.decisions.length) return null;
       return item.hidden_by_check
-        ? "The second check hid it from everyone else."
+        ? "It was checked again after the report, and hidden from everyone else."
         : "The others still see it.";
     default:
       return item.decisions.length
@@ -128,8 +136,11 @@ const DID: Record<Verdict, string> = {
   "no-action": "No action",
 };
 
-export const did = ({ what, stopped }: Decision) =>
-  stopped ? `${DID[what]}, and stopped from commenting` : DID[what];
+export const did = ({ what, stopped, answered }: Decision) => {
+  if (stopped) return `${DID[what]}, and stopped from commenting`;
+  if (answered === undefined) return DID[what];
+  return `${DID[what]}, ${answered ? "someone wrote" : "nobody wrote"}`;
+};
 
 const PAST: Record<Verdict, (name: string) => string> = {
   "keep-refused": () => "kept this comment refused",
@@ -150,7 +161,7 @@ export const lastOne = (item: Item, decision: Decision) => {
     decision.what === "keep-refused"
       ? "kept a comment refused"
       : PAST[decision.what](nameOf(item)).replace("this comment", "a comment");
-  return `${first(decision.by)} ${what} ${when(decision.at)}.`;
+  return `The last decision: ${first(decision.by)} ${what}, ${when(decision.at)}.`;
 };
 
 export type Choice = {
@@ -175,7 +186,7 @@ const CHOICES: Record<Kind, [Choice, Choice]> = {
         last(item) === "publish"
           ? `The comment disappears for everyone but ${nameOf(item)}, who sees it marked as removed, with the rules and our address.`
           : `Nobody else sees ${nameOf(item)}’s comment. ${nameOf(item)} already knows it was not published.`,
-      after: () => "Kept refused.",
+      after: (item) => `${nameOf(item)}’s comment stays refused.`,
     },
     {
       id: "publish",
@@ -190,11 +201,11 @@ const CHOICES: Record<Kind, [Choice, Choice]> = {
   help: [
     {
       id: "wrote",
-      label: "I Wrote to Them",
+      label: "I Wrote",
       ask: (name) => `Did you write to ${name}?`,
       effect: (item) =>
         `The item closes and says that you wrote to ${nameOf(item)}.`,
-      after: (item) => `Closed. It says that you wrote to ${nameOf(item)}.`,
+      after: (item) => `You wrote to ${nameOf(item)}. The item is closed.`,
     },
     {
       id: "nobody-wrote",
@@ -202,7 +213,7 @@ const CHOICES: Record<Kind, [Choice, Choice]> = {
       ask: (name) => `Close without writing to ${name}?`,
       effect: (item) =>
         `${nameOf(item)} was due an email today. The item closes and says that nobody wrote.`,
-      after: () => "Closed. It says that nobody wrote.",
+      after: (item) => `Nobody wrote to ${nameOf(item)}. The item is closed.`,
     },
   ],
   reported_comment: [
@@ -215,7 +226,8 @@ const CHOICES: Record<Kind, [Choice, Choice]> = {
         item.hidden_by_check
           ? `The comment stays hidden from everyone but ${nameOf(item)}, who sees it marked as removed, with the rules and our address.`
           : `The comment disappears for everyone but ${nameOf(item)}, who sees it marked as removed, with the rules and our address.`,
-      after: (item) => `Removed. Only ${nameOf(item)} still sees it.`,
+      after: (item) =>
+        `${nameOf(item)}’s comment is removed. Only ${nameOf(item)} still sees it.`,
     },
     {
       id: "keep",
@@ -231,8 +243,8 @@ const CHOICES: Record<Kind, [Choice, Choice]> = {
       },
       after: (item) =>
         item.hidden_by_check || last(item) === "remove"
-          ? "Kept. The comment is back."
-          : "Kept. The others still see it.",
+          ? `${nameOf(item)}’s comment is back.`
+          : `${nameOf(item)}’s comment stays. The others still see it.`,
     },
   ],
   reported_person: [
@@ -243,7 +255,7 @@ const CHOICES: Record<Kind, [Choice, Choice]> = {
       ask: (name) => `Hide ${name}’s name and picture?`,
       effect: (item) =>
         `Other readers see “VerseMate reader” and no picture, also after ${nameOf(item)} signs in again. ${nameOf(item)} sees that it was hidden, with our address.`,
-      after: () => "Hidden. Other readers see “VerseMate reader”.",
+      after: (item) => `${nameOf(item)}’s name and picture are hidden.`,
     },
     {
       id: "no-action",
@@ -253,13 +265,20 @@ const CHOICES: Record<Kind, [Choice, Choice]> = {
         last(item) === "hide"
           ? `Other readers see ${nameOf(item)}’s name and picture again.`
           : `The item closes and nothing changes for anyone. ${nameOf(item)} is not told.`,
-      after: () => "Closed with no action.",
+      after: (item) =>
+        last(item) === "hide"
+          ? `${nameOf(item)}’s name and picture are back.`
+          : `Closed. Nothing changed for ${nameOf(item)}.`,
     },
   ],
 };
 
 export const choices = (item: Item): Choice[] => {
-  const pair = CHOICES[item.kind];
+  const pair = CHOICES[item.kind].map((choice) =>
+    choice.id === "wrote"
+      ? { ...choice, label: `I Wrote to ${nameOf(item)}` }
+      : choice,
+  );
   return item.deleted_at && item.kind === "refused" ? [pair[0]] : pair;
 };
 

@@ -36,15 +36,17 @@ function SectionPage({
       }
     >
       <main id="main" className={phone ? "adm-phone-page" : "adm-page"}>
-        <div className="adm-title">
-          <h1 className={phone ? "adm-hidden" : undefined}>{section}</h1>
-          {action && !phone ? (
-            <button type="button" className="adm-button">
-              <action.Icon size={20} strokeWidth={1.75} aria-hidden />
-              {action.label}
-            </button>
-          ) : null}
-        </div>
+        {phone ? null : (
+          <div className="adm-title">
+            <h1>{section}</h1>
+            {action ? (
+              <button type="button" className="adm-button">
+                <action.Icon size={20} strokeWidth={1.75} aria-hidden />
+                {action.label}
+              </button>
+            ) : null}
+          </div>
+        )}
         {children}
       </main>
     </Frame>
@@ -91,9 +93,7 @@ export function UsersList() {
               <th scope="col">Name</th>
               <th scope="col">Admin Status</th>
               <th scope="col">Created</th>
-              <th scope="col">
-                <span className="adm-hidden">Actions</span>
-              </th>
+              <th scope="col" aria-label="Actions" />
             </tr>
           </thead>
           <tbody>
@@ -314,10 +314,11 @@ export function MenuOpen() {
         >
           <X size={24} strokeWidth={1.75} aria-hidden />
         </a>
-        <Logo />
+        <h1 aria-label="Admin sections">
+          <Logo />
+        </h1>
       </header>
       <main id="main">
-        <h1 className="adm-hidden">Admin sections</h1>
         <Sections current="Moderation" />
         <Account />
       </main>

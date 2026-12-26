@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { flushSync } from "react-dom";
 import { type Person, allow, say, useRestricted } from "./api";
 import { Dialog } from "./confirm";
 import { first, when } from "./copy";
@@ -9,7 +10,8 @@ type Question = { name: string; what: "comment" | "show" };
 function Ask({
   question: { name, what },
   onClose,
-}: { question: Question; onClose: () => void }) {
+  onDone,
+}: { question: Question; onClose: () => void; onDone: () => void }) {
   const who = first(name);
   const comment = what === "comment";
   return (
@@ -37,7 +39,7 @@ function Ask({
                 ? `${who} can comment again.`
                 : `Other readers see ${who}’s name again.`,
             );
-            onClose();
+            onDone();
           }}
         >
           {comment ? "Let Comment Again" : "Show Again"}
@@ -131,7 +133,18 @@ export function RestrictedPeople({ asked }: { asked?: Question }) {
         </section>
       ) : null}
       {question ? (
-        <Ask question={question} onClose={() => setQuestion(undefined)} />
+        <Ask
+          question={question}
+          onClose={() => setQuestion(undefined)}
+          onDone={() => {
+            flushSync(() => setQuestion(undefined));
+            document
+              .querySelector<HTMLElement>(
+                "#main .adm-person button, #main .adm-message h2",
+              )
+              ?.focus();
+          }}
+        />
       ) : null}
     </ModerationPage>
   );

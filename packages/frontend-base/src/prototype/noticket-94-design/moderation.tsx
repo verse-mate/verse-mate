@@ -1,9 +1,17 @@
 import { ArrowLeft, CircleCheck, CloudOff, Search } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   type Decision,
   type Item,
   type Verdict,
+  land,
+  landing,
   record,
   useDecided,
   useIsPhone,
@@ -78,8 +86,21 @@ function List({
   open?: string;
   onOpen: (item: Item) => void;
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const row = landing();
+    if (row === undefined) return;
+    const rows = list.current?.querySelectorAll("button") ?? [];
+    rows[Math.min(row, rows.length - 1)]?.focus();
+    land();
+  }, []);
   return (
-    <ul className="adm-queue" aria-label={label} onKeyDown={stepThrough}>
+    <ul
+      ref={list}
+      className="adm-queue"
+      aria-label={label}
+      onKeyDown={stepThrough}
+    >
       {items.map((item) => (
         <Row
           key={item.id}
@@ -107,31 +128,38 @@ function DecidedList({
   onOpen,
 }: { items: Item[]; open?: string; onOpen: (item: Item) => void }) {
   const [words, setWords] = useState("");
+  const field = useRef<HTMLInputElement>(null);
   const found = matching(items, words);
   return (
     <>
       <label className="adm-search">
         <Search size={20} strokeWidth={1.75} aria-hidden />
-        <span className="adm-hidden">Search by name or email</span>
         <input
+          ref={field}
           type="search"
+          aria-label="Search by name or email"
           placeholder="Name or email"
           value={words}
           onChange={(event) => setWords(event.target.value)}
         />
       </label>
-      <p className="adm-label note">
-        Words are erased 90 days after the last decision.
-      </p>
+      <output className="adm-label note">
+        {words.trim() && found.length
+          ? `${found.length} ${found.length === 1 ? "decision" : "decisions"} found`
+          : "Words are erased 90 days after the last decision."}
+      </output>
       {found.length ? (
         <List label="Decided" items={found} open={open} onOpen={onOpen} />
       ) : (
-        <div className="adm-none">
+        <div className="adm-none" role="status">
           <p>Nobody by that name or email</p>
           <button
             type="button"
             className="adm-link"
-            onClick={() => setWords("")}
+            onClick={() => {
+              setWords("");
+              field.current?.focus();
+            }}
           >
             Clear
           </button>
@@ -147,10 +175,18 @@ export function Message({
   children,
 }: { icon: "done" | "failed"; title: string; children?: ReactNode }) {
   const Icon = icon === "done" ? CircleCheck : CloudOff;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (landing() === undefined) return;
+    heading.current?.focus();
+    land();
+  }, []);
   return (
     <div className="adm-message">
       <Icon size={40} strokeWidth={1.5} aria-hidden />
-      <h2>{title}</h2>
+      <h2 ref={heading} tabIndex={-1}>
+        {title}
+      </h2>
       {children}
     </div>
   );
@@ -164,7 +200,7 @@ export function ModerationPage({
   return (
     <Frame section="Moderation">
       <main id="main" className={phone ? "adm-phone-page" : "adm-page"}>
-        <h1 className={phone ? "adm-hidden" : undefined}>Moderation</h1>
+        {phone ? null : <h1>Moderation</h1>}
         <Tabs current={place} />
         {children}
       </main>
@@ -186,7 +222,6 @@ export type ModerationProps = {
   place?: "Waiting" | "Decided";
   open?: string;
   again?: Decision;
-  taken?: Decision;
   asked?: Asked;
   steps?: Partial<Record<Verdict, string>>;
 };
@@ -195,7 +230,6 @@ export function Moderation({
   place = "Waiting",
   open,
   again,
-  taken,
   asked,
   steps = {},
 }: ModerationProps) {
@@ -209,6 +243,7 @@ export function Moderation({
     return (
       <ModerationPage place={place}>
         <Message icon="failed" title="Couldn’t load the queue">
+          <p>Something urgent may be waiting.</p>
           <button
             type="button"
             className="adm-button"
@@ -222,9 +257,10 @@ export function Moderation({
   if (!query.items) return <Frame section="Moderation">{null}</Frame>;
   const { items } = query;
   const id = chosen ?? open;
-  const found = items.find((one) => one.id === id);
+  const all = place === "Waiting" ? waiting.here ?? items : items;
+  const found = all.find((one) => one.id === id);
+  const taken = found?.taken;
   const item = found && taken ? { ...found, decisions: [taken] } : found;
-  const listed = taken ? items.filter((one) => one.id !== id) : items;
   const last = session.last ?? waiting.data?.last;
 
   if (place === "Waiting" && !items.length)
@@ -236,17 +272,22 @@ export function Moderation({
       </ModerationPage>
     );
 
+  const rowOf = (one: Item) => items.findIndex(({ id }) => id === one.id);
   const openItem = (one: Item) => {
+    if (phone) land(rowOf(one));
     const state = STATE_OF[one.id];
     if (state) go(state);
     else setChosen(one.id);
   };
   const onDone = (one: Item, decision: Decision) => {
-    const next = items[items.findIndex(({ id }) => id === one.id) + 1];
+    const row = rowOf(one);
+    const next =
+      items.find(({ id, urgent }) => urgent && id !== one.id) ?? items[row + 1];
     record(one, decision);
     if (place === "Decided") return;
-    if (phone || !next || !STATE_OF[next.id]) go("moderation/queue");
-    else go(STATE_OF[next.id]);
+    if (!phone && next && STATE_OF[next.id]) return go(STATE_OF[next.id]);
+    land(row);
+    go("moderation/queue");
   };
   const view = item ? (
     <ItemView
@@ -266,20 +307,19 @@ export function Moderation({
   ) : null;
   const list =
     place === "Waiting" ? (
-      <List label="Waiting" items={listed} open={item?.id} onOpen={openItem} />
+      <List label="Waiting" items={items} open={item?.id} onOpen={openItem} />
     ) : (
-      <DecidedList items={listed} open={item?.id} onOpen={openItem} />
+      <DecidedList items={items} open={item?.id} onOpen={openItem} />
     );
 
   if (phone && view)
     return (
       <Frame
         section="Moderation"
-        title={place === "Waiting" ? `${listed.length} waiting` : "Decided"}
+        title={place === "Waiting" ? `${items.length} waiting` : "Decided"}
         back={<BackTo place={place} />}
       >
         <main id="main" className="adm-phone-item">
-          <h1 className="adm-hidden">Moderation</h1>
           {view}
         </main>
       </Frame>

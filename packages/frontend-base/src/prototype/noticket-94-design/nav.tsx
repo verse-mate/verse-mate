@@ -13,6 +13,7 @@ import {
   ShieldAlert,
   Sun,
   Tags,
+  TriangleAlert,
   Users,
 } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
@@ -97,6 +98,7 @@ export function Logo() {
 export function Sections({ current }: { current: Section }) {
   const { items } = useWaiting();
   const open = items?.length ?? 0;
+  const urgent = items?.filter((item) => item.urgent).length ?? 0;
   return (
     <nav className="adm-sections" aria-label="Admin sections">
       {GROUPS.map(([group, sections]) => (
@@ -109,13 +111,20 @@ export function Sections({ current }: { current: Section }) {
                   href={state ? to(state) : "#"}
                   onClick={state ? undefined : stay}
                   aria-current={section === current ? "page" : undefined}
+                  aria-label={
+                    section === "Moderation" && open > 0
+                      ? `Moderation, ${open} waiting${urgent ? `, ${urgent} urgent` : ""}`
+                      : undefined
+                  }
                 >
                   <Icon size={20} strokeWidth={1.75} aria-hidden />
                   <span className="grow">{section}</span>
                   {section === "Moderation" && open > 0 ? (
                     <span className="count">
+                      {urgent ? (
+                        <TriangleAlert size={16} strokeWidth={2} aria-hidden />
+                      ) : null}
                       {open}
-                      <span className="adm-hidden"> waiting</span>
                     </span>
                   ) : null}
                 </a>
@@ -145,10 +154,16 @@ export function Account() {
 }
 
 function PhoneBar({
+  section,
   title,
   back,
   action,
-}: { title: string; back?: ReactNode; action?: ReactNode }) {
+}: {
+  section: Section;
+  title: string;
+  back?: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <header className="adm-phonebar">
       {back ?? (
@@ -160,7 +175,12 @@ function PhoneBar({
           <Menu size={24} strokeWidth={1.75} aria-hidden />
         </a>
       )}
-      <p className="grow">{title}</p>
+      <h1
+        className="grow"
+        aria-label={title === section ? undefined : `${section}, ${title}`}
+      >
+        {title}
+      </h1>
       {action}
     </header>
   );
@@ -200,7 +220,12 @@ export function Frame({
       </a>
       {phone ? (
         <>
-          <PhoneBar title={title} back={back} action={action} />
+          <PhoneBar
+            section={section}
+            title={title}
+            back={back}
+            action={action}
+          />
           {children}
         </>
       ) : (

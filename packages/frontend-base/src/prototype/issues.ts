@@ -13,7 +13,8 @@ import fixtures0_10 from "./noticket-94-design/fixtures/queue.json";
 import fixtures0_11 from "./noticket-94-design/fixtures/restricted.json";
 import fixtures0_12 from "./noticket-94-design/fixtures/restricted-empty.json";
 import fixtures0_13 from "./noticket-94-design/fixtures/rewritten.json";
-import fixtures0_14 from "./noticket-94-design/fixtures/users.json";
+import fixtures0_14 from "./noticket-94-design/fixtures/taken.json";
+import fixtures0_15 from "./noticket-94-design/fixtures/users.json";
 
 type Issue = {
   manifest: { screens: { name: string; states: { name: string; route: string; fixtures: string; setup?: string[] }[] }[] };
@@ -38,7 +39,8 @@ const issues: Issue[] = [
       "restricted": fixtures0_11,
       "restricted-empty": fixtures0_12,
       "rewritten": fixtures0_13,
-      "users": fixtures0_14,
+      "taken": fixtures0_14,
+      "users": fixtures0_15,
     },
   },
 ];

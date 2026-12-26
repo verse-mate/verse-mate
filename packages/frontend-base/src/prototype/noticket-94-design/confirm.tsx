@@ -8,7 +8,7 @@ import {
   say,
   send,
 } from "./api";
-import { choices, first } from "./copy";
+import { because, canStop, choices, first, worried } from "./copy";
 
 export type Asked = {
   id: Verdict;
@@ -69,6 +69,55 @@ export function Switch({
   );
 }
 
+function Said({ item }: { item: Item }) {
+  if (item.covered && item.kind !== "reported_person")
+    return <p className="adm-label">{because(item)}</p>;
+  return item.body ? (
+    <blockquote className="adm-said">{item.body}</blockquote>
+  ) : null;
+}
+
+function Answered({
+  name,
+  value,
+  missing,
+  onChange,
+}: {
+  name: string;
+  value?: boolean;
+  missing: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  const answers: [boolean, string][] = [
+    [true, `I wrote to ${name}`],
+    [false, "Nobody wrote"],
+  ];
+  return (
+    <fieldset
+      className="adm-answers"
+      aria-describedby={missing ? "unanswered" : undefined}
+    >
+      <legend>{`${name} may be in danger. Did you write?`}</legend>
+      {answers.map(([answer, label]) => (
+        <label key={label}>
+          <input
+            type="radio"
+            name="answered"
+            checked={value === answer}
+            onChange={() => onChange(answer)}
+          />
+          {label}
+        </label>
+      ))}
+      {missing ? (
+        <p id="unanswered" className="adm-error">
+          {`Say whether you wrote to ${name}.`}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}
+
 export function Confirm({
   item,
   asked,
@@ -82,6 +131,9 @@ export function Confirm({
 }) {
   const name = first(item.person?.name);
   const choice = choices(item).find(({ id }) => id === asked.id);
+  const danger = worried(item);
+  const box = useRef<HTMLDivElement>(null);
+  const [answered, setAnswered] = useState<boolean>();
   const [stop, setStop] = useState(asked.stop ?? false);
   const [reason, setReason] = useState(asked.reason ?? "");
   const [missing, setMissing] = useState(false);
@@ -90,6 +142,11 @@ export function Confirm({
   const field = useRef<HTMLTextAreaElement>(null);
   if (!choice) return null;
   const save = async () => {
+    if (danger && answered === undefined) {
+      setMissing(true);
+      box.current?.querySelector("input")?.focus();
+      return;
+    }
     if (stop && !reason.trim()) {
       setMissing(true);
       field.current?.focus();
@@ -102,18 +159,28 @@ export function Confirm({
         decision: choice.id,
         stop,
         reason,
+        answered,
       });
     } catch {
       setFailed(true);
       setSaving(false);
       return;
     }
-    say(
-      stop
-        ? `${choice.after(item)} ${name} can’t comment any more.`
-        : choice.after(item),
-    );
-    onDone({ what: choice.id, by: ME, at: NOW.toISOString(), stopped: stop });
+    const also = danger
+      ? answered
+        ? ` You wrote to ${name}.`
+        : ` Nobody wrote to ${name}.`
+      : stop
+        ? ` ${name} can’t comment any more.`
+        : "";
+    say(`${choice.after(item)}${also}`);
+    onDone({
+      what: choice.id,
+      by: ME,
+      at: NOW.toISOString(),
+      stopped: stop,
+      answered,
+    });
   };
   const confirm = (
     <button
@@ -132,8 +199,23 @@ export function Confirm({
   );
   return (
     <Dialog title={choice.ask(name)} onClose={onClose}>
+      <Said item={item} />
       <p>{choice.effect(item)}</p>
-      {item.person?.stopped ? null : (
+      {item.person?.stopped ? <p>{`${name} still can’t comment.`}</p> : null}
+      {danger ? (
+        <div ref={box}>
+          <Answered
+            name={name}
+            value={answered}
+            missing={missing}
+            onChange={(value) => {
+              setAnswered(value);
+              setMissing(false);
+            }}
+          />
+        </div>
+      ) : null}
+      {canStop(item, choice.id) ? (
         <div className="stop">
           <Switch
             label={`Stop ${name} from commenting`}
@@ -167,7 +249,7 @@ export function Confirm({
             </>
           ) : null}
         </div>
-      )}
+      ) : null}
       {failed ? (
         <p className="adm-error" role="alert">
           This wasn’t saved, and nothing changed. Try again.

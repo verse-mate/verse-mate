@@ -19,6 +19,7 @@ export type Decision = {
   by: string;
   at: string;
   stopped?: boolean;
+  answered?: boolean;
 };
 
 export type Person = {
@@ -50,6 +51,7 @@ export type Item = {
   before?: { name: string; body: string }[];
   earlier: { what: string; by: string; at: string }[];
   decisions: Decision[];
+  taken?: Decision;
 };
 
 export type Restricted = {
@@ -121,6 +123,7 @@ type Session = {
   last?: { item: Item; decision: Decision };
   allowed: string[];
   toast?: string;
+  landing?: number;
   moved: boolean;
 };
 
@@ -165,14 +168,17 @@ export const allow = (name: string) =>
 export const move = () => change({ moved: true });
 export const moved = () => session.moved;
 
+export const land = (row?: number) => change({ landing: row });
+export const landing = () => session.landing;
+
 export const useWaiting = () => {
   const { decided } = useSession();
   const query = useRead<{
     items: Item[];
     last?: { item: Item; decision: Decision };
   }>("/admin/moderation/items");
-  const items = query.data?.items.filter(({ id }) => !decided[id]);
-  return { ...query, items };
+  const here = query.data?.items.filter(({ id }) => !decided[id]);
+  return { ...query, here, items: here?.filter(({ taken }) => !taken) };
 };
 
 export const useDecided = (enabled: boolean) => {
