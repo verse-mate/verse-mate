@@ -1,11 +1,10 @@
+"use client";
+
 /**
  * TASK-006 (frontend) / TASK-014 (styling + admin route mount):
  * admin audio control panel. Each row shows an explanation + its audio
  * status, with per-row Regenerate / Delete actions and a toolbar
  * "Regenerate (filtered)" bulk button.
- *
- * Mounted as a tab in AdminDashboard so admins can reach it from
- * /admin (br-audio-016).
  *
  * Styling: CSS modules + open-props — no inline styles, no hardcoded
  * px / hex.
