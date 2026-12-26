@@ -31,9 +31,16 @@ export async function openCheckedItem(
 export async function lockItem(conn: Conn, itemId: string) {
   const found = await conn
     .selectFrom("moderation_items")
-    .select("comment_id")
+    .select(["subject_id", "comment_id"])
     .where("id", "=", itemId)
     .executeTakeFirst();
+  if (found?.subject_id)
+    await conn
+      .selectFrom("user")
+      .select("id")
+      .where("id", "=", found.subject_id)
+      .forNoKeyUpdate()
+      .execute();
   const comment = found?.comment_id
     ? await conn
         .selectFrom("comments")

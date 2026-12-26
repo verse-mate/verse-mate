@@ -169,11 +169,12 @@ export function conversationOf(...members: { id: string }[]) {
         .execute();
       return rows.map((row) => row.id).reverse();
     },
-    writtenSince: async ({ author_id, created_at }) => {
+    publishedSince: async ({ author_id, created_at }) => {
       const later = await conn
         .selectFrom("comments")
         .select("created_at")
         .where("author_id", "=", author_id)
+        .where("state", "=", "published")
         .where("created_at", ">", created_at)
         .orderBy("created_at", "desc")
         .executeTakeFirst();

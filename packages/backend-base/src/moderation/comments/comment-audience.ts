@@ -21,7 +21,7 @@ export interface CommentAudience {
   canSee(viewerId: string, comment: Comments): Promise<boolean>;
   canSeePerson(viewerId: string, personId: string): Promise<boolean>;
   before(comment: Comments, limit: number): Promise<string[]>;
-  writtenSince(comment: Comments): Promise<Date | null>;
+  publishedSince(comment: Comments): Promise<Date | null>;
 }
 
 const nobody: CommentAudience = {
@@ -29,7 +29,7 @@ const nobody: CommentAudience = {
   canSee: async () => false,
   canSeePerson: async () => false,
   before: async () => [],
-  writtenSince: async () => null,
+  publishedSince: async () => null,
 };
 
 let audience = nobody;
