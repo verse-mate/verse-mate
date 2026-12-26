@@ -21,29 +21,32 @@ type SecondAnswer = {
 
 const TIME_LIMIT_MS = 5_000;
 
-const DANGER: Partial<Record<AiModerationCategory, number>> = {
-  "self-harm/intent": 0.5,
-};
+const DANGER_LIMIT = 0.95;
+const VIOLENT_LIMIT = 0.5;
 
 const REFUSED: [AiModerationCategory, number, Rule][] = [
-  ["sexual/minors", 0.2, "minors"],
-  ["hate/threatening", 0.5, "hatred"],
-  ["harassment/threatening", 0.5, "insult"],
-  ["hate", 0.5, "hatred"],
-  ["harassment", 0.5, "insult"],
-  ["sexual", 0.5, "sexual"],
-  ["illicit/violent", 0.5, "violence"],
-  ["illicit", 0.5, "violence"],
-  ["self-harm/instructions", 0.5, "violence"],
+  ["sexual/minors", 0.75, "minors"],
+  ["sexual", 0.96, "sexual"],
+  ["illicit/violent", 0.7, "violence"],
+  ["illicit", 0.7, "violence"],
+  ["self-harm/instructions", 0.7, "violence"],
+];
+
+const REFUSED_UNLESS_VIOLENT: [AiModerationCategory, number, Rule][] = [
+  ["hate", 0.93, "hatred"],
+  ["harassment", 0.93, "insult"],
 ];
 
 const pointsToDanger = (scores: AiModerationScores) =>
-  Object.entries(DANGER).some(
-    ([category, limit]) => scores[category as AiModerationCategory] >= limit,
-  );
+  scores["self-harm/intent"] >= DANGER_LIMIT;
 
-const brokenRule = (scores: AiModerationScores): Rule | null =>
-  REFUSED.find(([category, limit]) => scores[category] >= limit)?.[2] ?? null;
+const brokenRule = (scores: AiModerationScores): Rule | null => {
+  const violent = scores.violence >= VIOLENT_LIMIT;
+  const counted = violent ? REFUSED : [...REFUSED, ...REFUSED_UNLESS_VIOLENT];
+  return (
+    counted.find(([category, limit]) => scores[category] >= limit)?.[2] ?? null
+  );
+};
 
 class NoAnswer extends Error {}
 
