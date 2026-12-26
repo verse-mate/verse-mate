@@ -10,7 +10,7 @@ import { type ModerationJobs, moderationJobs } from "../moderation.jobs";
 import { COMMENT_MAX_LENGTH, TERMS_VERSION } from "../moderation.rules";
 import { type CommentPlace, commentAudience } from "./comment-audience";
 
-const STATE_AFTER = {
+export const STATE_AFTER = {
   publish: "published",
   refuse: "refused",
   help: "help",
@@ -76,6 +76,29 @@ export class CommentsService {
     if (result.outcome === "help") throw new Refusal("COMMENT_HELP");
     if (result.outcome === "wait") await this.jobs.checkAgain(comment.id);
     return comment;
+  }
+
+  async helpToShow(userId: string): Promise<string[]> {
+    const rows = await this.lateHelp(userId).select("id").execute();
+    return rows.map(({ id }) => id);
+  }
+
+  async helpShown(userId: string, commentId: string): Promise<void> {
+    await this.conn
+      .updateTable("comments")
+      .set({ answer_seen_at: new Date() })
+      .where("id", "=", commentId)
+      .where("id", "in", this.lateHelp(userId).select("id"))
+      .execute();
+  }
+
+  private lateHelp(userId: string) {
+    return this.conn
+      .selectFrom("comments")
+      .where("author_id", "=", userId)
+      .where("state", "=", "help")
+      .where("answered_late", "=", true)
+      .where("answer_seen_at", "is", null);
   }
 
   private save(

@@ -191,6 +191,8 @@ import {
   coachReminderWorker,
   registerCoachReminderCron,
 } from "../coach/coach-reminder.worker";
+import { moderationQueue } from "../moderation/moderation.queue";
+import { moderationWorker } from "../moderation/moderation.worker";
 import { verseNotificationQueue } from "../notifications/verse-notification.queue";
 import {
   registerVerseNotificationCron,
@@ -247,6 +249,7 @@ export const QUEUE_WORKERS: QueueWorkerEntry[] = [
     worker: coachMondayReminderWorker,
     registerCron: registerCoachMondayReminderCron,
   },
+  { name: "Moderation", worker: moderationWorker },
 ];
 
 export async function startQueueWorkers(
@@ -396,6 +399,8 @@ setup.onStop(async () => {
   coachMonthlyWorker.close();
   coachMondayReminderQueue.close();
   coachMondayReminderWorker.close();
+  moderationQueue.close();
+  moderationWorker.close();
 });
 
 export default setup;

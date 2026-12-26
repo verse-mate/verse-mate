@@ -15,7 +15,11 @@ const add = async (
   id: string,
 ): Promise<void> => {
   try {
-    await moderationQueue.add(name, { id }, RETRIES[name]);
+    await moderationQueue.add(
+      name,
+      { id },
+      { ...RETRIES[name], jobId: `${name}-${id}` },
+    );
   } catch (error) {
     console.error("MODERATION_JOB_NOT_QUEUED", { name, id, error });
   }
