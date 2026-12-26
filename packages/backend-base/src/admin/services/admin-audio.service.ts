@@ -190,6 +190,7 @@ export class AdminAudioService {
       .orderBy("c.book_id")
       .orderBy("c.chapter_number")
       .orderBy("e.type")
+      .orderBy("e.language_code")
       .limit(limit)
       .offset(offset)
       .execute();

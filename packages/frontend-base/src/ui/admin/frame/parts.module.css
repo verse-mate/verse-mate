@@ -111,6 +111,23 @@ button.button.button.button[aria-disabled="true"] {
   width: 45%;
 }
 
+.scroller {
+  --admin-more: 12px 100% no-repeat scroll;
+  --admin-end: 36px 100% no-repeat local;
+
+  max-width: 100%;
+  overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--admin-page) 40%, transparent) left /
+      var(--admin-end),
+    linear-gradient(to left, var(--admin-page) 40%, transparent) right /
+      var(--admin-end),
+    linear-gradient(to right, var(--admin-line), transparent) left /
+      var(--admin-more),
+    linear-gradient(to left, var(--admin-line), transparent) right /
+      var(--admin-more);
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
