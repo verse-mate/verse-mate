@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { BookOpen, Users, Church } from "lucide-react";
 import Seo from "@/components/Seo";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import useCoachReveal from "@/components/coach/useCoachReveal";
 
 type ChurchSize = "Under 100" | "100 – 500" | "500 – 2,000" | "2,000+";
 type Role =
@@ -20,30 +21,7 @@ export default function CoachLanding() {
   const [churchSize, setChurchSize] = useState<ChurchSize>("Under 100");
   const [notes, setNotes] = useState("");
 
-  // Scroll-reveal for coach sections — same fade-up as the rest of the site
-  // (gated behind the global `.js [data-reveal]` styles in globals.css).
-  useEffect(() => {
-    const els = Array.from(
-      document.querySelectorAll<HTMLElement>(".coach-page [data-reveal]"),
-    );
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-      els.forEach((el) => el.classList.add("is-visible"));
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-visible");
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.12, rootMargin: "0px 0px -8% 0px" },
-    );
-    els.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, []);
+  useCoachReveal();
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
