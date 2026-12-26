@@ -9,10 +9,13 @@ import {
   MODERATION_QUEUE,
   type ModerationJobData,
   type ModerationJobName,
+  moderationQueue,
   pauseBefore,
   pauseByAge,
 } from "./moderation.queue";
+import { TeamNotices } from "./notices/team-notices";
 import { ReportsService } from "./reports/reports.service";
+import { Upkeep } from "./upkeep/upkeep";
 
 export interface ModerationJob {
   name: ModerationJobName;
@@ -21,7 +24,11 @@ export interface ModerationJob {
   moveToDelayed(timestamp: number, token?: string): Promise<void>;
 }
 
-type Parts = { check?: Pick<CommentCheck, "read">; jobs?: ModerationJobs };
+type Parts = {
+  check?: Pick<CommentCheck, "read">;
+  jobs?: ModerationJobs;
+  notices?: TeamNotices;
+};
 
 export async function runModerationJob(
   job: ModerationJob,
@@ -29,10 +36,12 @@ export async function runModerationJob(
   parts: Parts = {},
 ): Promise<void> {
   const { id } = job.data;
+  if (job.name === "upkeep") return new Upkeep(Database, parts).run();
   if (!id) return;
+  if (job.name === "notice")
+    return (parts.notices ?? new TeamNotices(Database)).tell(id);
   if (job.name === "check-report")
     return new ReportsService(Database, redisClient, parts).checkReported(id);
-  if (job.name !== "check-comment") return;
   const answer = await new WaitingComments(Database, parts).checkAgain(id);
   if (answer === "settled") return;
   await job.moveToDelayed(
@@ -59,3 +68,17 @@ moderationWorker.on("failed", (job, error) => {
     error.message,
   );
 });
+
+const EVERY_15_MINUTES = "*/15 * * * *";
+
+export async function registerModerationUpkeep(): Promise<void> {
+  if (!new TeamNotices(Database).hasChannel)
+    console.warn(
+      "SLACK_MODERATION_CHANNEL_ID is not set: nobody is told when something waits in moderation",
+    );
+  await moderationQueue.add(
+    "upkeep",
+    {},
+    { repeat: { pattern: EVERY_15_MINUTES } },
+  );
+}
