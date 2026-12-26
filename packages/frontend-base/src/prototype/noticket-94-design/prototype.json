@@ -1,0 +1,36 @@
+{
+  "issue": "NOTICKET-94-design",
+  "screens": [],
+  "flows": [],
+  "components": [],
+  "options": [
+    {
+      "id": "side-by-side",
+      "title": "Side by side",
+      "route": "/noticket-94-design/options/side-by-side",
+      "fixtures": "queue",
+      "setup": ["signed-in"]
+    },
+    {
+      "id": "one-at-a-time",
+      "title": "One at a time",
+      "route": "/noticket-94-design/options/one-at-a-time",
+      "fixtures": "queue",
+      "setup": ["signed-in"]
+    },
+    {
+      "id": "full-width",
+      "title": "Full width",
+      "route": "/noticket-94-design/options/full-width",
+      "fixtures": "queue",
+      "setup": ["signed-in"]
+    },
+    {
+      "id": "together",
+      "title": "The three on a computer",
+      "route": "/noticket-94-design/options/together",
+      "fixtures": "queue",
+      "setup": ["signed-in"]
+    }
+  ]
+}
