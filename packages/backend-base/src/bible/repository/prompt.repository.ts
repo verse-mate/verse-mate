@@ -2,6 +2,13 @@ import PromptStatusEnum from "database/src/models/public/PromptStatusEnum";
 import { ConflictError } from "../../common/errors";
 import type { db } from "../../shared/shared.plugin";
 
+const UNIQUE_VIOLATION = "23505";
+
+export function refuseSecondOfAType(error: unknown): never {
+  if ((error as { code?: string }).code !== UNIQUE_VIOLATION) throw error;
+  throw new ConflictError("There is already a prompt of this type");
+}
+
 export class PromptRepository {
   constructor(private readonly db: db) {}
 
@@ -90,11 +97,33 @@ export class PromptRepository {
       .execute();
   }
 
-  async setAllInactive() {
+  async getTypeById(id: number) {
+    const prompt = await this.db
+      .getOrCreateConnection()
+      .selectFrom("prompts")
+      .where("prompt_id", "=", id)
+      .select("prompt_type")
+      .executeTakeFirst();
+    return prompt?.prompt_type;
+  }
+
+  async getFirstIdOfType(type: string) {
+    const prompt = await this.db
+      .getOrCreateConnection()
+      .selectFrom("prompts")
+      .where("prompt_type", "=", type)
+      .select("prompt_id")
+      .orderBy("prompt_id")
+      .executeTakeFirst();
+    return prompt?.prompt_id;
+  }
+
+  async setInactiveByType(type: string) {
     return this.db
       .getOrCreateConnection()
       .updateTable("prompts")
       .set({ status: PromptStatusEnum.inactive })
+      .where("prompt_type", "=", type)
       .where("status", "=", PromptStatusEnum.active)
       .execute();
   }
@@ -110,7 +139,8 @@ export class PromptRepository {
         prompt,
         status,
       })
-      .execute();
+      .execute()
+      .catch(refuseSecondOfAType);
   }
 
   async update(id: number, prompt: string) {

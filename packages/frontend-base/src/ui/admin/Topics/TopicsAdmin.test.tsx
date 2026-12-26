@@ -143,6 +143,7 @@ describe("Topics", () => {
       expect(told("status")).toEqual(["The Birth of Jesus was deleted."]),
     );
     expect(backend.sent).toEqual([["DELETE /admin/topics/birth", null]]);
+    expectFocus(screen.getByRole("heading", { name: "Existing Topics" }));
   });
 
   it("asks before it sorts a category, and says how many were sorted", async () => {

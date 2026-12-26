@@ -15,6 +15,7 @@ import {
 import { Part } from "../frame/Part";
 import { Question } from "../frame/Question";
 import { SectionPage } from "../frame/SectionPage";
+import { whileFocusStays } from "../frame/focus";
 import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
 import { useChange } from "../frame/useChange";
@@ -285,9 +286,15 @@ interface TopicsProps {
 
 const Topics = ({ attempt, onEdit, onDeleted }: TopicsProps) => {
   const heading = useRef<HTMLHeadingElement>(null);
+  const fromHere = useRef(whileFocusStays());
   const [leaving, setLeaving] = useState<Topic | null>(null);
   const topics = useQuery({ queryKey: TOPICS_KEY, queryFn: getTopics });
   const { saving, change } = useChange<Topic[]>(attempt, TOPICS_KEY);
+
+  const ask = (topic: Topic) => {
+    fromHere.current = whileFocusStays();
+    setLeaving(topic);
+  };
 
   const remove = async (topic: Topic) => {
     setLeaving(null);
@@ -304,7 +311,7 @@ const Topics = ({ attempt, onEdit, onDeleted }: TopicsProps) => {
     );
     if (!deleted) return;
     onDeleted(topic);
-    heading.current?.focus();
+    fromHere.current(() => heading.current?.focus());
   };
 
   return (
@@ -327,7 +334,7 @@ const Topics = ({ attempt, onEdit, onDeleted }: TopicsProps) => {
                 topics={group}
                 saving={saving}
                 onEdit={onEdit}
-                onDelete={setLeaving}
+                onDelete={ask}
               />
             </div>
           ))

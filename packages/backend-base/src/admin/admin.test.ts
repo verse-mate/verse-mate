@@ -336,6 +336,128 @@ describe("Admin Plugin", () => {
     });
   });
 
+  describe("Prompts", () => {
+    const OTHER = "zz-other";
+    const db = () => Backend.store.db.getOrCreateConnection();
+    const prompts = () => testClient.admin.prompts as any;
+    const headers = () => ({
+      authorization: `Bearer ${adminUser.accessToken}`,
+    });
+    let system: { prompt_id: number; status: PromptStatusEnum };
+    let seeded = false;
+
+    const statusOf = async (type: string) =>
+      (
+        await db()
+          .selectFrom("prompts")
+          .select("status")
+          .where("prompt_type", "=", type)
+          .executeTakeFirstOrThrow()
+      ).status;
+
+    const setStatus = (type: string, status: PromptStatusEnum) =>
+      db()
+        .updateTable("prompts")
+        .set({ status })
+        .where("prompt_type", "=", type)
+        .execute();
+
+    const written = (prompt_type: string) =>
+      db()
+        .insertInto("prompts")
+        .values({
+          prompt: "Explain it.",
+          status: PromptStatusEnum.active,
+          prompt_type,
+        })
+        .returning(["prompt_id", "status"])
+        .executeTakeFirstOrThrow();
+
+    beforeAll(async () => {
+      const known = await db()
+        .selectFrom("prompts")
+        .select(["prompt_id", "status"])
+        .where("prompt_type", "=", "system")
+        .executeTakeFirst();
+      seeded = !known;
+      system = known ?? (await written("system"));
+      await written(OTHER);
+    });
+
+    afterAll(async () => {
+      if (!seeded) await setStatus("system", system.status);
+      await db()
+        .deleteFrom("prompts")
+        .where("prompt_type", "in", seeded ? [OTHER, "system"] : [OTHER])
+        .execute();
+    });
+
+    it("sets one as active without switching off the ones of other types", async () => {
+      await setStatus("system", PromptStatusEnum.inactive);
+
+      const { error } = await prompts()
+        .system({ id: String(system.prompt_id) })
+        .status.put({ status: "active" }, { headers: headers() });
+
+      expect(error).toBeFalsy();
+      expect(await statusOf("system")).toBe(PromptStatusEnum.active);
+      expect(await statusOf(OTHER)).toBe(PromptStatusEnum.active);
+    });
+
+    it("switches nothing off when the one to set as active is not there", async () => {
+      const { status } = await prompts()
+        .system({ id: "2147483647" })
+        .status.put({ status: "active" }, { headers: headers() });
+
+      expect(status).toBe(404);
+      expect(await statusOf("system")).toBe(PromptStatusEnum.active);
+      expect(await statusOf(OTHER)).toBe(PromptStatusEnum.active);
+    });
+
+    it("restores the default system prompt, whatever its id, and leaves the others on", async () => {
+      await setStatus("system", PromptStatusEnum.inactive);
+
+      const { error } = await prompts()["restore-defaults"].post(null, {
+        headers: headers(),
+      });
+
+      expect(error).toBeFalsy();
+      expect(await statusOf("system")).toBe(PromptStatusEnum.active);
+      expect(await statusOf(OTHER)).toBe(PromptStatusEnum.active);
+    });
+
+    it("says that there is already one of a type instead of answering as if it was created", async () => {
+      const another = await prompts().system.post(
+        { prompt: "Explain it again." },
+        { headers: headers() },
+      );
+      const template = await prompts().user.post(
+        {
+          template_name: "summary_template",
+          explanation_type: "summary",
+          prompt_template: "Sum it up.",
+        },
+        { headers: headers() },
+      );
+
+      expect([another.status, template.status]).toEqual([409, 409]);
+    });
+
+    it("tells which ones are the defaults, that nobody can change", async () => {
+      const { data } = await prompts().user.get({ headers: headers() });
+
+      expect(
+        data
+          .filter((template: { is_default: boolean }) => template.is_default)
+          .map(
+            (template: { explanation_type: string }) =>
+              template.explanation_type,
+          )
+          .sort(),
+      ).toEqual(["byline", "detailed", "summary"]);
+    });
+  });
+
   describe("Auto-Highlights Administration", () => {
     let testThemeId: number;
 

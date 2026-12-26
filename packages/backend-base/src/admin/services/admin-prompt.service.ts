@@ -13,6 +13,8 @@ import type { db } from "../../shared/shared.plugin";
 
 const PROTECTED_PROMPT_IDS = [1, 2, 3];
 
+const isDefault = (id: number) => PROTECTED_PROMPT_IDS.includes(id);
+
 interface PlaygroundRequest {
   system_prompt: string;
   user_prompt: string;
@@ -41,7 +43,11 @@ export class AdminPromptService {
   // --- System Prompt Methods ---
 
   async getAllSystemPrompts() {
-    return this.promptRepository.getAll();
+    const prompts = await this.promptRepository.getAll();
+    return prompts.map((prompt) => ({
+      ...prompt,
+      is_default: isDefault(prompt.prompt_id),
+    }));
   }
 
   async createSystemPrompt(prompt: string) {
@@ -51,7 +57,9 @@ export class AdminPromptService {
 
   async setSystemPromptStatus(id: number, status: PromptStatusEnum) {
     if (status === PromptStatusEnum.active) {
-      await this.promptRepository.setAllInactive();
+      const type = await this.promptRepository.getTypeById(id);
+      if (!type) throw new NotFoundError(`Prompt ${id} not found`);
+      await this.promptRepository.setInactiveByType(type);
     }
     await this.promptRepository.setStatus(id, status);
     return {
@@ -61,7 +69,7 @@ export class AdminPromptService {
   }
 
   async updateSystemPrompt(id: number, prompt: string) {
-    if (PROTECTED_PROMPT_IDS.includes(id)) {
+    if (isDefault(id)) {
       throw new ForbiddenError("This is a default prompt and cannot be edited");
     }
     await this.promptRepository.update(id, prompt);
@@ -69,7 +77,7 @@ export class AdminPromptService {
   }
 
   async deleteSystemPrompt(id: number) {
-    if (PROTECTED_PROMPT_IDS.includes(id)) {
+    if (isDefault(id)) {
       throw new ForbiddenError(
         "This is a default prompt and cannot be deleted",
       );
@@ -81,7 +89,11 @@ export class AdminPromptService {
   // --- User Prompt Methods ---
 
   async getAllUserPrompts() {
-    return this.userPromptRepository.getAll();
+    const templates = await this.userPromptRepository.getAll();
+    return templates.map((template) => ({
+      ...template,
+      is_default: isDefault(template.id),
+    }));
   }
 
   async getAllExplanationTypes() {
@@ -122,7 +134,7 @@ export class AdminPromptService {
   }
 
   async updateUserPrompt(id: number, promptTemplate: string) {
-    if (PROTECTED_PROMPT_IDS.includes(id)) {
+    if (isDefault(id)) {
       throw new ForbiddenError("This is a default prompt and cannot be edited");
     }
     const result = await this.userPromptRepository.updatePromptTemplate(
@@ -141,7 +153,7 @@ export class AdminPromptService {
   }
 
   async deleteUserPrompt(id: number) {
-    if (PROTECTED_PROMPT_IDS.includes(id)) {
+    if (isDefault(id)) {
       throw new ForbiddenError(
         "This is a default prompt and cannot be deleted",
       );
@@ -153,13 +165,11 @@ export class AdminPromptService {
   // --- Restore Defaults Method ---
 
   async restoreDefaults() {
-    // System Prompt: Set ID 3 to active, others inactive.
-    await this.setSystemPromptStatus(3, PromptStatusEnum.active);
-
-    // User Prompts: Set IDs 1, 2, 3 to active, others of their type inactive.
-    await this.setUserPromptStatus(1, "active");
-    await this.setUserPromptStatus(2, "active");
-    await this.setUserPromptStatus(3, "active");
+    const systemPrompt = await this.promptRepository.getFirstIdOfType("system");
+    if (systemPrompt)
+      await this.setSystemPromptStatus(systemPrompt, PromptStatusEnum.active);
+    for (const id of PROTECTED_PROMPT_IDS)
+      await this.setUserPromptStatus(id, "active");
 
     return {
       success: true,

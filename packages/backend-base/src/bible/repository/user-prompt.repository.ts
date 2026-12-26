@@ -1,5 +1,5 @@
-import { InternalServerError } from "../../common/errors";
 import type { db } from "../../shared/shared.plugin";
+import { refuseSecondOfAType } from "./prompt.repository";
 
 export class UserPromptRepository {
   constructor(private readonly db: db) {}
@@ -105,38 +105,24 @@ export class UserPromptRepository {
     promptTemplate: string,
     status: "active" | "inactive" = "active",
   ) {
-    console.log(`[TEMPLATE] Creating prompt template: ${templateName}`);
-
-    try {
-      const result = await this.db
-        .getOrCreateConnection()
-        .insertInto("user_prompt_templates")
-        .values({
-          template_name: templateName,
-          explanation_type: explanationType,
-          prompt_template: promptTemplate,
-          status,
-        })
-        .returning([
-          "id",
-          "template_name",
-          "explanation_type",
-          "prompt_template",
-          "status",
-        ])
-        .executeTakeFirst();
-
-      if (result) {
-        return result;
-      }
-      throw new InternalServerError("Failed to create prompt template");
-    } catch (error) {
-      console.error("[TEMPLATE] Error creating prompt template:", error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Unknown error",
-      };
-    }
+    return this.db
+      .getOrCreateConnection()
+      .insertInto("user_prompt_templates")
+      .values({
+        template_name: templateName,
+        explanation_type: explanationType,
+        prompt_template: promptTemplate,
+        status,
+      })
+      .returning([
+        "id",
+        "template_name",
+        "explanation_type",
+        "prompt_template",
+        "status",
+      ])
+      .executeTakeFirstOrThrow()
+      .catch(refuseSecondOfAType);
   }
 
   async deactivatePromptTemplate(id: number) {

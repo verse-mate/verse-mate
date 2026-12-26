@@ -84,7 +84,7 @@ const Details = ({
       <dt>Created</dt>
       <dd>{when(explanation.created_at)}</dd>
     </dl>
-    <p className={styles.text}>{explanation.explanation}</p>
+    <p className={parts.whole}>{explanation.explanation}</p>
   </Question>
 );
 

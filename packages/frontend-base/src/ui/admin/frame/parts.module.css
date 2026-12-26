@@ -318,6 +318,7 @@ button.button.button.button[aria-disabled="true"] {
 .actions {
   display: flex;
   gap: 16px;
+  white-space: nowrap;
 }
 
 .narrow {
@@ -425,6 +426,11 @@ button.button.button.button[aria-disabled="true"] {
 .facts dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+.whole {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .fieldError {
