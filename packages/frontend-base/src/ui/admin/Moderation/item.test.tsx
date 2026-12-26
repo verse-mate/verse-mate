@@ -7,7 +7,9 @@ const {
   aReported,
   anItem,
   decidedBy,
+  holding,
   minutesAgo,
+  minutesPass,
   named,
   openAdmin,
   expectFocus,
@@ -57,6 +59,24 @@ const aMinor = () =>
     body: "COVERED WORDS",
   });
 
+const aReportedPerson = (changes: Partial<Item> = {}) =>
+  aReported({
+    ...named("Teo Lima"),
+    kind: "reported_person",
+    covered: true,
+    body: null,
+    sent_at: null,
+    reports: [{ reason: "picture", note: null, at: minutesAgo(5) }],
+    choices: ["hide", "no_action"],
+    ...changes,
+  });
+
+const hiddenBy = (item: Item, from_this_item: boolean): Item["person"] =>
+  item.person && {
+    ...item.person,
+    hidden: { by: "Grace Lin", at: minutesAgo(60), from_this_item },
+  };
+
 const worriedAbout = (changes: Partial<Item> = {}) =>
   aReported({
     ...named("Ana Ribeiro"),
@@ -81,6 +101,7 @@ describe("an item", () => {
           { reason: "hatred", note: "Read the whole thing", at: minutesAgo(9) },
           { reason: "insult", note: null, at: minutesAgo(5) },
         ],
+        reporters: 2,
         earlier: [
           {
             what: "remove",
@@ -127,6 +148,50 @@ describe("an item", () => {
     expectFocus(all[0]);
   });
 
+  it("counts people, not reports", async () => {
+    const { page } = await open(
+      aReportedPerson({
+        reporters: 1,
+        reports: [
+          { reason: "name", note: null, at: minutesAgo(9) },
+          { reason: "picture", note: null, at: minutesAgo(5) },
+        ],
+      }),
+    );
+
+    expect(within(page).getByText("Reported by 1 person")).toBeDefined();
+  });
+
+  it("leaves an item about the reader of it to someone else", async () => {
+    const { page } = await open(
+      worriedAbout({ about_you: true, choices: [], can_stop: false }),
+    );
+
+    expect(
+      within(page).getByText(
+        "This item is about you. Someone else on the team decides it.",
+      ),
+    ).toBeDefined();
+    expect(choicesOf(page)).toEqual([]);
+    expectNone(within(page).queryByRole("link", { name: /^Write to/ }));
+  });
+
+  it("names the tab after the kind of item, and leaves another page's name alone", async () => {
+    document.title = "Moderation · VerseMate Admin";
+    const { admin } = await open(aReported(named("Marcus Bell")));
+    expect(document.title).toBe(
+      "Reported comment · Moderation · VerseMate Admin",
+    );
+
+    await admin.go("/admin/moderation");
+    expect(document.title).toBe("Moderation · VerseMate Admin");
+
+    const second = await open(aReported());
+    document.title = "Feature Flags · VerseMate Admin";
+    await second.admin.go("/admin/feature-flags");
+    expect(document.title).toBe("Feature Flags · VerseMate Admin");
+  });
+
   it("holds Publish until the covered words were shown", async () => {
     const { page } = await open(aMinor());
     expect(document.body.innerHTML).not.toContain("COVERED WORDS");
@@ -147,17 +212,7 @@ describe("an item", () => {
   });
 
   it("holds No Action until the covered picture was shown", async () => {
-    await open(
-      aReported({
-        ...named("Teo Lima"),
-        kind: "reported_person",
-        covered: true,
-        body: null,
-        sent_at: null,
-        reports: [{ reason: "picture", note: null, at: minutesAgo(5) }],
-        choices: ["hide", "no_action"],
-      }),
-    );
+    await open(aReportedPerson());
     screen.getByRole("heading", { name: "Teo’s picture was reported" });
     expectNone(document.querySelector("article img"));
     expect(button("No Action").getAttribute("aria-disabled")).toBe("true");
@@ -169,6 +224,8 @@ describe("an item", () => {
 
     expectFocus(screen.getByRole("img", { name: "Teo’s picture" }));
     expect(button("No Action").getAttribute("aria-disabled")).toBeNull();
+    await choose("Hide Name and Picture");
+    expect(screen.getByRole("dialog").textContent).toContain("Their picture");
   });
 
   it("writes to someone in danger in the language of the comment", async () => {
@@ -193,6 +250,34 @@ describe("an item", () => {
     expect(written.mock.lastCall?.[0]).toStartWith("Olá, Dana,");
     expect(choicesOf(page)).toEqual(["I Wrote to Dana", "Nobody Wrote"]);
   });
+
+  it("says again that something was copied when it is copied again", async () => {
+    await open(inDanger());
+    spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    const told = () =>
+      screen.findByText("Dana’s address is copied.", { selector: "output *" });
+
+    await choose("Copy Address");
+    const once = await told();
+    await choose("Copy Address");
+
+    await waitFor(() => expect(once.isConnected).toBe(false));
+    expect((await told()).isConnected).toBe(true);
+  });
+
+  it.each([["it"], [null]])(
+    "writes in English when the comment is in a language without a text: %p",
+    async (language) => {
+      await open(inDanger({ language }));
+      const address = screen
+        .getByRole("link", { name: /^Write to Dana/ })
+        .getAttribute("href") as string;
+
+      expect(new URLSearchParams(address.split("?")[1]).get("subject")).toBe(
+        "From the VerseMate team",
+      );
+    },
+  );
 
   it("says what happened to the comment and offers no Publish", async () => {
     for (const [changes, told] of [
@@ -315,6 +400,91 @@ describe("deciding", () => {
 
     expect(admin.address()).toBe(`/admin/moderation/${urgent.id}`);
   });
+
+  it("opens the one after it in the queue, and the first after the last", async () => {
+    const [first, middle, last] = [anItem(), anItem(), anItem()];
+    const backend = aBackend(first, middle, last);
+    const admin = openAdmin(`/admin/moderation/${middle.id}`);
+    await screen.findByRole("article");
+    const decide = async () => {
+      await choose("Keep Refused");
+      await confirm("Keep Refused");
+      await closed();
+    };
+
+    await decide();
+    expect(admin.address()).toBe(`/admin/moderation/${last.id}`);
+
+    await screen.findByRole("article");
+    await decide();
+    expect(admin.address()).toBe(`/admin/moderation/${first.id}`);
+    expect(backend.sent).toHaveLength(2);
+  });
+
+  it("hides a name and picture, together with a stop", async () => {
+    const { backend, page } = await open(
+      aReportedPerson({ covered: false }),
+      anItem(),
+    );
+    expect(page.textContent).toContain("Nothing has changed for anyone.");
+    await choose("Hide Name and Picture");
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "Other readers see “VerseMate reader” and no picture, also after Teo signs in again.",
+    );
+    await userEvent.click(inDialog().getByRole("switch"));
+    await userEvent.type(
+      inDialog().getByRole("textbox", { name: "Reason, for the team" }),
+      "Third report",
+    );
+    await confirm("Hide Name and Picture and Stop");
+    await closed();
+
+    expect(backend.sent[0].body).toMatchObject({
+      decision: "hide",
+      stop_reason: "Third report",
+    });
+    expect(
+      screen.getByText(
+        "Teo’s name and picture are hidden. Teo can’t comment any more.",
+        { selector: "output *" },
+      ),
+    ).toBeDefined();
+  });
+
+  it.each([
+    [
+      "nothing was hidden",
+      null,
+      "The item closes and nothing changes for anyone. Teo is not told.",
+      "Closed. Nothing changed for Teo.",
+    ],
+    [
+      "this item hid the name",
+      true,
+      "Other readers see Teo’s name and picture again.",
+      "Teo’s name and picture are back.",
+    ],
+    [
+      "another item hid the name",
+      false,
+      "The item closes. Teo’s name and picture stay hidden, because of an earlier decision.",
+      "Closed. Teo’s name and picture stay hidden.",
+    ],
+  ])(
+    "says what No Action does when %s",
+    async (_name, fromThisItem, effect, done) => {
+      const item = aReportedPerson({ covered: false });
+      if (fromThisItem !== null) item.person = hiddenBy(item, fromThisItem);
+      await open(item);
+
+      await choose("No Action");
+      expect(screen.getByRole("dialog").textContent).toContain(effect);
+      await confirm("No Action");
+      await closed();
+
+      expect(screen.getByText(done, { selector: "output *" })).toBeDefined();
+    },
+  );
 
   it("says that nothing waits after the last one", async () => {
     const { admin } = await open(anItem());
@@ -491,6 +661,47 @@ describe("an item that changes while it is open", () => {
     ).toBeDefined();
   });
 
+  it("goes on saying how long ago that was", async () => {
+    const item = aReported(named("Marcus Bell"));
+    const { admin, page } = await open(item);
+    grace(item, "remove");
+    await admin.aMinuteLater();
+    await within(page).findByText("Grace removed this comment a minute ago.");
+
+    minutesPass(3 * 60);
+    await admin.aMinuteLater();
+
+    expect(
+      within(page).getByText("Grace removed this comment 3 hours ago."),
+    ).toBeDefined();
+  });
+
+  it("is still read again when the number cannot be", async () => {
+    const item = aReported(named("Marcus Bell"));
+    const { admin, backend, page } = await open(item);
+    backend.fails = ["/count"];
+    grace(item, "remove");
+    await admin.aMinuteLater();
+
+    await within(page).findByText("Grace removed this comment a minute ago.");
+  });
+
+  it("stays open when it is decided again after a colleague", async () => {
+    const item = aReported(named("Marcus Bell"));
+    const { admin } = await open(item, anItem());
+    grace(item, "remove");
+    await admin.aMinuteLater();
+
+    await screen.findByRole("button", { name: "Decide Again" });
+    await choose("Decide Again");
+    await choose("Keep");
+    await confirm("Keep");
+    await closed();
+
+    expect(admin.address()).toBe(`/admin/moderation/${item.id}`);
+    expectFocus(button("Decide Again"));
+  });
+
   it("applies nothing when a colleague was faster", async () => {
     const item = aReported(named("Marcus Bell"));
     const { backend } = await open(item, anItem());
@@ -570,7 +781,103 @@ describe("an item that changes while it is open", () => {
   });
 });
 
+describe("while a decision is being saved", () => {
+  const leave = async () => {
+    await userEvent.keyboard("{Escape}");
+    await confirm("Cancel");
+  };
+
+  it("the question stays, and then the next item opens", async () => {
+    const later = anItem();
+    const { backend, admin } = await open(anItem(), later);
+    const release = holding(backend, "/items/");
+    await choose("Keep Refused");
+    await confirm("Keep Refused");
+
+    await leave();
+    expect(screen.getByRole("dialog")).toBeDefined();
+    await release();
+    await closed();
+
+    expect(admin.address()).toBe(`/admin/moderation/${later.id}`);
+    expect(backend.sent).toHaveLength(1);
+  });
+
+  it("the question stays, and tells when it was not saved", async () => {
+    const { backend } = await open(anItem());
+    const release = holding(backend, "/items/");
+    await choose("Keep Refused");
+    await confirm("Keep Refused");
+
+    await leave();
+    backend.fails = ["/items/"];
+    await release();
+
+    expect(
+      await inDialog().findByText(
+        "This wasn’t saved, and nothing changed. Try again.",
+      ),
+    ).toBeDefined();
+    await confirm("Cancel");
+    await closed();
+  });
+
+  it("does not claim that nothing changed when the answer was lost", async () => {
+    const { backend } = await open(anItem());
+    backend.fails = ["/items/"];
+    backend.failsWith = 502;
+    await choose("Keep Refused");
+    await confirm("Keep Refused");
+
+    expect(
+      await inDialog().findByText(
+        "We couldn’t confirm that this was saved. Try again to find out.",
+      ),
+    ).toBeDefined();
+  });
+
+  it("a session that ends keeps the reason, with a way to sign in and come back", async () => {
+    const item = aReported(named("Marcus Bell"));
+    const { backend } = await open(item);
+    await choose("Remove");
+    await userEvent.click(inDialog().getByRole("switch"));
+    const reason = inDialog().getByRole("textbox", {
+      name: "Reason, for the team",
+    });
+    await userEvent.type(reason, "Third insult");
+    backend.fails = ["/items/"];
+    backend.failsWith = 401;
+    await confirm("Remove and Stop");
+
+    const back = await inDialog().findByRole("link", { name: "Sign In" });
+    expect(decodeURIComponent(back.getAttribute("href") ?? "")).toContain(
+      `/admin/moderation/${item.id}`,
+    );
+    expect((reason as HTMLTextAreaElement).value).toBe("Third insult");
+  });
+});
+
 describe("deciding again", () => {
+  it("tells that a published comment is removed when it is refused again", async () => {
+    await open(
+      anItem({
+        seen_by_others: true,
+        decisions: [decidedBy("Grace Lin", "publish")],
+      }),
+    );
+    await choose("Decide Again");
+    await choose("Keep Refused");
+    await confirm("Keep Refused");
+    await closed();
+
+    expect(
+      screen.getByText(
+        "Priya’s comment is removed. Only Priya still sees it.",
+        { selector: "output *" },
+      ),
+    ).toBeDefined();
+  });
+
   it("keeps the item open with every decision, and says the stop stays", async () => {
     const person = {
       ...(named("Owen Pratt").person as NonNullable<Item["person"]>),

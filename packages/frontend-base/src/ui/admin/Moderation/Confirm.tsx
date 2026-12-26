@@ -13,13 +13,13 @@ import {
   worried,
 } from "./copy";
 import styles from "./moderation.module.css";
-import { type Item, type Outcome, decide } from "./moderationApi";
+import { type Item, type Outcome, decide, whyNotSaved } from "./moderationApi";
 
 const REASON_LIMIT = 500;
 
 function WhatItIsAbout({ item }: { item: Item }) {
-  if (item.kind === "reported_person") return null;
   if (item.covered) return <p className={styles.note}>{becauseOf(item)}</p>;
+  if (item.kind === "reported_person") return null;
   return item.body ? (
     <Quote language={item.language}>{opening(item.body)}</Quote>
   ) : null;
@@ -87,7 +87,7 @@ export function Confirm({ item, choice, onClose, onAnswer }: ConfirmProps) {
   const [stop, setStop] = useState(false);
   const [reason, setReason] = useState("");
   const [missing, setMissing] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const questions = useRef<HTMLDivElement>(null);
 
@@ -100,7 +100,7 @@ export function Confirm({ item, choice, onClose, onAnswer }: ConfirmProps) {
     if (asksWrote && wrote === undefined) return askFor("[type=radio]");
     if (stop && !reason.trim()) return askFor("textarea");
     setSaving(true);
-    setFailed(false);
+    setFailed(null);
     try {
       const answer = await decide(item.id, {
         state: item.state,
@@ -110,8 +110,8 @@ export function Confirm({ item, choice, onClose, onAnswer }: ConfirmProps) {
       });
       const also = asksWrote || stop ? alsoDone(name, wrote, stop) : "";
       await onAnswer(answer, choice.after + also);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(whyNotSaved(error));
       setSaving(false);
     }
   };
@@ -127,7 +127,7 @@ export function Confirm({ item, choice, onClose, onAnswer }: ConfirmProps) {
     </AdminButton>
   );
   const cancel = (
-    <AdminButton key="cancel" onClick={onClose}>
+    <AdminButton key="cancel" off={saving} onClick={onClose}>
       Cancel
     </AdminButton>
   );
@@ -137,6 +137,7 @@ export function Confirm({ item, choice, onClose, onAnswer }: ConfirmProps) {
       title={choice.ask}
       onClose={onClose}
       stacked={stop}
+      saving={saving}
       answers={stop ? [confirm, cancel] : [cancel, confirm]}
     >
       <WhatItIsAbout item={item} />
@@ -191,11 +192,7 @@ export function Confirm({ item, choice, onClose, onAnswer }: ConfirmProps) {
         ) : null}
       </div>
       <div role="alert">
-        {failed ? (
-          <p className={styles.error}>
-            This wasn’t saved, and nothing changed. Try again.
-          </p>
-        ) : null}
+        {failed ? <p className={styles.error}>{failed}</p> : null}
       </div>
     </Question>
   );

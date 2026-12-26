@@ -170,6 +170,7 @@ const RestrictedPerson = {
   person: t.Object({ id: t.String(), name: t.String(), email: t.String() }),
   by: TextOrNull,
   at: DateTime,
+  about_you: t.Boolean(),
 };
 
 export const RestrictedResponse = t.Object({

@@ -1,14 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useCallback, useState } from "react";
 import { AdminButton } from "../frame/AdminButton";
 import { LoadingRows } from "../frame/Listing";
 import { BigMessage } from "./BigMessage";
 import { ItemView, type ItemViewProps } from "./ItemView";
 import { type Item, KEYS, TRY_AGAIN_SOON, readItem } from "./moderationApi";
-import { useCount } from "./useCount";
+import { useAfterEachCount, useCount } from "./useCount";
+import { useTryAgain } from "./useTryAgain";
 
 export function useItem(id?: string) {
-  const { dataUpdatedAt: checkedAt } = useCount();
+  const count = useCount();
   const query = useQuery({
     queryKey: KEYS.item(id ?? ""),
     queryFn: () => readItem(id ?? ""),
@@ -17,19 +18,19 @@ export function useItem(id?: string) {
     ...TRY_AGAIN_SOON,
   });
   const { refetch } = query;
-  const lastCheck = useRef(checkedAt);
-  useEffect(() => {
-    if (checkedAt === lastCheck.current) return;
-    if (lastCheck.current && id) refetch();
-    lastCheck.current = checkedAt;
-  }, [checkedAt, id, refetch]);
+  useAfterEachCount(
+    count,
+    useCallback(() => {
+      if (id) refetch();
+    }, [id, refetch]),
+  );
   return query;
 }
 
 export interface ItemPaneProps extends Omit<ItemViewProps, "item"> {
   item: Item | null | undefined;
   failed: boolean;
-  onRetry: () => void;
+  onRetry: () => Promise<unknown>;
   onBack: () => void;
 }
 
@@ -40,29 +41,36 @@ export function ItemPane({
   onBack,
   ...view
 }: ItemPaneProps) {
-  const arrived = useRef(view.arriving);
+  const [shown, setShown] = useState(false);
+  const { trying, tried, tryAgain } = useTryAgain(onRetry);
+  const arriving = view.arriving || tried;
+
   if (item) {
-    arrived.current = true;
-    return <ItemView item={item} {...view} />;
+    if (!shown) setShown(true);
+    return <ItemView item={item} {...view} arriving={arriving} />;
   }
   return (
     <div role="status">
       {item === null ? (
         <BigMessage
+          key="gone"
           icon="failed"
           title="This item no longer exists"
-          landing={arrived}
+          landing={arriving || shown}
         >
           <p>The person has deleted their account, or the address is wrong.</p>
           <AdminButton onClick={onBack}>Back to the Queue</AdminButton>
         </BigMessage>
-      ) : failed ? (
+      ) : failed || trying ? (
         <BigMessage
+          key="failed"
           icon="failed"
-          title="Couldn’t load this item"
-          landing={arrived}
+          title={trying ? "Loading this item" : "Couldn’t load this item"}
+          landing={view.arriving}
         >
-          <AdminButton onClick={onRetry}>Try Again</AdminButton>
+          <AdminButton off={trying} onClick={tryAgain}>
+            Try Again
+          </AdminButton>
         </BigMessage>
       ) : (
         <LoadingRows what="the item" />

@@ -6,6 +6,7 @@ interface RestrictedPerson {
   person: { id: string; name: string; email: string };
   by: string | null;
   at: string;
+  about_you: boolean;
 }
 
 export interface Restricted {
@@ -22,7 +23,7 @@ type Row = {
   created_at: Date;
 };
 
-const asPerson = (row: Row): RestrictedPerson => ({
+const asPerson = (row: Row, staffId: string): RestrictedPerson => ({
   person: {
     id: row.id,
     name: `${row.firstName} ${row.lastName}`.trim(),
@@ -30,6 +31,7 @@ const asPerson = (row: Row): RestrictedPerson => ({
   },
   by: row.by,
   at: row.created_at.toISOString(),
+  about_you: row.id === staffId,
 });
 
 const notAboutYourself = (personId: string, staffId: string) => {
@@ -44,7 +46,7 @@ export class RestrictedService {
     return this.db.getOrCreateConnection();
   }
 
-  async list(): Promise<Restricted> {
+  async list(staffId: string): Promise<Restricted> {
     const stopped = await this.conn
       .selectFrom("comment_stops as s")
       .innerJoin("user as u", "u.id", "s.user_id")
@@ -64,8 +66,11 @@ export class RestrictedService {
       .orderBy("h.created_at", "desc")
       .execute();
     return {
-      stopped: stopped.map((row) => ({ ...asPerson(row), reason: row.reason })),
-      hidden: hidden.map(asPerson),
+      stopped: stopped.map((row) => ({
+        ...asPerson(row, staffId),
+        reason: row.reason,
+      })),
+      hidden: hidden.map((row) => asPerson(row, staffId)),
     };
   }
 

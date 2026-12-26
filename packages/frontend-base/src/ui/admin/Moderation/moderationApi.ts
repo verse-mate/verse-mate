@@ -19,6 +19,18 @@ export type Request = Parameters<
 export type Outcome = Answer<ReturnType<Routes["items"]>["decisions"]["post"]>;
 
 const NOT_FOUND = 404;
+const NO_ANSWER_FROM_US = 502;
+
+class Answered extends Error {
+  constructor(readonly status: number) {
+    super(`Moderation answered ${status}`);
+  }
+}
+
+export const whyNotSaved = (error: unknown) =>
+  error instanceof Answered && error.status < NO_ANSWER_FROM_US
+    ? "This wasn’t saved, and nothing changed. Try again."
+    : "We couldn’t confirm that this was saved. Try again to find out.";
 
 async function ask<T>(path: string, body?: object): Promise<T | null> {
   const response = await authFetch(
@@ -30,7 +42,7 @@ async function ask<T>(path: string, body?: object): Promise<T | null> {
     },
   );
   if (response.status === NOT_FOUND) return null;
-  if (!response.ok) throw new Error(`Moderation answered ${response.status}`);
+  if (!response.ok) throw new Answered(response.status);
   return response.json();
 }
 

@@ -1,12 +1,14 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useFrame } from "../frame/frame-context";
 import { KEYS, type Row, TRY_AGAIN_SOON, readQueue } from "./moderationApi";
-import { useCount } from "./useCount";
+import { useAfterEachCount, useCount } from "./useCount";
 
 const idsOf = (rows: Row[]) => rows.map(({ id }) => id);
 
 export function useWaiting() {
   const client = useQueryClient();
+  const { sessionEnded } = useFrame();
   const count = useCount();
   const { data, isError, refetch } = useQuery({
     queryKey: KEYS.queue,
@@ -16,13 +18,7 @@ export function useWaiting() {
   });
   const [shownIds, setShownIds] = useState<string[]>([]);
 
-  const checkedAt = Math.max(count.dataUpdatedAt, count.errorUpdatedAt);
-  const firstCheck = useRef(checkedAt);
-  useEffect(() => {
-    if (!checkedAt || checkedAt === firstCheck.current) return;
-    if (firstCheck.current) refetch();
-    firstCheck.current = checkedAt;
-  }, [checkedAt, refetch]);
+  useAfterEachCount(count, refetch);
 
   const shown = data?.filter(({ id }) => shownIds.includes(id)) ?? [];
   if (data?.length && !shown.length) setShownIds(idsOf(data));
@@ -42,8 +38,8 @@ export function useWaiting() {
   return {
     rows,
     arrived: data?.filter((row) => !rows?.includes(row)) ?? [],
-    number: count.isError ? undefined : count.data?.waiting,
-    isError,
+    number: count.unknown ? undefined : count.data?.waiting,
+    isError: isError || sessionEnded,
     refetch,
     refresh,
     showAll,

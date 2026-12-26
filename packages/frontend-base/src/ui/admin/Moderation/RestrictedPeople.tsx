@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { AdminButton } from "../frame/AdminButton";
 import { Listing } from "../frame/Listing";
 import { Question } from "../frame/Question";
+import { when } from "../frame/dates";
 import { BigMessage } from "./BigMessage";
-import { first, when } from "./copy";
+import { first } from "./copy";
 import styles from "./moderation.module.css";
 import {
   KEYS,
@@ -13,6 +14,7 @@ import {
   letCommentAgain,
   readRestricted,
   showAgain,
+  whyNotSaved,
 } from "./moderationApi";
 
 type RestrictedPerson = Restricted["hidden"][number] & { reason?: string };
@@ -65,15 +67,15 @@ function Ask({
 }) {
   const name = first(person.name) || person.email;
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
   const save = async () => {
     setSaving(true);
-    setFailed(false);
+    setFailed(null);
     try {
       await lift.act(person.id);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(whyNotSaved(error));
       setSaving(false);
       return;
     }
@@ -85,22 +87,21 @@ function Ask({
       title={lift.ask(name)}
       onClose={onClose}
       stacked
+      saving={saving}
       answers={
         <>
           <AdminButton kind="main" off={saving} onClick={save}>
             {lift.label}
           </AdminButton>
-          <AdminButton onClick={onClose}>Cancel</AdminButton>
+          <AdminButton off={saving} onClick={onClose}>
+            Cancel
+          </AdminButton>
         </>
       }
     >
       <p>{lift.effect(name)}</p>
       <div role="alert">
-        {failed ? (
-          <p className={styles.error}>
-            This wasn’t saved, and nothing changed. Try again.
-          </p>
-        ) : null}
+        {failed ? <p className={styles.error}>{failed}</p> : null}
       </div>
     </Question>
   );
@@ -120,7 +121,7 @@ function Group({
     <section className={styles.group} aria-label={lift.heading}>
       <h2>{lift.heading}</h2>
       <ul>
-        {people.map(({ person, by, at, reason }) => (
+        {people.map(({ person, by, at, about_you, reason }) => (
           <li key={person.id} className={styles.person}>
             <div>
               <p className={styles.who}>{person.name}</p>
@@ -130,13 +131,19 @@ function Group({
               </p>
               {reason ? <p className={styles.reason}>{reason}</p> : null}
             </div>
-            <AdminButton
-              data-lift
-              aria-label={lift.buttonName(person.name)}
-              onClick={() => onAsk(person)}
-            >
-              {lift.label}
-            </AdminButton>
+            {about_you ? (
+              <p className={styles.note}>
+                Someone else on the team decides about you.
+              </p>
+            ) : (
+              <AdminButton
+                data-lift
+                aria-label={lift.buttonName(person.name)}
+                onClick={() => onAsk(person)}
+              >
+                {lift.label}
+              </AdminButton>
+            )}
           </li>
         ))}
       </ul>

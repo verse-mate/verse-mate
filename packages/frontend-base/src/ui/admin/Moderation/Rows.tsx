@@ -1,11 +1,6 @@
 import { TriangleAlert } from "lucide-react";
-import {
-  type FocusEvent,
-  type KeyboardEvent,
-  type MutableRefObject,
-  useEffect,
-  useRef,
-} from "react";
+import { type FocusEvent, type KeyboardEvent, useEffect, useRef } from "react";
+import { nothingHasFocus } from "../frame/focus";
 import { KIND, because, byFirstName, did, shortDay, since } from "./copy";
 import styles from "./moderation.module.css";
 import type { Row } from "./moderationApi";
@@ -64,27 +59,31 @@ const focusRow = (list: HTMLElement | null, index: number) => {
   rows[Math.min(rows.length - 1, Math.max(0, index))]?.focus();
 };
 
-const nothingHasFocus = () =>
-  !document.activeElement || document.activeElement === document.body;
-
 export interface RowsProps {
   label: string;
   rows: Row[];
   openId?: string;
   onOpen: (row: Row, index: number) => void;
-  landing: MutableRefObject<Landing | null>;
+  landing: Landing | null;
+  onLanded: () => void;
 }
 
-export function Rows({ label, rows, openId, onOpen, landing }: RowsProps) {
+export function Rows({
+  label,
+  rows,
+  openId,
+  onOpen,
+  landing,
+  onLanded,
+}: RowsProps) {
   const list = useRef<HTMLUListElement>(null);
   const focused = useRef<number | null>(null);
 
   useEffect(() => {
-    if (landing.current) {
-      const { id, index } = landing.current;
-      const at = rows.findIndex((row) => row.id === id);
-      landing.current = null;
-      focusRow(list.current, at < 0 ? index : at);
+    if (landing) {
+      const at = rows.findIndex(({ id }) => id === landing.id);
+      focusRow(list.current, at < 0 ? landing.index : at);
+      onLanded();
     } else if (focused.current !== null && nothingHasFocus()) {
       focusRow(list.current, focused.current);
     }

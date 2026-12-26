@@ -19,6 +19,24 @@ const { isModeration } = await import("./addresses");
 const { KEYS } = await import("./moderationApi");
 
 const MINUTE = 60_000;
+const AN_AFTERNOON = Date.parse("2026-12-26T15:00:00.000Z");
+
+const RealDate = Date;
+let ahead = AN_AFTERNOON - RealDate.now();
+
+globalThis.Date = class extends RealDate {
+  constructor(...given: ConstructorParameters<typeof RealDate> | []) {
+    if (given.length) super(...(given as [number]));
+    else super(RealDate.now() + ahead);
+  }
+  static now() {
+    return RealDate.now() + ahead;
+  }
+} as DateConstructor;
+
+export const minutesPass = (minutes: number) => {
+  ahead += minutes * MINUTE;
+};
 
 export const minutesAgo = (minutes: number) =>
   new Date(Date.now() - minutes * MINUTE).toISOString();
@@ -120,6 +138,9 @@ export interface Backend {
   items: Item[];
   people: { stopped: object[]; hidden: object[] };
   fails: string[];
+  failsWith: number;
+  pageOfDecided: number;
+  held?: { path: string; until: Promise<unknown> };
   sent: Sent[];
   decides?: (item: Item, body: Record<string, unknown>) => object | undefined;
 }
@@ -129,16 +150,20 @@ export function aBackend(...items: Item[]): Backend {
     items,
     people: { stopped: [], hidden: [] },
     fails: [],
+    failsWith: 500,
+    pageOfDecided: 50,
     sent: [],
   };
   const isDecided = ({ decisions }: Item) => decisions.length > 0;
   const waiting = () => backend.items.filter((item) => !isDecided(item));
-  apiAnswers((address, init) => {
+  apiAnswers(async (address, init) => {
     const path = address.replace("/admin/moderation", "");
     if (init?.method === "POST")
       backend.sent.push({ path, body: JSON.parse(String(init.body)) });
+    if (backend.held && path.startsWith(backend.held.path))
+      await backend.held.until;
     if (backend.fails.some((part) => path.startsWith(part)))
-      return Response.json({ code: "INTERNAL" }, { status: 500 });
+      return Response.json({ code: "FAILED" }, { status: backend.failsWith });
     if (path === "/count")
       return Response.json({
         waiting: waiting().length,
@@ -147,17 +172,20 @@ export function aBackend(...items: Item[]): Backend {
     if (path === "/items")
       return Response.json({ items: waiting().map(rowOf) });
     if (path === "/people") return Response.json(backend.people);
-    const body = backend.sent[backend.sent.length - 1]?.body ?? {};
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
     if (path === "/decided") {
       const search = String(body.search ?? "").toLowerCase();
+      const found = backend.items
+        .filter(isDecided)
+        .filter(({ person }) =>
+          `${person?.name} ${person?.email}`.toLowerCase().includes(search),
+        )
+        .map(rowOf);
+      const from = Number(body.before || 0);
+      const to = from + backend.pageOfDecided;
       return Response.json({
-        items: backend.items
-          .filter(isDecided)
-          .filter(({ person }) =>
-            `${person?.name} ${person?.email}`.toLowerCase().includes(search),
-          )
-          .map(rowOf),
-        next: null,
+        items: found.slice(from, to),
+        next: to < found.length ? String(to) : null,
       });
     }
     if (path.startsWith("/people/")) {
@@ -193,6 +221,20 @@ export function aBackend(...items: Item[]): Backend {
     return Response.json({ applied: true, item });
   });
   return backend;
+}
+
+export function holding(backend: Backend, path: string) {
+  let release = () => {};
+  const until = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  backend.held = { path, until };
+  return () =>
+    act(async () => {
+      backend.held = undefined;
+      release();
+      await until;
+    });
 }
 
 export function openAdmin(address: string, width = 1440) {

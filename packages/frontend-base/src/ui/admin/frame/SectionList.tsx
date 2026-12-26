@@ -21,8 +21,8 @@ function Waiting({ number, warns }: { number?: number; warns: boolean }) {
 }
 
 function useWaitingItems(inModeration: boolean) {
-  const { data, isError } = useCount();
-  if (isError)
+  const { data, unknown } = useCount();
+  if (unknown)
     return inModeration
       ? null
       : { name: "Moderation, could not check what waits", warns: true };

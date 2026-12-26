@@ -4,13 +4,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type MutableRefObject, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminButton } from "../frame/AdminButton";
 import { LoadingRows } from "../frame/Listing";
 import { SectionMenu } from "../frame/SectionMenu";
 import { SessionEnded } from "../frame/SessionEnded";
+import { nothingHasFocus } from "../frame/focus";
 import { useFrame } from "../frame/frame-context";
 import frame from "../frame/frame.module.css";
+import { useIsPhone } from "../frame/useIsPhone";
 import { BigMessage } from "./BigMessage";
 import { DecidedList } from "./DecidedList";
 import { ItemPane, useItem } from "./ItemPane";
@@ -26,26 +28,35 @@ import {
 import { lastOne } from "./copy";
 import styles from "./moderation.module.css";
 import { type Item, KEYS, type Row, readDecided } from "./moderationApi";
-import { useIsPhone } from "./useIsPhone";
+import { useTryAgain } from "./useTryAgain";
 import { type Waiting, useWaiting } from "./useWaiting";
 
 const TOAST_MS = 5000;
 
 function useToast() {
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; turn: number } | null>(
+    null,
+  );
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(null), TOAST_MS);
     return () => clearTimeout(timer);
   }, [toast]);
-  return [toast, setToast] as const;
+  const say = useCallback(
+    (text: string) =>
+      setToast((last) => ({ text, turn: (last?.turn ?? 0) + 1 })),
+    [],
+  );
+  return [toast, say] as const;
 }
 
 function useArrival(pathname: string, itemId?: string) {
   const { shownAddress } = useFrame();
   const heading = useRef<HTMLHeadingElement>(null);
-  const loadedAt = useRef(shownAddress.current === pathname ? pathname : null);
-  if (loadedAt.current !== pathname) loadedAt.current = null;
+  const [loadedAt, setLoadedAt] = useState(() =>
+    shownAddress.current === pathname ? pathname : null,
+  );
+  if (loadedAt && loadedAt !== pathname) setLoadedAt(null);
 
   useEffect(() => {
     const from = shownAddress.current;
@@ -55,7 +66,7 @@ function useArrival(pathname: string, itemId?: string) {
       heading.current?.focus({ preventScroll: true });
   }, [pathname, itemId, shownAddress]);
 
-  return { heading, arriving: loadedAt.current === null };
+  return { heading, arriving: loadedAt !== pathname };
 }
 
 function Tabs({ place, number }: { place?: Place; number?: number }) {
@@ -94,13 +105,60 @@ const nextAfter = (id: string, before: Row[], now: Row[]) => {
   return left.find(({ urgent }) => urgent) ?? after ?? left[0];
 };
 
+function usePlace(pathname: string, item: Item | null | undefined) {
+  const { place: addressed, itemId } = opened(pathname);
+  const [from, setFrom] = useState(addressed);
+  const [listOf, setListOf] = useState<{ id: string; place: Place }>();
+
+  if (addressed && addressed !== from) setFrom(addressed);
+  if (!itemId && listOf) setListOf(undefined);
+  if (itemId && item && listOf?.id !== itemId)
+    setListOf({
+      id: itemId,
+      place: item.decisions.length ? "decided" : "waiting",
+    });
+
+  if (addressed) return addressed;
+  if (listOf?.id === itemId) return listOf?.place;
+  return from === "restricted" ? undefined : from;
+}
+
+function useLanding(place?: Place, itemId?: string, rows?: Row[]) {
+  const [landing, setLanding] = useState<Landing | null>(null);
+  const lastOpen = useRef<(Landing & { place?: Place }) | null>(null);
+
+  useEffect(() => {
+    const last = lastOpen.current;
+    if (itemId) {
+      const index = rows?.findIndex(({ id }) => id === itemId) ?? -1;
+      const known = last?.id === itemId ? last.index : 0;
+      lastOpen.current = {
+        id: itemId,
+        index: index < 0 ? known : index,
+        place,
+      };
+      return;
+    }
+    lastOpen.current = null;
+    if (last && last.place === place && nothingHasFocus()) setLanding(last);
+  }, [itemId, place, rows]);
+
+  const onLanded = useCallback(() => setLanding(null), []);
+  return { landing, setLanding, onLanded };
+}
+
 function Arrived({
   waiting,
-  landing,
-}: { waiting: Waiting; landing: MutableRefObject<Landing | null> }) {
-  const { arrived, isError, showAll, refetch } = waiting;
+  onLanding,
+  onRetry,
+}: {
+  waiting: Waiting;
+  onLanding: (landing: Landing) => void;
+  onRetry: () => void;
+}) {
+  const { arrived, isError, showAll } = waiting;
   const show = () => {
-    landing.current = { id: arrived[0].id, index: 0 };
+    onLanding({ id: arrived[0].id, index: 0 });
     showAll();
   };
   return (
@@ -108,7 +166,7 @@ function Arrived({
       {isError ? (
         <>
           <span>Couldn’t check for new items</span>
-          <AdminButton kind="link" onClick={() => refetch()}>
+          <AdminButton kind="link" onClick={onRetry}>
             Try Again
           </AdminButton>
         </>
@@ -129,30 +187,22 @@ export function Moderation() {
   const router = useRouter();
   const client = useQueryClient();
   const phone = useIsPhone();
-  const { place: addressed, itemId } = opened(pathname);
-  const [from, setFrom] = useState<Place | null>(addressed ?? null);
+  const { itemId } = opened(pathname);
   const [words, setWords] = useState("");
   const [toast, say] = useToast();
-  const landing = useRef<Landing | null>(null);
   const { heading, arriving } = useArrival(pathname, itemId);
   const waiting = useWaiting();
   const item = useItem(itemId);
   const { rows, number } = waiting;
 
-  if (addressed && addressed !== from) setFrom(addressed);
-  if (!addressed && !from && item.data !== undefined)
-    setFrom(item.data?.decisions.length ? "decided" : "waiting");
-  const place = addressed ?? from ?? undefined;
-
-  const lastOpen = useRef<Landing | null>(null);
-  if (itemId) {
-    const index = rows?.findIndex(({ id }) => id === itemId) ?? -1;
-    if (lastOpen.current?.id !== itemId || index >= 0)
-      lastOpen.current = { id: itemId, index: Math.max(0, index) };
-  } else if (lastOpen.current) {
-    landing.current = lastOpen.current;
-    lastOpen.current = null;
-  }
+  const itemFailed = item.isError || item.data === null;
+  const place =
+    usePlace(pathname, item.data) ?? (itemFailed ? "waiting" : undefined);
+  const { landing, setLanding, onLanded } = useLanding(place, itemId, rows);
+  const queue = useTryAgain(async () => {
+    const { isSuccess } = await waiting.refetch();
+    if (isSuccess) setLanding({ id: "", index: 0 });
+  });
 
   const onDecided = async (decided: Item, done: string) => {
     for (const queryKey of [
@@ -163,7 +213,7 @@ export function Moderation() {
     ])
       client.invalidateQueries({ queryKey });
     say(done);
-    if (place !== "waiting") return "staying";
+    if (decided.decisions.length > 1) return "staying";
     const before = rows ?? [];
     const now = await waiting.refresh().catch(() => before);
     const next = phone ? undefined : nextAfter(decided.id, before, now);
@@ -174,18 +224,25 @@ export function Moderation() {
   const nothingWaits = place === "waiting" && rows?.length === 0;
   const notLoaded = place === "waiting" && !rows && waiting.isError;
   const cannotTell = nothingWaits && waiting.isError;
+  const trying = place === "waiting" && !rows?.length && queue.trying;
 
   const message =
-    notLoaded || cannotTell ? (
-      <BigMessage icon="failed" title="Couldn’t load the queue">
+    notLoaded || cannotTell || trying ? (
+      <BigMessage
+        icon="failed"
+        title={trying ? "Loading the queue" : "Couldn’t load the queue"}
+      >
         <p>Something urgent may be waiting.</p>
-        <AdminButton onClick={() => waiting.refetch()}>Try Again</AdminButton>
+        <AdminButton off={trying} onClick={queue.tryAgain}>
+          Try Again
+        </AdminButton>
       </BigMessage>
     ) : nothingWaits ? (
       <BigMessage
         icon="done"
         title="Nothing is waiting"
-        landing={itemId ? undefined : landing}
+        landing={landing !== null}
+        onLanded={onLanded}
       >
         <LastDecision />
       </BigMessage>
@@ -200,19 +257,26 @@ export function Moderation() {
           openId={itemId}
           onOpen={({ id }) => router.push(addressOfItem(id))}
           landing={landing}
+          onLanding={setLanding}
+          onLanded={onLanded}
         />
       );
     if (message) return null;
     if (!place || !rows) return <LoadingRows what="the queue" />;
     return (
       <>
-        <Arrived waiting={waiting} landing={landing} />
+        <Arrived
+          waiting={waiting}
+          onLanding={setLanding}
+          onRetry={queue.tryAgain}
+        />
         <Rows
           label="Waiting"
           rows={rows}
           openId={itemId}
           onOpen={({ id }) => router.push(addressOfItem(id))}
           landing={landing}
+          onLanded={onLanded}
         />
       </>
     );
@@ -286,7 +350,7 @@ export function Moderation() {
                 onRetry={item.refetch}
                 onBack={() => router.push(PLACES.waiting.address)}
                 arriving={arriving}
-                toast={toast}
+                toast={toast?.text}
                 say={say}
                 onDecided={onDecided}
               />
@@ -301,7 +365,11 @@ export function Moderation() {
         className={styles.toastPlace}
         data-behind={itemId ? "" : undefined}
       >
-        {toast ? <span className={styles.toast}>{toast}</span> : null}
+        {toast ? (
+          <span key={toast.turn} className={styles.toast}>
+            {toast.text}
+          </span>
+        ) : null}
       </output>
     </div>
   );

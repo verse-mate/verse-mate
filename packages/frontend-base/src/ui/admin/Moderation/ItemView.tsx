@@ -2,15 +2,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import { EyeOff } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { AdminButton } from "../frame/AdminButton";
+import { dayOf, when } from "../frame/dates";
 import { Confirm } from "./Confirm";
 import { Quote } from "./Quote";
 import { Urgent } from "./Rows";
 import { WriteTo } from "./WriteTo";
 import {
   type Choice,
+  KIND,
   byFirstName,
   choices,
-  dayOf,
   decidedBy,
   did,
   didEarlier,
@@ -23,7 +24,6 @@ import {
   title,
   whatChanged,
   whatIsKept,
-  when,
   why,
   worried,
 } from "./copy";
@@ -48,10 +48,11 @@ function useFocusAfterRender() {
 
 function useTabName(name: string) {
   useEffect(() => {
-    const section = document.title;
-    document.title = `${name} · Moderation · VerseMate Admin`;
+    const before = document.title;
+    const mine = `${name} · Moderation · VerseMate Admin`;
+    document.title = mine;
     return () => {
-      document.title = section;
+      if (document.title === mine) document.title = before;
     };
   }, [name]);
 }
@@ -171,7 +172,7 @@ function Why({ item }: { item: Item }) {
   const kept = whatIsKept(item);
   return (
     <div className={styles.why}>
-      {all.length > 1 ? <p>Reported by {people(item.reports.length)}</p> : null}
+      {all.length > 1 ? <p>Reported by {people(item.reporters)}</p> : null}
       {all.map(({ reason, reports }) => (
         <div key={reason}>
           <p>
@@ -302,7 +303,7 @@ function Choices({
 export interface ItemViewProps {
   item: Item;
   arriving: boolean;
-  toast: string | null;
+  toast?: string;
   say: (toast: string) => void;
   onDecided: (item: Item, done: string) => Promise<"leaving" | "staying">;
 }
@@ -318,17 +319,17 @@ export function ItemView({
   const [looked, setLooked] = useState(false);
   const [asking, setAsking] = useState<Choice | null>(null);
   const [again, setAgain] = useState(false);
-  const [news, setNews] = useState<{ text: string; stops: boolean } | null>(
+  const [news, setNews] = useState<{ before: Item; stops: boolean } | null>(
     null,
   );
   const mine = useRef<string | null>(null);
   const client = useQueryClient();
   const { page, focusAfterRender } = useFocusAfterRender();
-  useTabName(title(item));
+  useTabName(KIND[item.kind]);
 
   if (item.state !== seen.state) {
     if (item.state !== mine.current) {
-      setNews({ text: whatChanged(seen, item), stops: asking !== null });
+      setNews({ before: seen, stops: asking !== null });
       setAsking(null);
       if (asking) focusAfterRender("[data-news]");
     }
@@ -341,7 +342,7 @@ export function ItemView({
   }, [arriving, page]);
 
   const decided = item.decisions.length > 0;
-  const choosing = !decided || again;
+  const choosing = !item.about_you && (!decided || again);
 
   const settle = async (answer: Outcome | null, done: string) => {
     if (answer?.applied) mine.current = answer.item.state;
@@ -364,7 +365,7 @@ export function ItemView({
 
   const told = news ? (
     <p data-news tabIndex={-1}>
-      {news.text}
+      {whatChanged(news.before, item)}
     </p>
   ) : null;
 
@@ -375,7 +376,7 @@ export function ItemView({
       aria-labelledby={`item-${item.id}`}
     >
       <div className={styles.scroll}>
-        <Heading item={item} waiting={choosing} />
+        <Heading item={item} waiting={!decided || again} />
         <What
           item={item}
           looked={looked}
@@ -401,7 +402,11 @@ export function ItemView({
           <div role="alert">{news?.stops ? told : null}</div>
           <div role="status">{news?.stops ? null : told}</div>
           {decided && !news ? <Decisions item={item} /> : null}
-          {choosing ? (
+          {item.about_you ? (
+            <p className={styles.note}>
+              This item is about you. Someone else on the team decides it.
+            </p>
+          ) : choosing ? (
             <Choices item={item} looked={looked} onChoose={setAsking} />
           ) : (
             <div className={styles.buttons}>

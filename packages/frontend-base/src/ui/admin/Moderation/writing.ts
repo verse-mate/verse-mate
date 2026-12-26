@@ -56,15 +56,15 @@ El equipo de VerseMate`,
     subject: "De la part de l’équipe VerseMate",
     body: (name) => `Bonjour ${name},
 
-Nous sommes des personnes de l’équipe VerseMate, et nous avons lu quelque chose que tu y as écrit. Cela semblait très lourd à porter. Tu comptes pour nous, et nous voulons que tu sois en sécurité.
+Nous sommes des personnes de l’équipe VerseMate, et nous avons lu quelque chose que vous y avez écrit. Cela semblait très lourd à porter. Vous comptez pour nous, et nous voulons que vous soyez en sécurité.
 
-Si tu es en danger immédiat, ou si tu risques de te faire du mal, appelle tout de suite le numéro d’urgence de ton pays. Aux États-Unis, tu peux appeler le 988 ou lui envoyer un message, gratuitement, jour et nuit. Ailleurs, https://findahelpline.com indique qui appeler ou à qui écrire gratuitement.
+Si vous êtes en danger immédiat, ou si vous risquez de vous faire du mal, appelez tout de suite le numéro d’urgence de votre pays. Aux États-Unis, vous pouvez appeler le 988 ou lui envoyer un message, gratuitement, jour et nuit. Ailleurs, https://findahelpline.com indique qui appeler ou à qui écrire gratuitement.
 
-S’il y a près de toi quelqu’un en qui tu as confiance, dis-lui aujourd’hui comment tu vas.
+S’il y a près de vous quelqu’un en qui vous avez confiance, dites-lui aujourd’hui comment vous allez.
 
-Tu n’as rien à nous expliquer. Si tu veux répondre, quelqu’un de l’équipe te lira. VerseMate n’est pas un service d’urgence : n’attends pas notre réponse si tu as besoin d’aide maintenant.
+Vous n’avez rien à nous expliquer. Si vous voulez répondre, quelqu’un de l’équipe vous lira. VerseMate n’est pas un service d’urgence : n’attendez pas notre réponse si vous avez besoin d’aide maintenant.
 
-Tu n’es pas seul·e.
+Vous n’êtes pas seul·e.
 
 L’équipe VerseMate`,
   },

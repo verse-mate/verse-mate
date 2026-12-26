@@ -1,10 +1,10 @@
+import { dayOf, isToday, timeOf, when } from "../frame/dates";
 import type { Decided, DecisionName, Item, Row } from "./moderationApi";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const KEPT_DAYS = 90;
-const DAYS_WITHOUT_A_YEAR = 120;
 
 export type Kind = Row["kind"];
 type Rule = NonNullable<Item["rule"]>;
@@ -29,31 +29,6 @@ export function since(at: string) {
 
 const ago = (at: string) =>
   since(at) === "1 minute" ? "a minute ago" : `${since(at)} ago`;
-
-const needsNoYear = (date: Date) =>
-  date.getFullYear() === new Date().getFullYear() ||
-  Math.abs(Date.now() - date.getTime()) < DAYS_WITHOUT_A_YEAR * DAY;
-
-export const dayOf = (at: string) => {
-  const date = new Date(at);
-  return date.toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    ...(needsNoYear(date) ? {} : { year: "numeric" }),
-  });
-};
-
-const isToday = (at: string) =>
-  new Date(at).toDateString() === new Date().toDateString();
-
-const timeOf = (at: string) =>
-  new Date(at).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-
-export const when = (at: string) =>
-  `${isToday(at) ? "today" : dayOf(at)} at ${timeOf(at)}`;
 
 export const shortDay = (at: string) => (isToday(at) ? timeOf(at) : dayOf(at));
 
@@ -346,7 +321,8 @@ export interface Choice {
   danger?: boolean;
 }
 
-const lastDecision = ({ decisions }: Item) => decisions[0]?.decision;
+const removed = (name: string) =>
+  `${name}’s comment is removed. Only ${name} still sees it.`;
 
 function toRefused(item: Item, name: string): Choice[] {
   return [
@@ -359,7 +335,9 @@ function toRefused(item: Item, name: string): Choice[] {
       effect: item.seen_by_others
         ? `The comment disappears for everyone but ${name}, who sees it marked as removed, with the rules and our address.`
         : `Nobody else sees ${name}’s comment. ${name} already knows it was not published.`,
-      after: `${name}’s comment stays refused.`,
+      after: item.seen_by_others
+        ? removed(name)
+        : `${name}’s comment stays refused.`,
     },
     {
       id: "publish",
@@ -430,9 +408,7 @@ function toReportedComment(item: Item, name: string): Choice[] {
       confirm: "Remove",
       ask: `Remove ${name}’s comment?`,
       effect: removing(item, name),
-      after: item.comment_gone_at
-        ? "The item is closed."
-        : `${name}’s comment is removed. Only ${name} still sees it.`,
+      after: item.comment_gone_at ? "The item is closed." : removed(name),
     },
     {
       id: "keep",
@@ -450,8 +426,25 @@ function toReportedComment(item: Item, name: string): Choice[] {
   ];
 }
 
+function closing(item: Item, name: string) {
+  const hidden = item.person?.hidden;
+  if (!hidden)
+    return {
+      effect: `The item closes and nothing changes for anyone. ${name} is not told.`,
+      after: `Closed. Nothing changed for ${name}.`,
+    };
+  return hidden.from_this_item
+    ? {
+        effect: `Other readers see ${name}’s name and picture again.`,
+        after: `${name}’s name and picture are back.`,
+      }
+    : {
+        effect: `The item closes. ${name}’s name and picture stay hidden, because of an earlier decision.`,
+        after: `Closed. ${name}’s name and picture stay hidden.`,
+      };
+}
+
 function toReportedPerson(item: Item, name: string): Choice[] {
-  const comesBack = lastDecision(item) === "hide" && item.person?.hidden;
   return [
     {
       id: "hide",
@@ -469,12 +462,7 @@ function toReportedPerson(item: Item, name: string): Choice[] {
       label: "No Action",
       confirm: "No Action",
       ask: "Close with no action?",
-      effect: comesBack
-        ? `Other readers see ${name}’s name and picture again.`
-        : `The item closes and nothing changes for anyone. ${name} is not told.`,
-      after: comesBack
-        ? `${name}’s name and picture are back.`
-        : `Closed. Nothing changed for ${name}.`,
+      ...closing(item, name),
     },
   ];
 }

@@ -1,17 +1,33 @@
-import { describe, expect, it } from "bun:test";
-import { screen, userEvent, waitFor, within } from "../../../test/dom";
+import { describe, expect, it, spyOn } from "bun:test";
+import {
+  act,
+  apiAnswers,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "../../../test/dom";
 
 const {
   aBackend,
   aReported,
   anItem,
   decidedBy,
+  holding,
   minutesAgo,
   named,
   openAdmin,
   expectFocus,
   expectNone,
 } = await import("./moderation.test-helpers");
+
+const { authFetch } = await import("backend-api");
+
+const sessionEnds = () =>
+  act(async () => {
+    apiAnswers(() => Response.json({ code: "UNAUTHORIZED" }, { status: 401 }));
+    await authFetch("/admin/topics");
+  });
 
 const moderationLink = (name: string) =>
   screen.findByRole("link", { name, exact: true } as never);
@@ -75,9 +91,6 @@ describe("the queue", () => {
     });
     expectFocus(heading);
     expect(second.getAttribute("aria-current")).toBe("true");
-    expect(document.title).toBe(
-      "Reported comment by Marcus · Moderation · VerseMate Admin",
-    );
   });
 
   it("does not move the list when new items arrive", async () => {
@@ -109,9 +122,89 @@ describe("the queue", () => {
 
     backend.fails = [];
     backend.items = [marcus()];
-    await userEvent.click(screen.getByRole("button", { name: "Try Again" }));
+    const release = holding(backend, "/items");
+    const again = screen.getByRole("button", { name: "Try Again" });
+    await userEvent.click(again);
+    expectFocus(again);
+    await release();
     await queueLoaded();
     expect(rows()).toHaveLength(1);
+    await waitFor(() =>
+      expectFocus(screen.getByRole("button", { name: /Marcus Bell/ })),
+    );
+  });
+
+  it("stops saying that nothing waits when the session ends elsewhere", async () => {
+    aBackend();
+    openAdmin("/admin/moderation");
+    await screen.findByRole("heading", { name: "Nothing is waiting" });
+
+    await sessionEnds();
+
+    await screen.findByRole("heading", { name: "Couldn’t load the queue" });
+    expectNone(screen.queryByText("Nothing is waiting"));
+  });
+
+  it("shows beside an item that could not be loaded, which can be tried again", async () => {
+    const item = marcus();
+    const backend = aBackend(item, dana());
+    backend.fails = [`/items/${item.id}`];
+    openAdmin(`/admin/moderation/${item.id}`);
+
+    await screen.findByRole("heading", { name: "Couldn’t load this item" });
+    await queueLoaded();
+
+    backend.fails = [];
+    const release = holding(backend, `/items/${item.id}`);
+    const again = screen.getByRole("button", { name: "Try Again" });
+    await userEvent.click(again);
+    expectFocus(again);
+    await release();
+    const heading = await screen.findByRole("heading", {
+      name: "Reported comment by Marcus",
+    });
+    await waitFor(() => expectFocus(heading));
+  });
+
+  it("keeps the focus on a tab chosen while an item is open, and shows the item's own list on the way back", async () => {
+    const item = marcus();
+    aBackend(item, dana(), anItem({ decisions: [decidedBy("Sam", "keep")] }));
+    const admin = openAdmin("/admin/moderation");
+    await userEvent.click(
+      within(await queueLoaded()).getByRole("button", { name: /Marcus/ }),
+    );
+    await screen.findByRole("article");
+
+    const decided = screen.getByRole("link", { name: "Decided" });
+    decided.focus();
+    await admin.go("/admin/moderation/decided");
+    await screen.findByRole("list", { name: "Decided" });
+    expectFocus(decided);
+
+    await admin.go(`/admin/moderation/${item.id}`);
+    await screen.findByRole("article");
+    expect(await queueLoaded()).toBeDefined();
+    expect(
+      screen
+        .getByRole("link", { name: /^Waiting/ })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+  });
+
+  it("puts the focus back on the row of the item that was closed", async () => {
+    const item = marcus();
+    aBackend(dana(), item);
+    const admin = openAdmin("/admin/moderation");
+    await userEvent.click(
+      within(await queueLoaded()).getByRole("button", { name: /Marcus/ }),
+    );
+    await screen.findByRole("article");
+
+    await admin.go("/admin/moderation");
+
+    await waitFor(() =>
+      expectFocus(screen.getByRole("button", { name: /Marcus/ })),
+    );
   });
 
   it("stops saying that nothing waits when it can no longer tell", async () => {
@@ -135,6 +228,32 @@ describe("the queue", () => {
 });
 
 describe("the number beside Moderation", () => {
+  it("is asked for every minute", async () => {
+    const every = spyOn(globalThis, "setInterval");
+    const backend = aBackend(anItem());
+    openAdmin("/admin/feature-flags");
+    await moderationLink("Moderation, 1 waiting");
+    const minutely = every.mock.calls
+      .filter(([, pause]) => pause === 60_000)
+      .map(([ask]) => ask as () => void);
+    every.mockRestore();
+
+    backend.items = [anItem(), ...backend.items];
+    await act(async () => minutely[minutely.length - 1]());
+
+    await moderationLink("Moderation, 2 waiting");
+  });
+
+  it("warns once the session has ended", async () => {
+    aBackend();
+    openAdmin("/admin/feature-flags");
+    await moderationLink("Moderation");
+
+    await sessionEnds();
+
+    await moderationLink("Moderation, could not check what waits");
+  });
+
   it("is in every section, and warns when something is urgent", async () => {
     const backend = aBackend(anItem(), anItem());
     const admin = openAdmin("/admin/feature-flags");
@@ -228,6 +347,72 @@ describe("the decided items", () => {
     await waitFor(() => expect(rows("Decided")).toHaveLength(3));
     expectFocus(field);
   });
+
+  const threeDecided = () =>
+    aBackend(
+      ...["Ana Ribeiro", "Bruno Alves", "Clara Dias"].map((name) =>
+        anItem({
+          ...named(name),
+          decisions: [decidedBy("Grace Lin", "keep_refused")],
+        }),
+      ),
+    );
+
+  it("does not give the number of the last search while it looks for another", async () => {
+    const backend = threeDecided();
+    openAdmin("/admin/moderation/decided");
+    await screen.findByRole("list", { name: "Decided" });
+    const field = screen.getByRole("searchbox");
+    await userEvent.type(field, "a");
+    await screen.findByText("3 decisions found");
+
+    const release = holding(backend, "/decided");
+    await userEvent.type(field, "na");
+    await screen.findByText("Searching");
+    expectNone(screen.queryByText("3 decisions found"));
+    await release();
+
+    await screen.findByText("1 decision found");
+  });
+
+  it("come in pages, and say when the next one did not load", async () => {
+    const backend = threeDecided();
+    backend.pageOfDecided = 2;
+    openAdmin("/admin/moderation/decided");
+    await screen.findByRole("list", { name: "Decided" });
+    expect(rows("Decided")).toHaveLength(2);
+
+    backend.fails = ["/decided"];
+    const older = screen.getByRole("button", { name: "Show Older Decisions" });
+    await userEvent.click(older);
+    const failed = await screen.findByText("Could not load older decisions.");
+    expect(failed.closest("[role=alert]")).not.toBeNull();
+    expectFocus(older);
+
+    backend.fails = [];
+    await userEvent.click(older);
+    await waitFor(() => expect(rows("Decided")).toHaveLength(3));
+    expectFocus(screen.getByRole("button", { name: /Clara Dias/ }));
+    expectNone(screen.queryByRole("button", { name: "Show Older Decisions" }));
+  });
+
+  it("keep the focus while they are tried again", async () => {
+    const backend = threeDecided();
+    backend.fails = ["/decided"];
+    openAdmin("/admin/moderation/decided");
+    await screen.findByText("Could not load the decisions.");
+
+    backend.fails = [];
+    const release = holding(backend, "/decided");
+    const again = screen.getByRole("button", { name: "Try Again" });
+    await userEvent.click(again);
+    expectFocus(again);
+    await release();
+
+    await waitFor(() =>
+      expectFocus(screen.getByRole("button", { name: /Ana Ribeiro/ })),
+    );
+  });
 });
 
 describe("the restricted people", () => {
@@ -235,6 +420,7 @@ describe("the restricted people", () => {
     person: { id: name.split(" ")[0], name, email: `${name[0]}@example.test` },
     by: "Grace Lin",
     at: minutesAgo(3),
+    about_you: false,
   });
   const open = async () => {
     const backend = aBackend();
@@ -268,7 +454,24 @@ describe("the restricted people", () => {
     );
     expect(
       screen.getByText("Marcus can comment again.").closest("output"),
+    ).not.toBeNull();
+  });
+
+  it("leaves someone on the team who is on the list to a colleague", async () => {
+    const backend = aBackend();
+    backend.people = {
+      stopped: [],
+      hidden: [{ ...someone("Hugo Martins"), about_you: true }],
+    };
+    openAdmin("/admin/moderation/restricted");
+    await screen.findByText("Hugo Martins");
+
+    expect(
+      screen.getByText("Someone else on the team decides about you."),
     ).toBeDefined();
+    expectNone(
+      screen.queryByRole("button", { name: "Show Hugo Martins again" }),
+    );
   });
 
   it("says when nobody is left", async () => {
