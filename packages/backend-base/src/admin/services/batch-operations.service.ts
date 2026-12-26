@@ -1853,33 +1853,23 @@ export class BatchOperationService {
         }
       }
 
-      // Re-fetch children statuses to accurately determine parent status
       const updatedChildren = await this.getBatchChildren(Number(batchId));
-      let newCancelledCount = 0;
-      let newFailedToCancelCount = 0;
-      let newCompletedCount = 0;
+      const childrenIn = (...statuses: string[]) =>
+        updatedChildren.filter(({ status }) => statuses.includes(status))
+          .length;
+      const stopped = childrenIn("cancelled", "cancelling");
+      const refused = childrenIn("failed_to_cancel");
 
-      for (const child of updatedChildren) {
-        if (child.status === "cancelled") {
-          newCancelledCount++;
-        } else if (child.status === "failed_to_cancel") {
-          newFailedToCancelCount++;
-        } else if (child.status === "completed") {
-          newCompletedCount++;
-        }
-      }
-
-      let newParentStatus = "cancelled";
-      if (newCancelledCount === 0 && newFailedToCancelCount > 0) {
-        newParentStatus = "failed_to_cancel";
-      } else if (newFailedToCancelCount > 0) {
-        newParentStatus = "partially_cancelled";
-      } else if (newCancelledCount > 0) {
+      let newParentStatus = batchJob.status;
+      if (childrenIn("cancelling") > 0) {
+        newParentStatus = "cancelling";
+      } else if (refused > 0) {
+        newParentStatus =
+          stopped > 0 ? "partially_cancelled" : "failed_to_cancel";
+      } else if (stopped > 0) {
         newParentStatus = "cancelled";
-      } else if (newCompletedCount === updatedChildren.length) {
-        newParentStatus = "completed"; // All children completed, parent is completed
-      } else {
-        newParentStatus = batchJob.status; // Fallback to original status if no change
+      } else if (childrenIn("completed") === updatedChildren.length) {
+        newParentStatus = "completed";
       }
 
       await this.db
@@ -1889,9 +1879,15 @@ export class BatchOperationService {
         .where("id", "=", Number(batchId))
         .execute();
 
+      if (refused > 0 && stopped === 0) {
+        return {
+          success: false,
+          message: "None of the child batches could be cancelled.",
+        };
+      }
       return {
         success: true,
-        message: `Cancellation process initiated for ${newCancelledCount} child batches.`,
+        message: `Cancellation process initiated for ${stopped} child batches.`,
       };
     }
 
@@ -2049,21 +2045,6 @@ export class BatchOperationService {
         `[BATCH] Error monitoring bible batch ${parentBatchId}:`,
         error,
       );
-
-      // Mark parent as failed if monitoring fails
-      try {
-        await this.db
-          .getOrCreateConnection()
-          .updateTable("batch_jobs")
-          .set({ status: "failed" })
-          .where("id", "=", parentBatchId)
-          .execute();
-      } catch (updateError) {
-        console.error(
-          "[BATCH] Failed to update parent batch status:",
-          updateError,
-        );
-      }
 
       return {
         success: false,
