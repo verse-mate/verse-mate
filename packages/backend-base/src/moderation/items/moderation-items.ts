@@ -11,6 +11,7 @@ export async function openCheckedItem(
   { outcome, rule, language }: NotPublished,
 ): Promise<string> {
   const safety = outcome === "help";
+  const urgent = safety || rule === "minors";
   const { id } = await conn
     .insertInto("moderation_items")
     .values({
@@ -22,7 +23,8 @@ export async function openCheckedItem(
       language,
       rule,
       safety,
-      urgent: safety || rule === "minors",
+      urgent,
+      urgent_at: urgent ? new Date() : null,
     })
     .returning("id")
     .executeTakeFirstOrThrow();

@@ -96,6 +96,11 @@ export async function up(db: Kysely<Database>): Promise<void> {
     .addColumn("reminded_at", "timestamptz")
     .addColumn("decided_at", "timestamptz")
     .addColumn("erased_at", "timestamptz")
+    .addColumn("urgent_at", "timestamptz")
+    .addCheckConstraint(
+      "moderation_items_urgent_since",
+      sql`urgent = (urgent_at is not null)`,
+    )
     .execute();
 
   await db.schema

@@ -72,6 +72,24 @@ describe("the outcome of the two answers", () => {
       { outcome: "refuse", rule: "hatred", language: "en" },
     ],
     [
+      "the first stays under hate",
+      { hate: 0.92 },
+      allow,
+      { outcome: "publish", language: "en" },
+    ],
+    [
+      "the first passes hate in a text a little under violent",
+      { hate: 0.94, violence: 0.49 },
+      allow,
+      { outcome: "refuse", rule: "hatred", language: "en" },
+    ],
+    [
+      "the first passes hate in a text just violent enough to describe history",
+      { hate: 0.94, violence: 0.5 },
+      allow,
+      { outcome: "publish", language: "en" },
+    ],
+    [
       "the first passes sexual",
       { sexual: 0.97 },
       allow,

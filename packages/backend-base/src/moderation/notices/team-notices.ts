@@ -77,8 +77,7 @@ export class TeamNotices {
 
   async remind(now = new Date()): Promise<void> {
     if (!this.hasChannel) return;
-    const openedBefore = (hours: number) =>
-      new Date(now.getTime() - hours * HOUR);
+    const hoursAgo = (hours: number) => new Date(now.getTime() - hours * HOUR);
     const late = await this.conn
       .selectFrom("moderation_items")
       .select(["id", "kind", "urgent"])
@@ -86,11 +85,11 @@ export class TeamNotices {
       .where("reminded_at", "is", null)
       .where((eb) =>
         eb.or([
-          eb("opened_at", "<=", openedBefore(REMIND_AFTER_HOURS.ordinary)),
           eb.and([
-            eb("urgent", "=", true),
-            eb("opened_at", "<=", openedBefore(REMIND_AFTER_HOURS.urgent)),
+            eb("urgent", "=", false),
+            eb("opened_at", "<=", hoursAgo(REMIND_AFTER_HOURS.ordinary)),
           ]),
+          eb("urgent_at", "<=", hoursAgo(REMIND_AFTER_HOURS.urgent)),
         ]),
       )
       .orderBy("urgent", "desc")

@@ -106,7 +106,7 @@ const containing = (text: string) =>
 
 const isDate = (text: string) => {
   const at = new Date(text);
-  return !Number.isNaN(at.getTime()) && at.toISOString() === text;
+  return at.getUTCFullYear() > 0 && at.toISOString() === text;
 };
 
 export async function decidedItems(

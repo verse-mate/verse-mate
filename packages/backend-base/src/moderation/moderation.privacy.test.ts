@@ -70,19 +70,21 @@ const refusedFor = (rule: "insult" | "minors"): CheckResult => ({
   language: "en",
 });
 
-const LEFT_BEHIND = {
-  comments: "author_id",
-  moderation_items: "subject_id",
-  moderation_reports: "reporter_id",
-  user_blocks: "blocker_id",
-  terms_agreements: "user_id",
-  comment_stops: "user_id",
-  hidden_profiles: "user_id",
-} as const;
+const LEFT_BEHIND = [
+  ["comments", "author_id"],
+  ["moderation_items", "subject_id"],
+  ["moderation_reports", "reporter_id"],
+  ["user_blocks", "blocker_id"],
+  ["user_blocks", "blocked_id"],
+  ["terms_agreements", "user_id"],
+  ["comment_stops", "user_id"],
+  ["hidden_profiles", "user_id"],
+];
+const NOTHING = LEFT_BEHIND.map(() => 0);
 
 async function leftOf(who: { id: string }) {
   const counts = await Promise.all(
-    Object.entries(LEFT_BEHIND).map(async ([table, column]) => {
+    LEFT_BEHIND.map(async ([table, column]) => {
       const { rows } = await sql<{ left: number }>`
         select count(*)::int as left from ${sql.table(table)}
         where ${sql.ref(column)} = ${who.id}
@@ -104,6 +106,7 @@ describe("deleting an account", () => {
       note: "unkind",
     });
     await ana.call("PUT", `/people/${bruno.id}/block`);
+    await bruno.call("PUT", `/people/${ana.id}/block`);
     await conn()
       .insertInto("comment_stops")
       .values({ user_id: ana.id, stopped_by: grace.id, reason: "insults" })
@@ -116,7 +119,7 @@ describe("deleting an account", () => {
 
     expect(await leaves(ana)).toBe(200);
 
-    expect(await leftOf(ana)).toEqual(Array(7).fill(0));
+    expect(await leftOf(ana)).toEqual(NOTHING);
     expect(await seenBy(clara)).toEqual([his]);
     expect(await commentRow(hers)).toBeUndefined();
   });
@@ -163,7 +166,7 @@ describe("deleting an account", () => {
 
     expect(await leaves(bruno)).toBe(200);
 
-    expect(await leftOf(bruno)).toEqual(Array(7).fill(0));
+    expect(await leftOf(bruno)).toEqual(NOTHING);
     const service = new DecisionsService(db);
     const kept = await service.show(refused.id, grace.id);
     expect(kept).toMatchObject({
@@ -225,7 +228,7 @@ describe("at the same moment as a deletion", () => {
     expect([200, 404]).toContain(reported.status);
     expect([200, 404]).toContain(decided.status);
     expect(left).toBe(200);
-    expect(await leftOf(bruno)).toEqual(Array(7).fill(0));
+    expect(await leftOf(bruno)).toEqual(NOTHING);
   });
 
   it("a decision ends without an error, and the comment is gone", async () => {
@@ -250,6 +253,37 @@ describe("at the same moment as a deletion", () => {
     expect(await itemsAbout(bruno.id)).toMatchObject([
       { comment_id: null, comment_gone_at: expect.any(Date) },
     ]);
+  });
+});
+
+describe("deleting a comment", () => {
+  it("waits for the account before it takes the comment, like everything else", async () => {
+    const { ana, bruno } = await group();
+    const comment = await published(ana);
+    const deleting = await conn()
+      .transaction()
+      .execute(async (trx) => {
+        await trx
+          .selectFrom("user")
+          .select("id")
+          .where("id", "=", ana.id)
+          .forUpdate()
+          .execute();
+        const answer = new CommentsService(db, cache).remove(ana.id, comment);
+        await Bun.sleep(200);
+        const free = await trx
+          .selectFrom("comments")
+          .select("id")
+          .where("id", "=", comment)
+          .forUpdate()
+          .noWait()
+          .execute();
+        expect(free).toEqual([{ id: comment }]);
+        return { answer };
+      });
+
+    await deleting.answer;
+    expect(await seenBy(bruno)).toEqual([]);
   });
 });
 
@@ -309,9 +343,12 @@ describe("what is written down elsewhere", () => {
       );
       await ana.call("PUT", `/people/${bruno.id}/block`);
       broken.mockRestore();
-      await grace.call("POST", "/admin/moderation/decided", {
-        search: "zebra",
-      });
+      const noSuchPage = `2026-13-45T99:99:99.999Z_${item.id}`;
+      for (const before of [undefined, noSuchPage])
+        await grace.call("POST", "/admin/moderation/decided", {
+          search: "zebra",
+          before,
+        });
       const shown = await grace.call(
         "GET",
         `/admin/moderation/items/${item.id}`,
@@ -335,6 +372,7 @@ describe("what is written down elsewhere", () => {
       bruno.id,
       "insult",
       "TOO_MANY",
+      "There is no such page",
       "COMMENT_REFUSED",
       "COMMENT_HELP",
       ...[ana, bruno, clara, grace].flatMap(({ email, lastName }) =>

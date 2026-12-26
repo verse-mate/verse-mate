@@ -260,8 +260,62 @@ describe("reporting a comment", () => {
     await report(clara, comment, "worried");
     await report(daniel, comment, "worried");
 
-    expect(await itemsAbout(bruno.id)).toMatchObject([{ reminded_at: null }]);
+    const [item] = await itemsAbout(bruno.id);
+    expect(item.reminded_at).toBeNull();
+    expect(Number(item.urgent_at)).toBeGreaterThan(Number(item.opened_at));
     expect(queued.filter(([name]) => name === "tellTeam").length).toBe(1);
+  });
+
+  it("hurries an item it was already reminded of when the second check finds danger", async () => {
+    const { ana, bruno } = await three();
+    await report(ana, await published(bruno), "spam");
+    await conn()
+      .updateTable("moderation_items")
+      .set({ reminded_at: new Date() })
+      .where("subject_id", "=", bruno.id)
+      .execute();
+
+    await secondCheck(bruno, "help");
+
+    expect(await itemsAbout(bruno.id)).toMatchObject([
+      { urgent: true, urgent_at: expect.any(Date), reminded_at: null },
+    ]);
+  });
+
+  it.each<[string, CheckResult["outcome"][]]>([
+    ["then allows it", ["publish"]],
+    ["then finds another rule", ["refuse"]],
+    ["found another rule before", []],
+  ])(
+    "keeps what it found about a minor when the check runs twice and %s",
+    async (_order, after) => {
+      const { ana, bruno } = await three();
+      await report(ana, await published(bruno), "sexual");
+      if (!after.length) await secondCheck(bruno, "refuse");
+
+      await secondCheck(bruno, {
+        outcome: "refuse",
+        rule: "minors",
+        language: "pt",
+      });
+      for (const answer of after) await secondCheck(bruno, answer);
+
+      expect(await itemsAbout(bruno.id)).toMatchObject([
+        { rule: "minors", urgent: true, hidden_by_check: true },
+      ]);
+    },
+  );
+
+  it("keeps the rule it found when the check runs twice and then allows it", async () => {
+    const { ana, bruno } = await three();
+    await report(ana, await published(bruno));
+
+    await secondCheck(bruno, "refuse");
+    await secondCheck(bruno, "publish");
+
+    expect(await itemsAbout(bruno.id)).toMatchObject([
+      { rule: "insult", hidden_by_check: true },
+    ]);
   });
 
   it("still says the check hid a comment when the check runs twice", async () => {
