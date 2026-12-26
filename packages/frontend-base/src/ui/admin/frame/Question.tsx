@@ -11,6 +11,7 @@ export interface QuestionProps {
   answers: ReactNode;
   stacked?: boolean;
   saving?: boolean;
+  wide?: boolean;
   children: ReactNode;
 }
 
@@ -20,6 +21,7 @@ export function Question({
   answers,
   stacked,
   saving,
+  wide,
   children,
 }: QuestionProps) {
   const opener = useRef(document.activeElement);
@@ -28,7 +30,7 @@ export function Question({
   return (
     <Dialog
       open
-      maxWidth="400px"
+      maxWidth={wide ? "720px" : "400px"}
       onOpenChange={() => saving || onClose()}
       contentProps={{
         "aria-describedby": undefined,
@@ -43,7 +45,7 @@ export function Question({
         },
       }}
     >
-      <div className={styles.question}>
+      <div className={styles.question} data-wide={wide ? "" : undefined}>
         <Title ref={heading} tabIndex={-1}>
           {title}
         </Title>

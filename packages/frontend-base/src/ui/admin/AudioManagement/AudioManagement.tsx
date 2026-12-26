@@ -13,6 +13,7 @@ import { when } from "../frame/dates";
 import parts from "../frame/parts.module.css";
 import { nameOf as sectionName } from "../frame/sections";
 import { useChange } from "../frame/useChange";
+import { counted } from "../frame/words";
 import styles from "./AudioManagement.module.css";
 import {
   type AudioFilters,
@@ -33,9 +34,6 @@ const STATUS = {
 
 const NOTHING = "None";
 
-const counted = (count: number, one: string) =>
-  `${count.toLocaleString("en-US")} ${count === 1 ? one : `${one}s`}`;
-
 const nameOf = (audio: ExplanationAudio) =>
   `${audio.book_id} / ${audio.chapter_number}, ${audio.explanation_type}, ${audio.language_code}`;
 
@@ -51,7 +49,7 @@ const shownOf = ({ rows, total }: AudioList) =>
     : counted(total, "explanation");
 
 const Details = ({ audio }: { audio: ExplanationAudio }) => (
-  <dl className={styles.details}>
+  <dl className={`${parts.facts} ${styles.details}`}>
     <dt>Audio id</dt>
     <dd>{audio.audio_id ?? NOTHING}</dd>
     <dt>Voice</dt>

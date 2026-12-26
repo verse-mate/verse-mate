@@ -15,18 +15,5 @@
   position: sticky;
   left: 0;
   width: min(100%, calc(100vw - 32px));
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 24px;
-  margin: 0;
   padding: 8px 0;
-}
-
-.details dt {
-  color: var(--admin-ink-2);
-}
-
-.details dd {
-  margin: 0;
-  overflow-wrap: anywhere;
 }

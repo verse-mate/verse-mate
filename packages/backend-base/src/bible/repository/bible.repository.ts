@@ -3,7 +3,11 @@ import FavoriteTypeEnum from "database/src/models/public/FavoriteTypeEnum";
 import type HighlightColorEnum from "database/src/models/public/HighlightColorEnum";
 import type { NewVerseHighlights } from "database/src/models/public/VerseHighlights";
 import { sql } from "kysely";
-import { InternalServerError, NotFoundError } from "../../common/errors";
+import {
+  ConflictError,
+  InternalServerError,
+  NotFoundError,
+} from "../../common/errors";
 import { safeDbError } from "../../common/safe-db-error";
 import type { db } from "../../shared/shared.plugin";
 import type { ChapterDto } from "../dto/book/chapter.dto";
@@ -902,16 +906,6 @@ export class BibleRepository {
       .getOrCreateConnection()
       .transaction()
       .execute(async (trx) => {
-        // 1. Deactivate all current explanations for the scope
-        await trx
-          .updateTable("explanations")
-          .set({ is_active: false })
-          .where("chapter_id", "in", chapterIds)
-          .where("language_code", "=", language_code)
-          .where("is_active", "=", true)
-          .execute();
-
-        // 2. Find the most recent admin-created explanation for each type
         const explanationsToActivate = await trx
           .selectFrom("explanations")
           .select("explanation_id")
@@ -932,7 +926,22 @@ export class BibleRepository {
           (e) => e.explanation_id,
         );
 
-        // 3. Activate the selected default explanations
+        await trx
+          .updateTable("explanations")
+          .set({ is_active: false })
+          .where("language_code", "=", language_code)
+          .where("is_active", "=", true)
+          .where(({ exists, selectFrom }) =>
+            exists(
+              selectFrom("explanations as next")
+                .select("next.explanation_id")
+                .whereRef("next.chapter_id", "=", "explanations.chapter_id")
+                .whereRef("next.type", "=", "explanations.type")
+                .where("next.explanation_id", "in", idsToActivate),
+            ),
+          )
+          .execute();
+
         const result = await trx
           .updateTable("explanations")
           .set({ is_active: true })
@@ -956,16 +965,24 @@ export class BibleRepository {
       .getOrCreateConnection()
       .transaction()
       .execute(async (trx) => {
-        // 1. Demote all current defaults for the scope
         await trx
           .updateTable("explanations")
           .set({ created_by_admin: false })
           .where("chapter_id", "in", chapterIds)
           .where("language_code", "=", language_code)
           .where("created_by_admin", "=", true)
+          .where(({ exists, selectFrom }) =>
+            exists(
+              selectFrom("explanations as shown")
+                .select("shown.explanation_id")
+                .whereRef("shown.chapter_id", "=", "explanations.chapter_id")
+                .whereRef("shown.type", "=", "explanations.type")
+                .where("shown.language_code", "=", language_code)
+                .where("shown.is_active", "=", true),
+            ),
+          )
           .execute();
 
-        // 2. Promote all active explanations to be the new defaults
         const result = await trx
           .updateTable("explanations")
           .set({ created_by_admin: true })
@@ -1023,7 +1040,33 @@ export class BibleRepository {
       .getOrCreateConnection()
       .transaction()
       .execute(async (trx) => {
-        // 1. Deactivate all current explanations for the scope
+        const lostToReaders = await trx
+          .selectFrom("explanations as shown")
+          .select("shown.explanation_id")
+          .where("shown.chapter_id", "in", chapterIds)
+          .where("shown.language_code", "=", language_code)
+          .where("shown.is_active", "=", true)
+          .where(({ exists, not, selectFrom }) =>
+            not(
+              exists(
+                selectFrom("explanations as chosen")
+                  .select("chosen.explanation_id")
+                  .whereRef("chosen.chapter_id", "=", "shown.chapter_id")
+                  .whereRef("chosen.type", "=", "shown.type")
+                  .whereRef("chosen.language_code", "=", "shown.language_code")
+                  .where("chosen.version", "=", version),
+              ),
+            ),
+          )
+          .limit(1)
+          .executeTakeFirst();
+
+        if (lostToReaders) {
+          throw new ConflictError(
+            `Not every explanation shown there has a version ${version}`,
+          );
+        }
+
         await trx
           .updateTable("explanations")
           .set({ is_active: false })
@@ -1032,7 +1075,6 @@ export class BibleRepository {
           .where("is_active", "=", true)
           .execute();
 
-        // 2. Activate the explanations with the specific version
         const result = await trx
           .updateTable("explanations")
           .set({ is_active: true })

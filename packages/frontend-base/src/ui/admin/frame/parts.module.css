@@ -393,12 +393,38 @@ button.button.button.button[aria-disabled="true"] {
   flex: 1 1 0;
 }
 
+.question[data-wide] .answers {
+  position: sticky;
+  bottom: -24px;
+  margin: 0 -24px -24px;
+  padding: 16px 24px 24px;
+  border-radius: 0 0 var(--admin-dialog-radius) var(--admin-dialog-radius);
+  background: var(--admin-page);
+}
+
 .answers[data-stacked] {
   flex-direction: column;
 }
 
 .answers[data-stacked] > button {
   flex: none;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 24px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--admin-ink-2);
+  font-weight: 400;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .fieldError {

@@ -17,14 +17,14 @@ import { nothingHasFocus } from "../frame/focus";
 import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
 import { useTryAgain } from "../frame/useTryAgain";
+import { counted } from "../frame/words";
 import { getDeviceCount, sendBroadcast } from "./notificationsAdminApi";
 
 const CONFIRM_WORD = "SEND";
 const LINK_START = "versemate://";
 const NOTHING_WRITTEN = { title: "", body: "", link: "", word: "" };
 
-const devices = (count: number) =>
-  `${count.toLocaleString("en-US")} ${count === 1 ? "device" : "devices"}`;
+const devices = (count: number) => counted(count, "device");
 
 const notSent = (error: unknown) => {
   const { status } = error as { status?: number };

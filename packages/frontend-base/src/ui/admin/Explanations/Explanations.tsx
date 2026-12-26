@@ -1,745 +1,377 @@
 "use client";
-import { api } from "backend-api";
-import { useCallback, useEffect, useState } from "react";
-import { addNotification } from "../../../notification/store";
-import { bibleVersions } from "../../../utils/bible-versions";
+
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { type FormEvent, useState } from "react";
 import { testaments } from "../../../utils/testaments";
-import { Button } from "../../Button/Button";
-import { Dialog } from "../../Dialog";
-import { CheckIcon, ChevronDownIcon } from "../../Icons";
-import { Input } from "../../Input/Input";
-import { SelectDropdown } from "../../SelectDropdown";
-import { Table, type TableColumn } from "../../Table/Table";
-import { ExplanationDetailModal } from "./ExplanationDetailModal";
+import { AdminButton } from "../frame/AdminButton";
+import { Field } from "../frame/Field";
+import { Listing } from "../frame/Listing";
+import {
+  type Attempt,
+  FollowedOutcome,
+  refusedOr,
+  useOutcome,
+} from "../frame/Outcome";
+import { Part } from "../frame/Part";
+import { Question } from "../frame/Question";
+import { SectionPage } from "../frame/SectionPage";
+import { when } from "../frame/dates";
+import parts from "../frame/parts.module.css";
+import { nameOf } from "../frame/sections";
+import { useChange } from "../frame/useChange";
+import { counted } from "../frame/words";
 import styles from "./Explanations.module.css";
+import { ACTIONS, type Action, settingVersion } from "./actions";
+import {
+  type Explanation,
+  type Language,
+  PAGE,
+  type Place,
+  getExplanations,
+  getLanguages,
+  refreshLanguageStats,
+} from "./explanationsAdminApi";
 
-const bookOptions = testaments;
+const LANGUAGES_KEY = ["admin-explanation-languages"];
+const FIRST_LANGUAGE = "en-US";
+const WHOLE_BIBLE = "The whole Bible";
+const ALL = "all";
 
-interface Explanation {
-  id: string;
-  explanation_id: number;
-  type: string;
-  explanation: string;
-  is_active: boolean;
-  created_by_admin: boolean;
-  version: number;
-  created_at: Date;
-  language_code: string;
-}
-
-export const Explanations = () => {
-  const [error, setError] = useState<string | null>(null);
-
-  // Form state
-  const [selectedBook, setSelectedBook] = useState<string | null>(null);
-  const [selectedChapter, setSelectedChapter] = useState<number | "all">("all");
-  const [selectedBibleVersion, setSelectedBibleVersion] =
-    useState<string>("NASB1995");
-  const [versionToSetActive, setVersionToSetActive] = useState("");
-  const [availableLanguages, setAvailableLanguages] = useState<
-    { code: string; name: string; nativeName: string }[]
-  >([]);
-  const [selectedLanguage, setSelectedLanguage] = useState("en-US");
-
-  // Modal state
-  const [selectedExplanation, setSelectedExplanation] =
-    useState<Explanation | null>(null);
-
-  // Dropdown states
-  const [bookDropdownOpen, setBookDropdownOpen] = useState(false);
-  const [chapterDropdownOpen, setChapterDropdownOpen] = useState(false);
-  const [versionDropdownOpen, setVersionDropdownOpen] = useState(false);
-  const [languageDropdownOpen, setLanguageDropdownOpen] = useState(false);
-
-  const [isBibleBatch, setIsBibleBatch] = useState(false);
-  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [promptsModalOpen, setPromptsModalOpen] = useState(false);
-  const [settingPrompts, setSettingPrompts] = useState(false);
-  const [activeModalOpen, setActiveModalOpen] = useState(false);
-  const [settingActive, setSettingActive] = useState(false);
-  const [settingVersionActive, setSettingVersionActive] = useState(false);
-  const [refreshingLanguages, setRefreshingLanguages] = useState(false);
-
-  // Table state
-  const [explanations, setExplanations] = useState<Explanation[]>([]);
-  const [loadingExplanations, setLoadingExplanations] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [itemsPerPage, _setItemsPerPage] = useState(50);
-  const [totalItems, setTotalItems] = useState(0);
-
-  const selectedBookData = bookOptions.find((book) => book.n === selectedBook);
-  const selectedVersionData = bibleVersions.find(
-    (version) => version.key === selectedBibleVersion,
+const chaptersOf = (book: string) =>
+  Array.from(
+    { length: testaments.find(({ n }) => n === book)?.c ?? 0 },
+    (_, before) => before + 1,
   );
 
-  useEffect(() => {
-    const fetchLanguages = async () => {
-      try {
-        const response = await api.admin.explanations.languages.get();
-        if (response.data) {
-          const mappedLanguages = (response.data as any[]).map((lang) => ({
-            code: lang.language_code,
-            name: lang.name,
-            nativeName: lang.native_name,
-          }));
-          setAvailableLanguages(mappedLanguages);
-        }
-      } catch (error) {
-        console.error("Failed to fetch available languages:", error);
-      }
-    };
+const statusOf = ({ is_active, created_by_admin }: Explanation) =>
+  [is_active ? "Active" : "Inactive", created_by_admin ? "Default" : null]
+    .filter(Boolean)
+    .join(", ");
 
-    fetchLanguages();
-  }, []);
+const placeFrom = (
+  book: string,
+  chapter: string,
+  { language_code }: Language,
+): Place => ({
+  isBibleBatch: book === WHOLE_BIBLE,
+  languageCode: language_code,
+  ...(book === WHOLE_BIBLE ? {} : { bookName: book }),
+  chapter: chapter === ALL ? ALL : Number(chapter),
+});
 
-  const fetchExplanations = useCallback(async () => {
-    if (!isBibleBatch && !selectedBook) {
-      setExplanations([]);
-      return;
-    }
+const wordsFor = (book: string, chapter: string, { name }: Language) => {
+  const part = chapter === ALL ? `All of ${book}` : `${book} ${chapter}`;
+  return `${book === WHOLE_BIBLE ? WHOLE_BIBLE : part}, in ${name}`;
+};
 
-    setLoadingExplanations(true);
-    setError(null);
-    try {
-      const response = await api.admin.explanations.get({
-        query: {
-          isBibleBatch: String(isBibleBatch),
-          languageCode: selectedLanguage,
-          bookName: isBibleBatch ? undefined : selectedBook || undefined,
-          chapter: String(isBibleBatch ? "all" : selectedChapter),
-          limit: String(itemsPerPage),
-          offset: String((currentPage - 1) * itemsPerPage),
-        },
-      });
-      if (response.data) {
-        const formattedData = response.data.explanations.map((exp: any) => ({
-          ...exp,
-          id: String(exp.explanation_id),
-        }));
-        setExplanations(formattedData);
-        setTotalItems(response.data.total);
-      }
-    } catch (err) {
-      setError("Failed to fetch explanations.");
-      console.error(err);
-    } finally {
-      setLoadingExplanations(false);
-    }
-  }, [
-    isBibleBatch,
-    selectedBook,
-    selectedChapter,
-    selectedLanguage,
-    currentPage,
-    itemsPerPage,
-  ]);
+const Details = ({
+  explanation,
+  onClose,
+}: { explanation: Explanation; onClose: () => void }) => (
+  <Question
+    wide
+    title={`Explanation ${explanation.explanation_id}`}
+    onClose={onClose}
+    answers={<AdminButton onClick={onClose}>Close</AdminButton>}
+  >
+    <dl className={parts.facts}>
+      <dt>Type</dt>
+      <dd>{explanation.type}</dd>
+      <dt>Version</dt>
+      <dd>{explanation.version}</dd>
+      <dt>Status</dt>
+      <dd>{statusOf(explanation)}</dd>
+      <dt>Created</dt>
+      <dd>{when(explanation.created_at)}</dd>
+    </dl>
+    <p className={styles.text}>{explanation.explanation}</p>
+  </Question>
+);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Reset chapter when book changes
-  useEffect(() => {
-    setSelectedChapter("all");
-    setCurrentPage(1);
-  }, [selectedBook]);
+interface ExplanationTableProps {
+  explanations: Explanation[];
+  onOpen: (explanation: Explanation) => void;
+}
 
-  useEffect(() => {
-    fetchExplanations();
-  }, [fetchExplanations]);
+const ExplanationTable = ({ explanations, onOpen }: ExplanationTableProps) => (
+  <div className={parts.scroller}>
+    <table className={parts.table}>
+      <thead>
+        <tr>
+          <th scope="col">ID</th>
+          <th scope="col">Type</th>
+          <th scope="col">Language</th>
+          <th scope="col">Explanation</th>
+          <th scope="col">Status</th>
+          <th scope="col">Version</th>
+          <th scope="col">Created</th>
+        </tr>
+      </thead>
+      <tbody>
+        {explanations.map((explanation) => (
+          <tr key={explanation.explanation_id}>
+            <td className={parts.number}>
+              <AdminButton
+                kind="link"
+                className={styles.id}
+                aria-label={`Explanation ${explanation.explanation_id}`}
+                onClick={() => onOpen(explanation)}
+              >
+                {explanation.explanation_id}
+              </AdminButton>
+            </td>
+            <td>{explanation.type}</td>
+            <td className={parts.number}>{explanation.language_code}</td>
+            <td className={styles.start}>{explanation.explanation}</td>
+            <td className={parts.number}>{statusOf(explanation)}</td>
+            <td className={parts.number}>{explanation.version}</td>
+            <td className={parts.number}>{when(explanation.created_at)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
 
-  const handleDelete = async () => {
-    setDeleting(true);
-    setError(null);
-    try {
-      const response = await api.admin.explanations.inactive.delete({
-        isBibleBatch,
-        languageCode: selectedLanguage,
-        bookName: isBibleBatch ? undefined : selectedBook || undefined,
-        chapter: isBibleBatch ? "all" : selectedChapter,
-      });
-      if (response.data) {
-        addNotification({ content: response.data.message });
-        fetchExplanations();
-      }
-    } catch (err) {
-      setError("Failed to delete inactive explanations.");
-      console.error(err);
-    } finally {
-      setDeleting(false);
-      setDeleteModalOpen(false);
-    }
-  };
-
-  const handleSetDefaultPrompts = async () => {
-    setSettingPrompts(true);
-    setError(null);
-    try {
-      const response = await api.admin.explanations["set-defaults-active"].post(
-        {
-          isBibleBatch,
-          languageCode: selectedLanguage,
-          bookName: isBibleBatch ? undefined : selectedBook || undefined,
-          chapter: isBibleBatch ? "all" : selectedChapter,
-        },
-      );
-      if (response.data) {
-        addNotification({ content: response.data.message });
-        fetchExplanations();
-      }
-    } catch (err) {
-      setError("Failed to set default prompts.");
-      console.error(err);
-    } finally {
-      setSettingPrompts(false);
-      setPromptsModalOpen(false);
-    }
-  };
-
-  const handleSetActiveAsDefault = async () => {
-    setSettingActive(true);
-    setError(null);
-    try {
-      const response = await api.admin.explanations[
-        "set-active-as-default"
-      ].post({
-        isBibleBatch,
-        languageCode: selectedLanguage,
-        bookName: isBibleBatch ? undefined : selectedBook || undefined,
-        chapter: isBibleBatch ? "all" : selectedChapter,
-      });
-      if (response.data) {
-        addNotification({ content: response.data.message });
-        fetchExplanations();
-      }
-    } catch (err) {
-      setError("Failed to set active explanations as default.");
-      console.error(err);
-    } finally {
-      setSettingActive(false);
-      setActiveModalOpen(false);
-    }
-  };
-
-  const handleSetActiveVersion = async () => {
-    if (!versionToSetActive) {
-      setError("Please enter a version number.");
-      return;
-    }
-    setSettingVersionActive(true);
-    setError(null);
-    try {
-      const response = await api.admin.explanations[
-        "set-specific-version-active"
-      ].post({
-        isBibleBatch,
-        languageCode: selectedLanguage,
-        bookName: isBibleBatch ? undefined : selectedBook || undefined,
-        chapter: isBibleBatch ? "all" : selectedChapter,
-        version: Number(versionToSetActive),
-      });
-      if (response.data) {
-        addNotification({ content: response.data.message });
-        fetchExplanations();
-      }
-    } catch (err) {
-      if (err instanceof Error && err.message.includes("VERSION_MISMATCH")) {
-        setError(
-          "Error: Not all chapters in the selected scope have this version. No changes were made.",
-        );
-      } else {
-        setError("Failed to set active version.");
-      }
-      console.error(err);
-    } finally {
-      setSettingVersionActive(false);
-    }
-  };
-
-  const handleRefreshLanguages = async () => {
-    setRefreshingLanguages(true);
-    setError(null);
-    try {
-      const response = await api.admin.explanations[
-        "refresh-language-stats"
-      ].post({});
-      if (response.data?.success) {
-        addNotification({ content: "Language stats refreshed successfully." });
-      }
-    } catch (err) {
-      setError("Failed to refresh language stats.");
-      console.error(err);
-    } finally {
-      setRefreshingLanguages(false);
-    }
-  };
-
-  const columns: TableColumn<Explanation>[] = [
-    {
-      title: "ID",
-      property: "explanation_id",
-      className: styles.idColumn,
-      render: (exp) => (
-        <button
-          type="button"
-          onClick={() => setSelectedExplanation(exp)}
-          className={styles.clickableId}
-        >
-          {exp.explanation_id}
-        </button>
-      ),
-    },
-    {
-      title: "Type",
-      property: "type",
-      className: styles.typeColumn,
-      render: (exp) => <span className={styles.nowrapColumn}>{exp.type}</span>,
-    },
-    {
-      title: "Language",
-      property: "language_code",
-      className: styles.languageColumn,
-      render: (exp) => (
-        <span className={styles.nowrapColumn}>{exp.language_code}</span>
-      ),
-    },
-    {
-      title: "Explanation",
-      property: "explanation",
-      className: styles.explanationColumn,
-      render: (exp) => (
-        <span className={styles.nowrapColumn} title={exp.explanation}>
-          {exp.explanation}
-        </span>
-      ),
-    },
-    {
-      title: "Status",
-      property: "is_active",
-      className: styles.statusColumn,
-      render: (exp) => (
-        <div className={styles.statusContainer}>
-          {exp.is_active && <span className={styles.badgeActive}>Active</span>}
-          {exp.created_by_admin && (
-            <span className={styles.badgeDefault}>Default</span>
-          )}
-        </div>
-      ),
-    },
-    {
-      title: "Version",
-      property: "version",
-      className: styles.versionColumn,
-      render: (exp) => (
-        <span className={styles.nowrapColumn}>{exp.version}</span>
-      ),
-    },
-    {
-      title: "Created",
-      property: "created_at",
-      className: styles.createdColumn,
-      render: (exp) => (
-        <span className={styles.nowrapColumn}>
-          {new Date(exp.created_at).toLocaleDateString()}
-        </span>
-      ),
-    },
-  ];
+const ExplanationList = ({ place, words }: { place: Place; words: string }) => {
+  const [page, setPage] = useState(1);
+  const [opened, setOpened] = useState<Explanation | null>(null);
+  const list = useQuery({
+    queryKey: ["admin-explanations", place, page],
+    queryFn: () => getExplanations(place, page),
+    placeholderData: keepPreviousData,
+  });
+  const pages = list.data ? Math.ceil(list.data.total / PAGE) : null;
 
   return (
-    <div className={styles.container}>
-      <div className={styles.header}>
-        <h2>Explanations</h2>
-      </div>
-
-      {error && <div className={styles.error}>{error}</div>}
-
-      <div
-        style={{
-          marginBottom: "30px",
-          padding: "20px",
-          border: "1px solid #ccc",
-          borderRadius: "8px",
-        }}
-      >
-        <h3>Actions</h3>
-        <div style={{ marginBottom: "20px" }}>
-          <label
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              fontWeight: "bold",
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={isBibleBatch}
-              onChange={(e) => setIsBibleBatch(e.target.checked)}
-            />
-            Select for whole Bible
-          </label>
-        </div>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr 1fr 1fr",
-            gap: "20px",
-            marginBottom: "20px",
-          }}
-        >
-          <div>
-            <label
-              style={{
-                display: "block",
-                marginBottom: "8px",
-                fontWeight: "bold",
-              }}
-            >
-              Book:
-            </label>
-            <SelectDropdown.Root
-              open={bookDropdownOpen}
-              onOpenChange={setBookDropdownOpen}
-              onValueChange={(val) => setSelectedBook(val)}
-            >
-              <SelectDropdown.Trigger
-                disabled={isBibleBatch}
-                selectedBook={null}
-                selectedVerse={null}
-                defaultPlaceholder={selectedBookData?.n || "Select Book"}
-                icon={<ChevronDownIcon />}
-              />
-              <SelectDropdown.Content
-                align="start"
-                style={{
-                  width: "300px",
-                  maxHeight: "400px",
-                  overflowY: "auto",
-                }}
-              >
-                {testaments.map((book) => (
-                  <SelectDropdown.Item
-                    key={book.b}
-                    value={book.n}
-                    icon={<CheckIcon />}
-                  >
-                    {book.n} ({book.t})
-                  </SelectDropdown.Item>
-                ))}
-              </SelectDropdown.Content>
-            </SelectDropdown.Root>
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: "block",
-                marginBottom: "8px",
-                fontWeight: "bold",
-              }}
-            >
-              Chapter:
-            </label>
-            <SelectDropdown.Root
-              open={chapterDropdownOpen}
-              onOpenChange={setChapterDropdownOpen}
-              onValueChange={(val) => setSelectedChapter(Number(val) || "all")}
-            >
-              <SelectDropdown.Trigger
-                disabled={isBibleBatch || !selectedBook}
-                selectedBook={null}
-                selectedVerse={null}
-                defaultPlaceholder={
-                  selectedChapter === "all"
-                    ? "All Chapters"
-                    : `Chapter ${selectedChapter}`
-                }
-                icon={<ChevronDownIcon />}
-              />
-              <SelectDropdown.Content
-                align="start"
-                style={{
-                  width: "300px",
-                  maxHeight: "400px",
-                  overflowY: "auto",
-                }}
-              >
-                <SelectDropdown.Item value="all" icon={<CheckIcon />}>
-                  All Chapters
-                </SelectDropdown.Item>
-                {selectedBookData &&
-                  Array.from(
-                    { length: selectedBookData.c },
-                    (_, i) => i + 1,
-                  ).map((chapter) => (
-                    <SelectDropdown.Item
-                      key={chapter}
-                      value={String(chapter)}
-                      icon={<CheckIcon />}
-                    >
-                      Chapter {chapter}
-                    </SelectDropdown.Item>
-                  ))}
-              </SelectDropdown.Content>
-            </SelectDropdown.Root>
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: "block",
-                marginBottom: "8px",
-                fontWeight: "bold",
-              }}
-            >
-              Language:
-            </label>
-            <SelectDropdown.Root
-              open={languageDropdownOpen}
-              onOpenChange={setLanguageDropdownOpen}
-              onValueChange={(val) => setSelectedLanguage(val)}
-            >
-              <SelectDropdown.Trigger
-                selectedBook={null}
-                selectedVerse={null}
-                defaultPlaceholder={
-                  availableLanguages.find(
-                    (lang) => lang.code === selectedLanguage,
-                  )?.name || "Select Language"
-                }
-                icon={<ChevronDownIcon />}
-              />
-              <SelectDropdown.Content
-                align="start"
-                style={{
-                  width: "300px",
-                  maxHeight: "400px",
-                  overflowY: "auto",
-                }}
-              >
-                {availableLanguages.map((language) => (
-                  <SelectDropdown.Item
-                    key={language.code}
-                    value={language.code}
-                    icon={<CheckIcon />}
-                  >
-                    {language.name} ({language.nativeName})
-                  </SelectDropdown.Item>
-                ))}
-              </SelectDropdown.Content>
-            </SelectDropdown.Root>
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: "block",
-                marginBottom: "8px",
-                fontWeight: "bold",
-              }}
-            >
-              Bible Version (for Actions):
-            </label>
-            <SelectDropdown.Root
-              open={versionDropdownOpen}
-              onOpenChange={setVersionDropdownOpen}
-              onValueChange={(val) => setSelectedBibleVersion(val)}
-            >
-              <SelectDropdown.Trigger
-                selectedBook={null}
-                selectedVerse={null}
-                defaultPlaceholder={
-                  selectedVersionData?.value || "Select Version"
-                }
-                icon={<ChevronDownIcon />}
-              />
-              <SelectDropdown.Content
-                align="start"
-                style={{
-                  width: "300px",
-                  maxHeight: "400px",
-                  overflowY: "auto",
-                }}
-              >
-                {bibleVersions.map((version) => (
-                  <SelectDropdown.Item
-                    key={version.key}
-                    value={version.key}
-                    icon={<CheckIcon />}
-                  >
-                    {version.value}
-                  </SelectDropdown.Item>
-                ))}
-              </SelectDropdown.Content>
-            </SelectDropdown.Root>
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: "10px" }}>
-          <Button
-            variant="outlined"
-            style={{ color: "red", borderColor: "red" }}
-            onClick={() => setDeleteModalOpen(true)}
-            disabled={!isBibleBatch && !selectedBook}
-          >
-            Delete Inactive Explanations
-          </Button>
-          <Button
-            onClick={() => setPromptsModalOpen(true)}
-            disabled={!isBibleBatch && !selectedBook}
-          >
-            Set Default Prompts to Active
-          </Button>
-          <Button
-            onClick={() => setActiveModalOpen(true)}
-            disabled={!isBibleBatch && !selectedBook}
-          >
-            Set Active as Default
-          </Button>
-          <Button
-            onClick={handleRefreshLanguages}
-            loading={refreshingLanguages}
-          >
-            {refreshingLanguages ? "Refreshing..." : "Refresh Language Stats"}
-          </Button>
-        </div>
-        <div
-          style={{
-            marginTop: "20px",
-            display: "flex",
-            gap: "10px",
-            alignItems: "flex-end",
-          }}
-        >
-          <div style={{ width: "238px" }}>
-            <Input
-              placeholder="Enter version to set active"
-              value={versionToSetActive}
-              onChange={(e) => setVersionToSetActive(e.target.value)}
-            />
-          </div>
-          <Button
-            onClick={handleSetActiveVersion}
-            disabled={!versionToSetActive || settingVersionActive}
-            loading={settingVersionActive}
-          >
-            {settingVersionActive ? "Setting..." : "Set Active Version"}
-          </Button>
-        </div>
-      </div>
-
-      <div className={styles.container}>
-        <Table
-          columns={columns}
-          data={explanations}
-          isLoading={loadingExplanations}
-          zebra
-        />
-        <div className={styles.paginationControls}>
-          <Button
-            onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-            disabled={currentPage === 1}
-          >
+    <Part
+      title={words}
+      beside={list.data ? counted(list.data.total, "explanation") : undefined}
+    >
+      {page > 1 || (pages ?? 1) > 1 ? (
+        <nav aria-label="Pages" className={styles.pages}>
+          <AdminButton off={page === 1} onClick={() => setPage(page - 1)}>
             Previous
-          </Button>
-          <span>
-            Page {currentPage} of {Math.ceil(totalItems / itemsPerPage)}
-          </span>
-          <Button
-            onClick={() =>
-              setCurrentPage((prev) =>
-                Math.min(prev + 1, Math.ceil(totalItems / itemsPerPage)),
-              )
-            }
-            disabled={currentPage === Math.ceil(totalItems / itemsPerPage)}
+          </AdminButton>
+          <p aria-live="polite">
+            {pages === null ? `Page ${page}` : `Page ${page} of ${pages}`}
+          </p>
+          <AdminButton
+            off={pages === null || page >= pages}
+            onClick={() => setPage(page + 1)}
           >
             Next
-          </Button>
-        </div>
+          </AdminButton>
+        </nav>
+      ) : null}
+      <Listing
+        what="the explanations"
+        empty="There are no explanations here."
+        items={list.data?.explanations}
+        failed={list.isError}
+        onRetry={list.refetch}
+      >
+        {(explanations) => (
+          <ExplanationTable explanations={explanations} onOpen={setOpened} />
+        )}
+      </Listing>
+      {opened ? (
+        <Details explanation={opened} onClose={() => setOpened(null)} />
+      ) : null}
+    </Part>
+  );
+};
+
+interface ActionsProps {
+  place: Place | null;
+  words: string;
+  attempt: Attempt;
+  onTried: () => void;
+}
+
+const Actions = ({ place, words, attempt, onTried }: ActionsProps) => {
+  const [asking, setAsking] = useState<Action | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [written, setWritten] = useState("");
+  const version = Number(written);
+  const off = saving || !place;
+  const versionOff = off || !Number.isInteger(version) || version < 1;
+
+  const act = async ({ send, done, failed }: Action, where: Place) => {
+    setAsking(null);
+    setSaving(true);
+    await attempt(() => send(where), { done, failed });
+    setSaving(false);
+    onTried();
+  };
+
+  const askForVersion = (event: FormEvent) => {
+    event.preventDefault();
+    if (!versionOff) setAsking(settingVersion(version));
+  };
+
+  return (
+    <Part title="Actions">
+      <div className={parts.several}>
+        {ACTIONS.map((action) => (
+          <AdminButton
+            key={action.name}
+            kind={action.kind}
+            off={off}
+            onClick={() => setAsking(action)}
+          >
+            {action.name}
+          </AdminButton>
+        ))}
       </div>
+      <form
+        className={`${parts.inline} ${styles.version}`}
+        onSubmit={askForVersion}
+      >
+        <Field label="Version">
+          <input
+            type="number"
+            min={1}
+            value={written}
+            onChange={({ target }) => setWritten(target.value)}
+          />
+        </Field>
+        <AdminButton type="submit" off={versionOff}>
+          Set Active Version
+        </AdminButton>
+      </form>
+      {asking && place ? (
+        <Question
+          title={asking.question}
+          onClose={() => setAsking(null)}
+          answers={
+            <>
+              <AdminButton onClick={() => setAsking(null)}>Cancel</AdminButton>
+              <AdminButton
+                kind={asking.kind ?? "main"}
+                onClick={() => act(asking, place)}
+              >
+                {asking.answer}
+              </AdminButton>
+            </>
+          }
+        >
+          <p>{words}.</p>
+          <p>{asking.about}</p>
+        </Question>
+      ) : null}
+    </Part>
+  );
+};
 
-      <ExplanationDetailModal
-        explanation={selectedExplanation}
-        onClose={() => setSelectedExplanation(null)}
+export const Explanations = () => {
+  const { attempt, ...told } = useOutcome();
+  const [book, setBook] = useState("");
+  const [chapter, setChapter] = useState(ALL);
+  const [chosen, setChosen] = useState(FIRST_LANGUAGE);
+  const [tried, setTried] = useState(0);
+  const languages = useQuery({
+    queryKey: LANGUAGES_KEY,
+    queryFn: getLanguages,
+  });
+  const { saving, change } = useChange(attempt, LANGUAGES_KEY);
+
+  const language =
+    languages.data?.find(({ language_code }) => language_code === chosen) ??
+    languages.data?.find(({ language_code }) => /^en\b/.test(language_code)) ??
+    languages.data?.[0];
+  const place = book && language ? placeFrom(book, chapter, language) : null;
+  const words = language ? wordsFor(book, chapter, language) : "";
+
+  const refresh = () =>
+    change(refreshLanguageStats, {
+      done: "The language stats were refreshed.",
+      failed: refusedOr(
+        "The language stats were not refreshed. Try again.",
+        "We couldn’t confirm that the language stats were refreshed. Try again.",
+      ),
+    });
+
+  return (
+    <SectionPage title={nameOf("explanations")}>
+      <FollowedOutcome {...told} />
+      <Part title="Which Explanations">
+        <Listing
+          what="the languages"
+          empty="No language has explanations yet."
+          items={languages.data}
+          failed={languages.isError}
+          onRetry={languages.refetch}
+        >
+          {(all) => (
+            <div className={`${parts.numbers} ${parts.narrow}`}>
+              <Field label="Book">
+                <select
+                  value={book}
+                  onChange={({ target }) => {
+                    setBook(target.value);
+                    setChapter(ALL);
+                  }}
+                >
+                  <option value="" disabled>
+                    Choose a book
+                  </option>
+                  <option>{WHOLE_BIBLE}</option>
+                  {testaments.map(({ b, n }) => (
+                    <option key={b}>{n}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Chapter">
+                <select
+                  value={chapter}
+                  onChange={({ target }) => setChapter(target.value)}
+                >
+                  <option value={ALL}>All Chapters</option>
+                  {chaptersOf(book).map((number) => (
+                    <option key={number} value={number}>
+                      Chapter {number}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Language">
+                <select
+                  value={language?.language_code}
+                  onChange={({ target }) => setChosen(target.value)}
+                >
+                  {all.map(({ language_code, name, native_name }) => (
+                    <option key={language_code} value={language_code}>
+                      {name} ({native_name})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          )}
+        </Listing>
+        {book ? null : (
+          <p className={parts.note}>Choose a book, or the whole Bible.</p>
+        )}
+        <div className={parts.several}>
+          <AdminButton off={saving} onClick={refresh}>
+            Refresh Language Stats
+          </AdminButton>
+        </div>
+      </Part>
+      <Actions
+        place={place}
+        words={words}
+        attempt={attempt}
+        onTried={() => setTried(tried + 1)}
       />
-
-      <Dialog
-        open={deleteModalOpen}
-        onOpenChange={setDeleteModalOpen}
-        maxWidth="600px"
-      >
-        <Dialog.Content>
-          <Dialog.Head>Confirm Deletion</Dialog.Head>
-          <Dialog.Description>
-            Are you sure you want to delete all inactive explanations based on
-            the selected criteria? This action cannot be undone.
-          </Dialog.Description>
-          <Dialog.Footer>
-            <Button
-              onClick={() => setDeleteModalOpen(false)}
-              variant="outlined"
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleDelete}
-              loading={deleting}
-              variant="outlined"
-              style={{ color: "red", borderColor: "red" }}
-            >
-              {deleting ? "Deleting..." : "Confirm"}
-            </Button>
-          </Dialog.Footer>
-        </Dialog.Content>
-      </Dialog>
-
-      <Dialog
-        open={promptsModalOpen}
-        onOpenChange={setPromptsModalOpen}
-        maxWidth="600px"
-      >
-        <Dialog.Content>
-          <Dialog.Head>Confirm Action</Dialog.Head>
-          <Dialog.Description>
-            Are you sure you want to set the default prompts to active for the
-            selected criteria?
-          </Dialog.Description>
-          <Dialog.Footer>
-            <Button
-              onClick={() => setPromptsModalOpen(false)}
-              variant="outlined"
-            >
-              Cancel
-            </Button>
-            <Button onClick={handleSetDefaultPrompts} loading={settingPrompts}>
-              {settingPrompts ? "Setting..." : "Confirm"}
-            </Button>
-          </Dialog.Footer>
-        </Dialog.Content>
-      </Dialog>
-
-      <Dialog
-        open={activeModalOpen}
-        onOpenChange={setActiveModalOpen}
-        maxWidth="600px"
-      >
-        <Dialog.Content>
-          <Dialog.Head>Confirm Action</Dialog.Head>
-          <Dialog.Description>
-            Are you sure you want to set the currently active explanations as
-            the new default for the selected criteria? This will replace the old
-            default.
-          </Dialog.Description>
-          <Dialog.Footer>
-            <Button
-              onClick={() => setActiveModalOpen(false)}
-              variant="outlined"
-            >
-              Cancel
-            </Button>
-            <Button onClick={handleSetActiveAsDefault} loading={settingActive}>
-              {settingActive ? "Setting..." : "Confirm"}
-            </Button>
-          </Dialog.Footer>
-        </Dialog.Content>
-      </Dialog>
-    </div>
+      {place ? (
+        <ExplanationList
+          key={`${words} ${tried}`}
+          place={place}
+          words={words}
+        />
+      ) : null}
+    </SectionPage>
   );
 };

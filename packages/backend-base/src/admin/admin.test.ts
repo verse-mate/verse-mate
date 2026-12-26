@@ -1,4 +1,13 @@
-import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  spyOn,
+} from "bun:test";
+import ExplanationTypeEnum from "database/src/models/public/ExplanationTypeEnum";
 import PromptStatusEnum from "database/src/models/public/PromptStatusEnum";
 import { Elysia } from "elysia";
 
@@ -162,6 +171,168 @@ describe("Admin Plugin", () => {
 
       expect(error).toBeTruthy();
       expect(status).toBe(403);
+    });
+  });
+
+  describe("The explanation readers see", () => {
+    const LANGUAGE = "zz-Shown";
+    const { summary, byline } = ExplanationTypeEnum;
+    const db = () => Backend.store.db.getOrCreateConnection();
+    let chapters: number[];
+
+    const write = (
+      rows: {
+        chapter: number;
+        type?: ExplanationTypeEnum;
+        version: number;
+        active?: boolean;
+        byDefault?: boolean;
+      }[],
+    ) =>
+      db()
+        .insertInto("explanations")
+        .values(
+          rows.map(({ chapter, type, version, active, byDefault }) => ({
+            chapter_id: chapters[chapter - 1],
+            type: type ?? summary,
+            explanation: "which one is shown",
+            version,
+            is_active: active ?? false,
+            created_by_admin: byDefault ?? false,
+            language_code: LANGUAGE,
+          })),
+        )
+        .execute();
+
+    const shown = async () => {
+      const rows = await db()
+        .selectFrom("explanations")
+        .select(["chapter_id", "type", "version"])
+        .where("language_code", "=", LANGUAGE)
+        .where("is_active", "=", true)
+        .execute();
+      return rows
+        .map(
+          ({ chapter_id, type, version }) =>
+            `${chapters.indexOf(chapter_id) + 1} ${type} ${version}`,
+        )
+        .sort();
+    };
+
+    const change = (what: string, more: object = {}) =>
+      (testClient.admin.explanations as any)[what].post(
+        {
+          isBibleBatch: false,
+          languageCode: LANGUAGE,
+          bookName: "Ruth",
+          chapter: "all",
+          ...more,
+        },
+        { headers: { authorization: `Bearer ${adminUser.accessToken}` } },
+      );
+
+    const clear = () =>
+      db()
+        .deleteFrom("explanations")
+        .where("language_code", "=", LANGUAGE)
+        .execute();
+
+    beforeAll(async () => {
+      const rows = await db()
+        .selectFrom("chapters")
+        .innerJoin("books", "books.book_id", "chapters.book_id")
+        .select("chapter_id")
+        .where("books.name", "=", "Ruth")
+        .orderBy("chapter_number")
+        .execute();
+      chapters = rows.map(({ chapter_id }) => chapter_id);
+    });
+
+    beforeEach(clear);
+    afterAll(clear);
+
+    it("becomes the version chosen, in every chapter chosen", async () => {
+      await write([
+        { chapter: 1, version: 1, active: true },
+        { chapter: 1, version: 2 },
+        { chapter: 1, type: byline, version: 1 },
+        { chapter: 2, version: 2 },
+        { chapter: 2, version: 3, active: true },
+      ]);
+
+      const { data } = await change("set-specific-version-active", {
+        version: 2,
+      });
+
+      expect(data.updatedCount).toBe(2);
+      expect(await shown()).toEqual(["1 summary 2", "2 summary 2"]);
+    });
+
+    it("stays as it was everywhere when one would have no such version", async () => {
+      await write([
+        { chapter: 1, version: 1, active: true },
+        { chapter: 1, version: 2 },
+        { chapter: 1, type: byline, version: 1, active: true },
+        { chapter: 2, version: 1, active: true },
+        { chapter: 2, version: 2 },
+      ]);
+
+      const { status } = await change("set-specific-version-active", {
+        version: 2,
+      });
+
+      expect(status).toBe(409);
+      expect(await shown()).toEqual([
+        "1 byline 1",
+        "1 summary 1",
+        "2 summary 1",
+      ]);
+    });
+
+    it("is made the default, and a default with nothing shown beside it stays", async () => {
+      await write([
+        { chapter: 1, version: 1, byDefault: true },
+        { chapter: 1, version: 2, active: true },
+        { chapter: 2, version: 1, byDefault: true },
+      ]);
+
+      const { data } = await change("set-active-as-default");
+
+      expect(data.promotedCount).toBe(1);
+      const defaults = await db()
+        .selectFrom("explanations")
+        .select(["chapter_id", "version"])
+        .where("language_code", "=", LANGUAGE)
+        .where("created_by_admin", "=", true)
+        .orderBy("chapter_id")
+        .execute();
+      expect(
+        defaults.map((one) => [
+          chapters.indexOf(one.chapter_id) + 1,
+          one.version,
+        ]),
+      ).toEqual([
+        [1, 2],
+        [2, 1],
+      ]);
+    });
+
+    it("becomes the default, and stays where there is no default", async () => {
+      await write([
+        { chapter: 1, version: 1, byDefault: true },
+        { chapter: 1, version: 2, active: true },
+        { chapter: 1, type: byline, version: 2, active: true },
+        { chapter: 2, version: 2, active: true },
+      ]);
+
+      const { data } = await change("set-defaults-active");
+
+      expect(data.activatedCount).toBe(1);
+      expect(await shown()).toEqual([
+        "1 byline 2",
+        "1 summary 1",
+        "2 summary 2",
+      ]);
     });
   });
 
