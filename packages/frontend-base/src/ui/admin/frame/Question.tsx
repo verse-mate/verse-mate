@@ -2,6 +2,7 @@ import { Title } from "@radix-ui/react-dialog";
 import { type ReactNode, useRef } from "react";
 import { Dialog } from "../../Dialog";
 import { SessionEnded } from "./SessionEnded";
+import { nothingHasFocus } from "./focus";
 import styles from "./parts.module.css";
 
 export interface QuestionProps {
@@ -12,9 +13,6 @@ export interface QuestionProps {
   saving?: boolean;
   children: ReactNode;
 }
-
-const nothingHasFocus = () =>
-  !document.activeElement || document.activeElement === document.body;
 
 export function Question({
   title,

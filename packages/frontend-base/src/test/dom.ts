@@ -69,7 +69,12 @@ export function newTab(): Tab {
   };
 }
 
-export type Answer = (path: string, init?: RequestInit) => Response | undefined;
+type Answered = Response | undefined;
+
+export type Answer = (
+  path: string,
+  init?: RequestInit,
+) => Answered | Promise<Answered>;
 
 const network = spyOn(globalThis, "fetch");
 
@@ -81,7 +86,7 @@ export function apiAnswers(answer: Answer) {
     const { pathname, search } = new URL(
       input instanceof Request ? input.url : input,
     );
-    const response = answer(pathname + search, init);
+    const response = await answer(pathname + search, init);
     if (!response) throw new Error(`Nothing answers ${pathname}${search}`);
     return response;
   }) as unknown as typeof fetch);
