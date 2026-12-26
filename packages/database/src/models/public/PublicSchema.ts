@@ -41,6 +41,8 @@ import type { default as CoachRotatingClassesTable } from "./CoachRotatingClasse
 import type { default as CoachSessionAssetsTable } from "./CoachSessionAssets";
 import type { default as CoachUploadsTable } from "./CoachUploads";
 import type { default as CoachZoomLinksTable } from "./CoachZoomLinks";
+import type { default as CommentStopsTable } from "./CommentStops";
+import type { default as CommentsTable } from "./Comments";
 import type { default as ConversationsTable } from "./Conversations";
 import type { default as DailyVerseHistoryTable } from "./DailyVerseHistory";
 import type { default as DailyVerseTagsTable } from "./DailyVerseTags";
@@ -56,6 +58,7 @@ import type { default as FavoritesTable } from "./Favorites";
 import type { default as FeatureFlagOverridesTable } from "./FeatureFlagOverrides";
 import type { default as FeatureFlagsTable } from "./FeatureFlags";
 import type { default as GenresTable } from "./Genres";
+import type { default as HiddenProfilesTable } from "./HiddenProfiles";
 import type { default as HighlightThemesTable } from "./HighlightThemes";
 import type { default as JesusCollectionEntriesTable } from "./JesusCollectionEntries";
 import type { default as JesusCollectionEventsTable } from "./JesusCollectionEvents";
@@ -82,6 +85,9 @@ import type { default as KyselyMigrationLockTable } from "./KyselyMigrationLock"
 import type { default as LemmaTranslationsTable } from "./LemmaTranslations";
 import type { default as LemmasTable } from "./Lemmas";
 import type { default as MessagesTable } from "./Messages";
+import type { default as ModerationDecisionsTable } from "./ModerationDecisions";
+import type { default as ModerationItemsTable } from "./ModerationItems";
+import type { default as ModerationReportsTable } from "./ModerationReports";
 import type { default as NotesTable } from "./Notes";
 import type { default as NotificationBroadcastsTable } from "./NotificationBroadcasts";
 import type { default as PromptsTable } from "./Prompts";
@@ -98,6 +104,7 @@ import type { default as StudyTranslationsTable } from "./StudyTranslations";
 import type { default as SubtitlesTable } from "./Subtitles";
 import type { default as SupportConversationsTable } from "./SupportConversations";
 import type { default as SupportMessagesTable } from "./SupportMessages";
+import type { default as TermsAgreementsTable } from "./TermsAgreements";
 import type { default as TopicExplanationsTable } from "./TopicExplanations";
 import type { default as TopicReferencesTable } from "./TopicReferences";
 import type { default as TopicTranslationsTable } from "./TopicTranslations";
@@ -105,6 +112,7 @@ import type { default as TopicsTable } from "./Topics";
 import type { default as TranslationJobsTable } from "./TranslationJobs";
 import type { default as TranslationTemplatesTable } from "./TranslationTemplates";
 import type { default as UserTable } from "./User";
+import type { default as UserBlocksTable } from "./UserBlocks";
 import type { default as UserChapterActivityTable } from "./UserChapterActivity";
 import type { default as UserProgressTable } from "./UserProgress";
 import type { default as UserPromptTemplatesTable } from "./UserPromptTemplates";
@@ -347,4 +355,20 @@ export default interface PublicSchema {
   feature_flags: FeatureFlagsTable;
 
   feature_flag_overrides: FeatureFlagOverridesTable;
+
+  comments: CommentsTable;
+
+  moderation_items: ModerationItemsTable;
+
+  moderation_decisions: ModerationDecisionsTable;
+
+  moderation_reports: ModerationReportsTable;
+
+  user_blocks: UserBlocksTable;
+
+  terms_agreements: TermsAgreementsTable;
+
+  comment_stops: CommentStopsTable;
+
+  hidden_profiles: HiddenProfilesTable;
 }
