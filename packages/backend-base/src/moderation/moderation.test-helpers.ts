@@ -1,10 +1,12 @@
 import { faker } from "@faker-js/faker";
+import { contractApp } from "../contract/contract-app";
 import shared from "../shared/shared.plugin";
 import type { CheckResult } from "./check/comment-check";
 import {
   type CommentAudience,
   setCommentAudience,
 } from "./comments/comment-audience";
+import { visibleTo } from "./comments/comment-visibility";
 import type { ModerationJobs } from "./moderation.jobs";
 import { TERMS_VERSION } from "./moderation.rules";
 
@@ -50,6 +52,81 @@ export async function forgetPeople() {
   await conn.deleteFrom("user").where("id", "in", people).execute();
   people = [];
 }
+
+const PASSWORD = "Moderation1234";
+const app = contractApp();
+
+async function request(
+  method: string,
+  path: string,
+  { token, body }: { token?: string; body?: unknown } = {},
+) {
+  const response = await app.handle(
+    new Request(`http://localhost${path}`, {
+      method,
+      headers: {
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    }),
+  );
+  return { status: response.status, body: (await response.json()) as any };
+}
+
+export const signedOut = (method: string, path: string, body?: unknown) =>
+  request(method, path, { body });
+
+export async function signedIn(fields: Parameters<typeof person>[0] = {}) {
+  const row = await person({
+    ...fields,
+    password: await Bun.password.hash(PASSWORD, {
+      algorithm: "bcrypt",
+      cost: 4,
+    }),
+  });
+  const login = await request("POST", "/auth/login", {
+    body: { email: row.email, password: PASSWORD },
+  });
+  const token = login.body.accessToken as string;
+  if (!token) throw new Error("login failed");
+  return {
+    ...row,
+    call: (method: string, path: string, body?: unknown) =>
+      request(method, path, { token, body }),
+  };
+}
+
+export async function published(
+  author: { id: string },
+  body = "words",
+  fields: { agoMs?: number } = {},
+) {
+  const at = new Date(Date.now() - (fields.agoMs ?? 0));
+  const { id } = await conn
+    .insertInto("comments")
+    .values({
+      author_id: author.id,
+      body,
+      state: "published",
+      created_at: at,
+      published_at: at,
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  return id;
+}
+
+export const seenBy = async (viewer: { id: string }) => {
+  const rows = await conn
+    .selectFrom("comments")
+    .select("id")
+    .where(visibleTo(viewer.id))
+    .where("author_id", "in", people)
+    .orderBy("created_at")
+    .execute();
+  return rows.map(({ id }) => id);
+};
 
 export async function agree(userId: string, version = TERMS_VERSION) {
   await conn

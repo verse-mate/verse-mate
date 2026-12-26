@@ -1,7 +1,7 @@
 import type { Comments } from "database/src/models/public/Comments";
 import type { db } from "../../shared/shared.plugin";
 import { type CheckResult, CommentCheck } from "../check/comment-check";
-import { openCheckedItem } from "../items/open-item";
+import { openCheckedItem } from "../items/moderation-items";
 import type { Conn } from "../moderation.db";
 import { type ModerationJobs, moderationJobs } from "../moderation.jobs";
 import { WAIT_LIMIT_MS } from "../moderation.rules";

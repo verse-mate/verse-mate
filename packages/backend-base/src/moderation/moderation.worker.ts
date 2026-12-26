@@ -1,6 +1,7 @@
 import { DelayedError, Worker } from "bullmq";
 import { db as Database } from "database";
 import bullmqRedisConnection from "../shared/bullmq-redis";
+import redisClient from "../shared/redis-client";
 import type { CommentCheck } from "./check/comment-check";
 import { WaitingComments } from "./comments/waiting-comments";
 import type { ModerationJobs } from "./moderation.jobs";
@@ -11,6 +12,7 @@ import {
   pauseBefore,
   pauseByAge,
 } from "./moderation.queue";
+import { ReportsService } from "./reports/reports.service";
 
 export interface ModerationJob {
   name: ModerationJobName;
@@ -26,10 +28,12 @@ export async function runModerationJob(
   token?: string,
   parts: Parts = {},
 ): Promise<void> {
-  if (job.name !== "check-comment" || !job.data.id) return;
-  const answer = await new WaitingComments(Database, parts).checkAgain(
-    job.data.id,
-  );
+  const { id } = job.data;
+  if (!id) return;
+  if (job.name === "check-report")
+    return new ReportsService(Database, redisClient, parts).checkReported(id);
+  if (job.name !== "check-comment") return;
+  const answer = await new WaitingComments(Database, parts).checkAgain(id);
   if (answer === "settled") return;
   await job.moveToDelayed(
     Date.now() + pauseByAge(Date.now() - job.timestamp),

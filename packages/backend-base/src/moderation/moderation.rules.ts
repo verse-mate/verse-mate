@@ -12,6 +12,22 @@ export const RULES = [
 
 export type Rule = (typeof RULES)[number];
 
+export const COMMENT_REPORT_REASONS = [
+  "insult",
+  "hatred",
+  "sexual",
+  "violence",
+  "spam",
+  "worried",
+  "other",
+] as const;
+
+export type CommentReportReason = (typeof COMMENT_REPORT_REASONS)[number];
+
+export const PERSON_REPORT_REASONS = ["name", "picture", "behavior"] as const;
+
+export type PersonReportReason = (typeof PERSON_REPORT_REASONS)[number];
+
 export const TERMS_VERSION = 1;
 export const COMMENT_MAX_LENGTH = 1000;
 export const NOTE_MAX_LENGTH = 500;
