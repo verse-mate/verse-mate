@@ -35,7 +35,7 @@ function job(name: ModerationJob["name"], id: string, agoMs = 0) {
 async function waitingComment() {
   const ana = await writer();
   conversationOf(ana);
-  const { id } = await conn
+  const { id } = await conn()
     .insertInto("comments")
     .values({ author_id: ana.id, body: "words", state: "waiting" })
     .returning("id")

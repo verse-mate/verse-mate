@@ -62,7 +62,7 @@ async function secondCheck(
 }
 
 const reportsOn = (subject: { id: string }) =>
-  conn
+  conn()
     .selectFrom("moderation_reports")
     .select(["reporter_id", "reason", "note", "item_id"])
     .where("subject_id", "=", subject.id)
@@ -70,18 +70,18 @@ const reportsOn = (subject: { id: string }) =>
     .execute();
 
 const decided = async (comment: string, decision: "keep" | "publish") => {
-  await conn
+  await conn()
     .updateTable("comments")
     .set({ approved_at: new Date() })
     .where("id", "=", comment)
     .execute();
-  const item = await conn
+  const item = await conn()
     .updateTable("moderation_items")
     .set({ decided_at: new Date() })
     .where("comment_id", "=", comment)
     .returning("id")
     .executeTakeFirstOrThrow();
-  await conn
+  await conn()
     .insertInto("moderation_decisions")
     .values({ item_id: item.id, decision })
     .execute();
@@ -271,7 +271,7 @@ describe("reporting a comment", () => {
     const { ana, bruno, clara } = await three();
     const stranger = await signedIn();
     const comment = await published(bruno);
-    const refused = await conn
+    const refused = await conn()
       .insertInto("comments")
       .values({ author_id: clara.id, body: "words", state: "refused" })
       .returning("id")
@@ -427,7 +427,7 @@ describe("blocking a person", () => {
   it("does not give back the name or picture staff hid", async () => {
     const { ana, bruno } = await three();
     await ana.call("PUT", `/people/${bruno.id}/block`);
-    await conn
+    await conn()
       .insertInto("hidden_profiles")
       .values({ user_id: bruno.id })
       .execute();
@@ -502,7 +502,7 @@ describe("the terms and the offer of help", () => {
       ).toBe(200);
 
     expect(
-      await conn
+      await conn()
         .selectFrom("terms_agreements")
         .select("version")
         .where("user_id", "=", ana.id)
@@ -512,7 +512,7 @@ describe("the terms and the offer of help", () => {
 
   it("gives a late offer of help until the app says it was shown", async () => {
     const [ana, bruno] = [await signedIn(), await signedIn()];
-    const { id } = await conn
+    const { id } = await conn()
       .insertInto("comments")
       .values({
         author_id: ana.id,

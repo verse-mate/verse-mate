@@ -58,7 +58,7 @@ const since = new Date(0);
 beforeEach(async () => {
   posts = [];
   slackIsUp = true;
-  await conn
+  await conn()
     .updateTable("moderation_items")
     .set({ reminded_at: since })
     .where("reminded_at", "is", null)
@@ -89,7 +89,7 @@ async function item(
   const { opened = 0, decided, subject, ...rest } = fields;
   const about =
     subject ?? (await person({ firstName: "Marcus", lastName: "Bell" }));
-  const { id } = await conn
+  const { id } = await conn()
     .insertInto("moderation_items")
     .values({
       kind: "refused",
@@ -202,7 +202,7 @@ describe("the regular upkeep", () => {
   it("ends a comment waiting for a day as not sent, and queues the others again", async () => {
     const ana = await writer();
     const waiting = (ms: number) =>
-      conn
+      conn()
         .insertInto("comments")
         .values({
           author_id: ana.id,
@@ -249,7 +249,7 @@ describe("the regular upkeep", () => {
       [id, comment, "insult"],
       [pictured.id, null, "picture"],
     ] as const)
-      await conn
+      await conn()
         .insertInto("moderation_reports")
         .values({
           item_id,
@@ -264,11 +264,11 @@ describe("the regular upkeep", () => {
       [id, "keep", true],
       [pictured.id, "hide", null],
     ] as const)
-      await conn
+      await conn()
         .insertInto("moderation_decisions")
         .values({ item_id, decision, wrote, decided_by: grace.id })
         .execute();
-    await conn
+    await conn()
       .insertInto("hidden_profiles")
       .values({ user_id: bruno.id, item_id: pictured.id })
       .execute();
@@ -302,14 +302,14 @@ describe("the regular upkeep", () => {
     expect(await seenBy(clara)).toEqual([comment]);
     expect(await seenBy(ana)).toEqual([]);
     expect(
-      await conn
+      await conn()
         .selectFrom("moderation_reports")
         .select(["item_id", "comment_id", "note"])
         .where("reporter_id", "=", ana.id)
         .execute(),
     ).toEqual([{ item_id: null, comment_id: comment, note: null }]);
     expect(
-      await conn
+      await conn()
         .selectFrom("hidden_profiles")
         .select("item_id")
         .where("user_id", "=", bruno.id)

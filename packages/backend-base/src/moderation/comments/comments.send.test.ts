@@ -41,7 +41,7 @@ const answer = (sending: Promise<unknown>) =>
   );
 
 const seenBy = async (viewerId: string, authorId: string) => {
-  const rows = await conn
+  const rows = await conn()
     .selectFrom("comments")
     .select("body")
     .where("author_id", "=", authorId)
