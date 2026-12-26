@@ -87,7 +87,7 @@ const Row = ({ audio, saving, onRegenerate, onDelete }: RowProps) => {
         <td>{STATUS[audio.status]}</td>
         <td className={parts.number}>{lengthOf(audio)}</td>
         <td>
-          <div className={styles.actions}>
+          <div className={parts.actions}>
             <AdminButton
               kind="link"
               off={saving}

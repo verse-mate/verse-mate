@@ -6,7 +6,6 @@ const ADMIN = "packages/frontend-base/src/ui/admin";
 const STILL_TO_MOVE = [
   "AutoHighlights",
   "BatchOperations",
-  "DailyVerses",
   "Explanations",
   "Playground",
   "PromptManagement",
