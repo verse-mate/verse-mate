@@ -26,6 +26,11 @@ interface Told {
   success?: ReactNode;
 }
 
+interface Said {
+  error?: string;
+  success?: string;
+}
+
 export function Outcome({ error, success }: Told) {
   return (
     <>
@@ -50,13 +55,29 @@ interface Sentences<T> {
   failed: string | ((error: unknown) => string);
 }
 
+const NO_ANSWER_FROM_US = 502;
+
+const wasRefused = (error: unknown) => {
+  const { status } = error as { status?: number };
+  return status !== undefined && status < NO_ANSWER_FROM_US;
+};
+
+export const refusedOr =
+  (refused: string, unsure: string) => (error: unknown) =>
+    wasRefused(error) ? refused : unsure;
+
+const and = (said: string | undefined, more: string | undefined) =>
+  [said, more].filter(Boolean).join(" ");
+
 const refusalOf = (result: unknown) =>
   result && typeof result === "object" && "error" in result
     ? result.error
     : null;
 
+export type Attempt = ReturnType<typeof useOutcome>["attempt"];
+
 export function useOutcome() {
-  const [told, setTold] = useState<Told>({});
+  const [told, setTold] = useState<Said>({});
 
   const attempt = useCallback(
     async <T,>(action: () => Promise<T>, { done, failed }: Sentences<T>) => {
@@ -65,14 +86,12 @@ export function useOutcome() {
         const result = await action();
         const refusal = refusalOf(result);
         if (refusal) throw refusal;
-        setTold({
-          success: typeof done === "function" ? done(result) : done,
-        });
+        const sentence = typeof done === "function" ? done(result) : done;
+        setTold((said) => ({ ...said, success: and(said.success, sentence) }));
         return true;
       } catch (error) {
-        setTold({
-          error: typeof failed === "function" ? failed(error) : failed,
-        });
+        const sentence = typeof failed === "function" ? failed(error) : failed;
+        setTold((said) => ({ ...said, error: and(said.error, sentence) }));
         return false;
       }
     },

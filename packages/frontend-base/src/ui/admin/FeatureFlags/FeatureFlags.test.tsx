@@ -40,36 +40,57 @@ function aBackend(...flags: AdminFlag[]) {
     flags: flags.length ? flags : [aFlag("reading-plans")],
     pins: {} as Record<string, AdminPin[]>,
     refuses: {} as Record<string, number>,
+    holds: {} as Record<string, Promise<void>>,
     sent: [] as string[],
+    answer(method: string, path: string, init?: RequestInit) {
+      const [, , , key, , userId] = path.split("/");
+      if (path === "/admin/features") return Response.json(backend.flags);
+      if (!path.startsWith("/admin/features/")) return undefined;
+      if (method === "GET") return Response.json(backend.pins[key] ?? []);
+      if (userId)
+        backend.pins[key] = backend.pins[key].filter(
+          ({ user_id }) => user_id !== userId,
+        );
+      else if (method === "DELETE")
+        backend.flags = backend.flags.filter((flag) => flag.key !== key);
+      else if (!path.endsWith("/overrides"))
+        backend.flags = backend.flags.map((flag) =>
+          flag.key === key
+            ? { ...flag, ...JSON.parse(String(init?.body)) }
+            : flag,
+        );
+      return Response.json({ success: true });
+    },
   };
-  apiAnswers((path, init) => {
+  apiAnswers(async (path, init) => {
     const method = init?.method ?? "GET";
-    const [, , , key, , userId] = path.split("/");
     const refusal = backend.refuses[`${method} ${path}`];
     if (method !== "GET")
       backend.sent.push([method, path, init?.body].filter(Boolean).join(" "));
-    if (refusal) return refused(refusal);
-    if (path === "/admin/features") return Response.json(backend.flags);
-    if (!path.startsWith("/admin/features/")) return undefined;
-    if (method === "GET") return Response.json(backend.pins[key] ?? []);
-    if (userId)
-      backend.pins[key] = backend.pins[key].filter(
-        ({ user_id }) => user_id !== userId,
-      );
-    else if (method === "DELETE")
-      backend.flags = backend.flags.filter((flag) => flag.key !== key);
-    else if (!path.endsWith("/overrides"))
-      backend.flags = backend.flags.map((flag) =>
-        flag.key === key
-          ? { ...flag, ...JSON.parse(String(init?.body)) }
-          : flag,
-      );
-    return Response.json({ success: true });
+    await backend.holds[`${method} ${path}`];
+    if (refusal && refusal < 502) return refused(refusal);
+    const answer = backend.answer(method, path, init);
+    return refusal ? refused(refusal) : answer;
   });
   return backend;
 }
-
 const open = () => openSection("/admin/feature-flags", <FeatureFlags />);
+
+const FLAG = "/admin/features/reading-plans";
+
+const held = () => {
+  let release = () => {};
+  const until = new Promise<void>((done) => {
+    release = done;
+  });
+  return { until, release };
+};
+
+const everyone = (flag: ReturnType<typeof within>) =>
+  flag.getByRole("switch", { name: "On for everyone" });
+
+const press = (flag: ReturnType<typeof within>, name: string) =>
+  userEvent.click(flag.getByRole("button", { name }));
 
 const flagOf = async (key: string) =>
   within(await screen.findByRole("region", { name: key }));
@@ -235,5 +256,167 @@ describe("Feature Flags", () => {
     open();
 
     await screen.findByText("Could not load the flags.");
+  });
+
+  it("sends what each control says, and nothing else", async () => {
+    const backend = aBackend(aFlag("reading-plans", { enabled: true }));
+    open();
+    const flag = await flagOf("reading-plans");
+
+    await userEvent.click(everyone(flag));
+    await retype(flag.getByLabelText("Description"), "Plans with friends");
+    await press(flag, "Save Description");
+    for (const name of ["Pin On", "Pin Off"]) {
+      await userEvent.type(
+        flag.getByLabelText("Account email"),
+        " dana@example.test ",
+      );
+      await press(flag, name);
+      await waitFor(() =>
+        expect(told("status").join()).toStartWith("dana@example.test was pin"),
+      );
+    }
+
+    expect(backend.sent).toEqual([
+      `PUT ${FLAG} {"enabled":false}`,
+      `PUT ${FLAG} {"description":"Plans with friends"}`,
+      `PUT ${FLAG}/overrides {"email":"dana@example.test","enabled":true}`,
+      `PUT ${FLAG}/overrides {"email":"dana@example.test","enabled":false}`,
+    ]);
+  });
+
+  it("keeps what was typed when saving fails", async () => {
+    const backend = aBackend();
+    backend.refuses[`PUT ${FLAG}`] = 500;
+    open();
+    const flag = await flagOf("reading-plans");
+    const description = flag.getByLabelText("Description") as HTMLInputElement;
+    await retype(description, "Plans with friends");
+
+    await press(flag, "Save Description");
+
+    await waitFor(() =>
+      expect(told("alert")).toEqual([
+        "reading-plans was not saved. Try again.",
+      ]),
+    );
+    expect(description.value).toBe("Plans with friends");
+  });
+
+  it("does not say that a flag was not saved when nobody knows, and looks again", async () => {
+    const backend = aBackend();
+    backend.refuses[`PUT ${FLAG}`] = 504;
+    open();
+    const flag = await flagOf("reading-plans");
+
+    await userEvent.click(everyone(flag));
+
+    await waitFor(() =>
+      expect(told("alert")).toEqual([
+        "We couldn’t confirm that reading-plans was saved. Check it here before you try again.",
+      ]),
+    );
+    await waitFor(() =>
+      expect(everyone(flag).getAttribute("aria-checked")).toBe("true"),
+    );
+  });
+
+  it("can be turned back at once, without waiting for the lists to be read again", async () => {
+    const backend = aBackend();
+    open();
+    const flag = await flagOf("reading-plans");
+    await flag.findByText("No accounts pinned.");
+    const never = held().until;
+    backend.holds["GET /admin/features"] = never;
+    backend.holds[`GET ${FLAG}/overrides`] = never;
+
+    await userEvent.click(everyone(flag));
+    await waitFor(() =>
+      expect(told("status")).toEqual(["reading-plans was saved."]),
+    );
+    expect(everyone(flag).getAttribute("aria-checked")).toBe("true");
+    await userEvent.click(everyone(flag));
+
+    await waitFor(() =>
+      expect(everyone(flag).getAttribute("aria-checked")).toBe("false"),
+    );
+    expect(backend.sent).toHaveLength(2);
+  });
+
+  it("reads as disabled while a change is being saved", async () => {
+    const backend = aBackend();
+    const { until, release } = held();
+    backend.holds[`PUT ${FLAG}`] = until;
+    open();
+    const flag = await flagOf("reading-plans");
+
+    await userEvent.click(everyone(flag));
+    expect(everyone(flag).getAttribute("aria-disabled")).toBe("true");
+    await userEvent.click(everyone(flag));
+    release();
+
+    await waitFor(() =>
+      expect(everyone(flag).hasAttribute("aria-disabled")).toBe(false),
+    );
+    expect(backend.sent).toHaveLength(1);
+  });
+
+  it("keeps the flags and what is typed when they cannot be read again", async () => {
+    const backend = aBackend();
+    open();
+    const flag = await flagOf("reading-plans");
+    const description = flag.getByLabelText("Description") as HTMLInputElement;
+    await retype(description, "Plans with friends");
+    backend.refuses["GET /admin/features"] = 401;
+
+    await userEvent.click(everyone(flag));
+
+    await screen.findByText(
+      "Could not load the flags again, so this may be old.",
+    );
+    expect(description.isConnected).toBe(true);
+    expect(description.value).toBe("Plans with friends");
+  });
+
+  it("keeps what is typed, and the focus, while the change before it is saved", async () => {
+    const backend = aBackend();
+    backend.pins["reading-plans"] = [aPin("dana")];
+    const saving = held();
+    const unpinning = held();
+    backend.holds[`PUT ${FLAG}`] = saving.until;
+    backend.holds[`DELETE ${FLAG}/overrides/dana`] = unpinning.until;
+    open();
+    const flag = await flagOf("reading-plans");
+    const description = flag.getByLabelText("Description") as HTMLInputElement;
+    await userEvent.click(
+      await flag.findByRole("button", { name: "Unpin dana@example.test" }),
+    );
+    await retype(description, "Plans{Enter}");
+    await userEvent.type(description, " with friends");
+
+    saving.release();
+    unpinning.release();
+
+    await waitFor(() => expect(told("status")).toHaveLength(1));
+    await flag.findByText("No accounts pinned.");
+    expect(description.value).toBe("Plans with friends");
+    expect(document.activeElement).toBe(description);
+  });
+
+  it("offers nothing that cannot work on a flag nothing uses any more", async () => {
+    const backend = aBackend(
+      aFlag("old-one", { declared: false, enabled: false, rollout: 50 }),
+    );
+    backend.pins["old-one"] = [aPin("dana")];
+    open();
+    const old = await flagOf("old-one");
+
+    old.getByText("Reading plans in the app");
+    old.getByText("Off for everyone, with a rollout of 50%.");
+    await old.findByRole("button", { name: "Unpin dana@example.test" });
+    old.getByRole("button", { name: "Delete Flag" });
+    expect(old.getAllByRole("button")).toHaveLength(2);
+    expect(old.queryAllByRole("textbox")).toHaveLength(0);
+    expect(old.queryAllByRole("switch")).toHaveLength(0);
   });
 });

@@ -82,6 +82,10 @@ button.button.button.button[aria-disabled="true"] {
   overflow-wrap: anywhere;
 }
 
+.notLoaded:has(+ .list) {
+  margin-bottom: 16px;
+}
+
 .loading {
   display: flex;
   flex-direction: column;
@@ -230,6 +234,10 @@ button.button.button.button[aria-disabled="true"] {
   width: 100%;
   min-height: 48px;
   color: var(--admin-ink);
+}
+
+.switch:has([aria-disabled="true"]) {
+  opacity: var(--admin-off);
 }
 
 .question {

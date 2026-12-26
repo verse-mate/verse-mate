@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { apiAnswers, screen, userEvent, within } from "../../../test/dom";
+import {
+  apiAnswers,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "../../../test/dom";
 import { PHONE, openSection } from "../frame/section.test-helpers";
 
 const { UserManagement } = await import("./UserManagement");
@@ -13,21 +19,35 @@ const aPerson = (firstName: string, lastName: string, is_admin = false) => ({
   createdAt: "2024-03-04T12:00:00.000Z",
 });
 
-const refused = () => Response.json({ code: "INTERNAL" }, { status: 500 });
+const refused = (status = 500) =>
+  Response.json({ code: "INTERNAL" }, { status });
 
 function aBackend() {
   const backend = {
     people: [aPerson("Dana", "Whitfield"), aPerson("Sam", "Ortiz", true)],
     listFails: false,
-    changeFails: false,
+    changeFails: null as number | null,
+    readsList: () => Promise.resolve(),
     changes: [] as { path: string; body: unknown }[],
   };
-  apiAnswers((path, init) => {
-    if (path === "/admin/users")
-      return backend.listFails ? refused() : Response.json(backend.people);
+  apiAnswers(async (path, init) => {
+    if (path === "/admin/users") {
+      const answer = backend.listFails
+        ? refused()
+        : Response.json(backend.people);
+      await backend.readsList();
+      return answer;
+    }
     if (init?.method !== "PATCH") return undefined;
-    backend.changes.push({ path, body: JSON.parse(String(init.body)) });
-    return backend.changeFails ? refused() : Response.json({ success: true });
+    const body = JSON.parse(String(init.body));
+    backend.changes.push({ path, body });
+    if (backend.changeFails === 500) return refused();
+    backend.people = backend.people.map((one) =>
+      path.includes(`/${one.id}/`) ? { ...one, ...body } : one,
+    );
+    return backend.changeFails
+      ? refused(backend.changeFails)
+      : Response.json({ success: true });
   });
   return backend;
 }
@@ -73,7 +93,7 @@ describe("Users", () => {
 
   it("says that nothing changed for a person when the change is refused", async () => {
     const backend = aBackend();
-    backend.changeFails = true;
+    backend.changeFails = 500;
     open();
 
     await userEvent.click(await button("Make admin: Dana Whitfield"));
@@ -83,6 +103,41 @@ describe("Users", () => {
     );
     expect(told.closest("[role=alert]")).toBeTruthy();
     expect(await button("Make admin: Dana Whitfield")).toBeTruthy();
+  });
+
+  it("does not say that nothing changed when nobody knows, and looks again", async () => {
+    const backend = aBackend();
+    backend.changeFails = 504;
+    open();
+
+    await userEvent.click(await button("Make admin: Dana Whitfield"));
+
+    await screen.findByText(
+      "We couldn’t confirm the change for Dana Whitfield. Check it here before you try again.",
+    );
+    expect(await button("Remove admin: Dana Whitfield")).toBeTruthy();
+  });
+
+  it("is not taken back to an older list that arrives after the change", async () => {
+    const backend = aBackend();
+    open();
+    await button("Make admin: Dana Whitfield");
+    let arrive = () => {};
+    backend.readsList = () =>
+      new Promise((done) => {
+        arrive = done;
+      });
+    await userEvent.click(await button("Refresh"));
+    const older = arrive;
+    backend.readsList = () => new Promise(() => {});
+
+    await userEvent.click(await button("Make admin: Dana Whitfield"));
+    await button("Remove admin: Dana Whitfield");
+    older();
+
+    await waitFor(() => expect(backend.changes).toHaveLength(1));
+    await new Promise((later) => setTimeout(later, 20));
+    expect(await button("Remove admin: Dana Whitfield")).toBeTruthy();
   });
 
   it("shows each person as one block on a phone, with the same facts and action", async () => {

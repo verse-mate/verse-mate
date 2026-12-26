@@ -6,13 +6,19 @@ import { AdminButton } from "../frame/AdminButton";
 import { AdminSwitch } from "../frame/AdminSwitch";
 import { Field } from "../frame/Field";
 import { Listing } from "../frame/Listing";
-import { FollowedOutcome, useOutcome } from "../frame/Outcome";
+import {
+  type Attempt,
+  FollowedOutcome,
+  refusedOr,
+  useOutcome,
+} from "../frame/Outcome";
 import { Question } from "../frame/Question";
 import { SectionPage } from "../frame/SectionPage";
 import { dayOf, when } from "../frame/dates";
-import { focusSection } from "../frame/focus";
+import { focusSection, whileFocusStays } from "../frame/focus";
 import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
+import { useChange } from "../frame/useChange";
 import styles from "./FeatureFlags.module.css";
 import {
   type AdminFlag,
@@ -28,19 +34,25 @@ import {
 import { rolloutAction } from "./rollout";
 
 const FLAGS_KEY = ["admin-feature-flags"];
-
-type Attempt = ReturnType<typeof useOutcome>["attempt"];
+const LONGEST_DESCRIPTION = 500;
 
 interface FlagProps {
+  id: string;
   flag: AdminFlag;
   attempt: Attempt;
 }
 
-const notPinned = (email: string) => (error: unknown) => {
+const unsure = (what: string) =>
+  `We couldn’t confirm that ${what}. Check it here before you try again.`;
+
+const notPinned = (email: string, on: string) => (error: unknown) => {
   const { status } = error as { status?: number };
   if (status === 404) return `No account has the email ${email}.`;
   if (status === 409) return `More than one account has the email ${email}.`;
-  return `${email} was not pinned. Try again.`;
+  return refusedOr(
+    `${email} was not pinned. Try again.`,
+    unsure(`${email} was pinned ${on}`),
+  )(error);
 };
 
 const PinnedAccount = ({
@@ -66,40 +78,93 @@ const PinnedAccount = ({
   </li>
 );
 
-const Pins = ({ flag, attempt }: FlagProps) => {
-  const queryClient = useQueryClient();
-  const heading = useRef<HTMLHeadingElement>(null);
+const PinForm = ({
+  about,
+  saving,
+  onPin,
+}: {
+  about: string;
+  saving: boolean;
+  onPin: (email: string, enabled: boolean) => Promise<boolean>;
+}) => {
   const [email, setEmail] = useState("");
-  const [saving, setSaving] = useState(false);
-  const pins = useQuery({
-    queryKey: [...FLAGS_KEY, flag.key, "pins"],
-    queryFn: () => getPins(flag.key),
-  });
   const written = email.trim();
   const off = saving || !written;
 
-  const change = async (...change: Parameters<Attempt>) => {
-    setSaving(true);
-    const saved = await attempt(...change);
-    if (saved) await queryClient.invalidateQueries({ queryKey: FLAGS_KEY });
-    setSaving(false);
-    return saved;
+  const pin = async (enabled: boolean) => {
+    if (await onPin(written, enabled))
+      setEmail((now) => (now.trim() === written ? "" : now));
   };
 
-  const pin = async (enabled: boolean) => {
-    const saved = await change(() => pinAccount(flag.key, written, enabled), {
-      done: `${written} was pinned ${enabled ? "on" : "off"}.`,
-      failed: notPinned(written),
-    });
-    if (saved) setEmail("");
+  return (
+    <div className={parts.inline}>
+      <Field label="Account email" about={about}>
+        <input
+          type="email"
+          autoComplete="off"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </Field>
+      <div className={parts.pair}>
+        <AdminButton
+          off={off}
+          aria-describedby={about}
+          onClick={() => pin(true)}
+        >
+          Pin On
+        </AdminButton>
+        <AdminButton
+          off={off}
+          aria-describedby={about}
+          onClick={() => pin(false)}
+        >
+          Pin Off
+        </AdminButton>
+      </div>
+    </div>
+  );
+};
+
+const Pins = ({ id, flag, attempt }: FlagProps) => {
+  const queryClient = useQueryClient();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const queryKey = [...FLAGS_KEY, flag.key, "pins"];
+  const pins = useQuery({ queryKey, queryFn: () => getPins(flag.key) });
+  const { saving, change } = useChange<AdminPin[]>(attempt, queryKey);
+
+  const andCount = async (saved: Promise<boolean>) => {
+    const was = await saved;
+    queryClient.invalidateQueries({ queryKey: FLAGS_KEY, exact: true });
+    return was;
+  };
+
+  const pin = (email: string, enabled: boolean) => {
+    const on = enabled ? "on" : "off";
+    return andCount(
+      change(() => pinAccount(flag.key, email, enabled), {
+        done: `${email} was pinned ${on}.`,
+        failed: notPinned(email, on),
+      }),
+    );
   };
 
   const unpin = async ({ user_id, email }: AdminPin) => {
-    const saved = await change(() => unpinAccount(flag.key, user_id), {
-      done: `${email} was unpinned.`,
-      failed: `${email} is still pinned. Try again.`,
-    });
-    if (saved) heading.current?.focus();
+    const ifFocusStays = whileFocusStays();
+    const saved = await andCount(
+      change(
+        () => unpinAccount(flag.key, user_id),
+        {
+          done: `${email} was unpinned.`,
+          failed: refusedOr(
+            `${email} is still pinned. Try again.`,
+            unsure(`${email} was unpinned`),
+          ),
+        },
+        (known) => known.filter((one) => one.user_id !== user_id),
+      ),
+    );
+    if (saved) ifFocusStays(() => heading.current?.focus());
   };
 
   return (
@@ -113,7 +178,7 @@ const Pins = ({ flag, attempt }: FlagProps) => {
         empty="No accounts pinned."
         items={pins.data}
         failed={pins.isError}
-        onRetry={() => pins.refetch()}
+        onRetry={pins.refetch}
       >
         {(pinned) => (
           <ul className={styles.pins}>
@@ -128,24 +193,9 @@ const Pins = ({ flag, attempt }: FlagProps) => {
           </ul>
         )}
       </Listing>
-      <div className={parts.inline}>
-        <Field label="Account email">
-          <input
-            type="email"
-            autoComplete="off"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </Field>
-        <div className={parts.pair}>
-          <AdminButton off={off} onClick={() => pin(true)}>
-            Pin On
-          </AdminButton>
-          <AdminButton off={off} onClick={() => pin(false)}>
-            Pin Off
-          </AdminButton>
-        </div>
-      </div>
+      {flag.declared ? (
+        <PinForm about={id} saving={saving} onPin={pin} />
+      ) : null}
     </>
   );
 };
@@ -177,35 +227,36 @@ const Narrowing = ({
   </Question>
 );
 
-const Flag = ({ flag, attempt }: FlagProps) => {
-  const queryClient = useQueryClient();
-  const id = useId();
+const Controls = ({ id, flag, attempt }: FlagProps) => {
   const rolloutField = useRef<HTMLInputElement>(null);
-  const [saving, setSaving] = useState(false);
   const [rollout, setRollout] = useState<string | null>(null);
   const [description, setDescription] = useState<string | null>(null);
   const [notRollout, setNotRollout] = useState(false);
   const [narrowed, setNarrowed] = useState<number | null>(null);
+  const { saving, change } = useChange<AdminFlag[]>(attempt, FLAGS_KEY);
   const writtenRollout = rollout ?? String(flag.rollout);
   const writtenDescription = description ?? flag.description;
 
-  const change = async (...change: Parameters<Attempt>) => {
-    setSaving(true);
-    const saved = await attempt(...change);
-    if (saved) await queryClient.invalidateQueries({ queryKey: FLAGS_KEY });
-    setSaving(false);
-    return saved;
-  };
-
   const save = (changes: FlagChanges) =>
-    change(() => updateFlag(flag.key, changes), {
-      done: `${flag.key} was saved.`,
-      failed: `${flag.key} was not saved. Try again.`,
-    });
+    change(
+      () => updateFlag(flag.key, changes),
+      {
+        done: `${flag.key} was saved.`,
+        failed: refusedOr(
+          `${flag.key} was not saved. Try again.`,
+          unsure(`${flag.key} was saved`),
+        ),
+      },
+      (flags) =>
+        flags.map((one) =>
+          one.key === flag.key ? { ...one, ...changes } : one,
+        ),
+    );
 
-  const saveRollout = async (rollout: number) => {
+  const saveRollout = async (chosen: number) => {
     setNarrowed(null);
-    if (await save({ rollout })) setRollout(null);
+    if (await save({ rollout: chosen }))
+      setRollout((now) => (now === rollout ? null : now));
   };
 
   const askRollout = (event: FormEvent) => {
@@ -219,39 +270,24 @@ const Flag = ({ flag, attempt }: FlagProps) => {
 
   const saveDescription = async (event: FormEvent) => {
     event.preventDefault();
-    if (await save({ description: writtenDescription })) setDescription(null);
-  };
-
-  const remove = async () => {
-    const removed = await change(() => deleteFlag(flag.key), {
-      done: `${flag.key} was deleted.`,
-      failed: `${flag.key} was not deleted. Try again.`,
-    });
-    if (removed) focusSection();
+    if (await save({ description: writtenDescription }))
+      setDescription((now) => (now === description ? null : now));
   };
 
   return (
-    <section className={styles.flag} aria-labelledby={id}>
-      <h2 id={id}>{flag.key}</h2>
-      <p className={parts.note}>
-        {`Last change by ${flag.updated_by_email ?? "the system"}, ${when(flag.updated_at)}`}
-      </p>
-      {flag.declared ? null : (
-        <div className={styles.unused}>
-          <p>Nothing uses this flag any more.</p>
-          <AdminButton kind="danger" off={saving} onClick={remove}>
-            Delete Flag
-          </AdminButton>
-        </div>
-      )}
+    <>
       <AdminSwitch
         label="On for everyone"
+        effect="While this is on, everyone has the feature, except the accounts pinned off. While it is off, the rollout decides."
+        about={id}
         on={flag.enabled}
-        onChange={(enabled) => saving || save({ enabled })}
+        off={saving}
+        onChange={(enabled) => save({ enabled })}
       />
       <form className={parts.inline} noValidate onSubmit={askRollout}>
         <Field
           label="Rollout, in %"
+          about={id}
           className={styles.rollout}
           error={notRollout ? "Write a whole number from 0 to 100." : null}
         >
@@ -268,27 +304,29 @@ const Flag = ({ flag, attempt }: FlagProps) => {
         </Field>
         <AdminButton
           type="submit"
+          aria-describedby={id}
           off={saving || writtenRollout === String(flag.rollout)}
         >
           Save Rollout
         </AdminButton>
       </form>
       <form className={parts.inline} noValidate onSubmit={saveDescription}>
-        <Field label="Description">
+        <Field label="Description" about={id}>
           <input
             autoComplete="off"
+            maxLength={LONGEST_DESCRIPTION}
             value={writtenDescription}
             onChange={(event) => setDescription(event.target.value)}
           />
         </Field>
         <AdminButton
           type="submit"
+          aria-describedby={id}
           off={saving || writtenDescription === flag.description}
         >
           Save Description
         </AdminButton>
       </form>
-      <Pins flag={flag} attempt={attempt} />
       {narrowed === null ? null : (
         <Narrowing
           flag={flag}
@@ -297,6 +335,62 @@ const Flag = ({ flag, attempt }: FlagProps) => {
           onConfirm={() => saveRollout(narrowed)}
         />
       )}
+    </>
+  );
+};
+
+const Unused = ({ flag, attempt }: Omit<FlagProps, "id">) => {
+  const { saving, change } = useChange<AdminFlag[]>(attempt, FLAGS_KEY);
+
+  const remove = async () => {
+    const ifFocusStays = whileFocusStays();
+    const removed = await change(
+      () => deleteFlag(flag.key),
+      {
+        done: `${flag.key} was deleted.`,
+        failed: refusedOr(
+          `${flag.key} was not deleted. Try again.`,
+          unsure(`${flag.key} was deleted`),
+        ),
+      },
+      (flags) => flags.filter(({ key }) => key !== flag.key),
+    );
+    if (removed) ifFocusStays(focusSection);
+  };
+
+  return (
+    <>
+      <div className={styles.unused}>
+        <p>Nothing uses this flag any more.</p>
+        <AdminButton kind="danger" off={saving} onClick={remove}>
+          Delete Flag
+        </AdminButton>
+      </div>
+      <p>{flag.description}</p>
+      <p>
+        {flag.enabled
+          ? "On for everyone."
+          : `Off for everyone, with a rollout of ${flag.rollout}%.`}
+      </p>
+    </>
+  );
+};
+
+const Flag = ({ flag, attempt }: Omit<FlagProps, "id">) => {
+  const id = useId();
+
+  return (
+    <section className={styles.flag} aria-labelledby={id}>
+      <h2 id={id}>{flag.key}</h2>
+      <p className={parts.note}>
+        {`Last change by ${flag.updated_by_email ?? "the system"}, ${when(flag.updated_at)}`}
+      </p>
+      {flag.declared ? (
+        <Controls id={id} flag={flag} attempt={attempt} />
+      ) : (
+        <Unused flag={flag} attempt={attempt} />
+      )}
+      <Pins id={id} flag={flag} attempt={attempt} />
     </section>
   );
 };
@@ -314,7 +408,7 @@ export const FeatureFlags = () => {
           empty="No flags yet."
           items={flags.data}
           failed={flags.isError}
-          onRetry={() => flags.refetch()}
+          onRetry={flags.refetch}
         >
           {(all) =>
             all.map((flag) => (

@@ -1,5 +1,12 @@
 import { describe, expect, it, mock } from "bun:test";
-import { newTab, render, screen, userEvent, within } from "../../../test/dom";
+import {
+  act,
+  newTab,
+  render,
+  screen,
+  userEvent,
+  within,
+} from "../../../test/dom";
 
 const { AdminButton } = await import("./AdminButton");
 const { Field } = await import("./Field");
@@ -32,9 +39,57 @@ function Saving({ save }: { save: () => Promise<unknown> }) {
   );
 }
 
+function SavingTwo({ saves }: { saves: Record<string, () => Promise<void>> }) {
+  const outcome = useOutcome();
+  return (
+    <>
+      <Outcome {...outcome} />
+      {Object.entries(saves).map(([name, save]) => (
+        <AdminButton
+          key={name}
+          onClick={() =>
+            outcome.attempt(save, {
+              done: `${name} was saved.`,
+              failed: `${name} was not saved.`,
+            })
+          }
+        >
+          {name}
+        </AdminButton>
+      ))}
+    </>
+  );
+}
+
 describe("what became of an action", () => {
   const press = () =>
     userEvent.click(screen.getByRole("button", { name: "Save Description" }));
+
+  it.each([
+    ["coach was not saved.", "plans was saved."],
+    ["coach was not saved. plans was not saved.", ""],
+  ])(
+    "keeps the failure of one action when another ends after it: %s",
+    async (failures, success) => {
+      newTab().open("/admin/feature-flags");
+      const ends: Record<string, (works: boolean) => void> = {};
+      const save = (name: string) => () =>
+        new Promise<void>((done, fail) => {
+          ends[name] = (works) => (works ? done() : fail(new Error(name)));
+        });
+      render(
+        <SavingTwo saves={{ coach: save("coach"), plans: save("plans") }} />,
+      );
+      await userEvent.click(screen.getByRole("button", { name: "coach" }));
+      await userEvent.click(screen.getByRole("button", { name: "plans" }));
+
+      await act(async () => ends.coach(false));
+      await act(async () => ends.plans(success !== ""));
+
+      expect(announced("alert")).toEqual([failures]);
+      expect(announced("status").join("")).toBe(success);
+    },
+  );
 
   it("tells a failure at once and keeps it until the next attempt", async () => {
     newTab().open("/admin/feature-flags");
@@ -86,15 +141,15 @@ describe("what became of an action", () => {
 
 describe("a list", () => {
   const people = (props: {
-    loading?: boolean;
     failed?: boolean;
     items?: string[];
+    onRetry?: () => Promise<void>;
   }) => (
     <Listing
       what="the people"
       empty="Nobody has signed up yet."
       items={[] as string[]}
-      onRetry={() => {}}
+      onRetry={async () => {}}
       {...props}
     >
       {(names) => (
@@ -109,11 +164,11 @@ describe("a list", () => {
 
   it("tells loading, empty and not loaded apart", () => {
     newTab().open("/admin/users");
-    const { rerender } = render(people({ loading: true }));
+    const { rerender } = render(people({ items: undefined }));
     expect(announced("status")).toEqual(["Loading the people"]);
     expect(screen.queryByText("Nobody has signed up yet.")).toBeNull();
 
-    rerender(people({ failed: true }));
+    rerender(people({ failed: true, items: undefined }));
     const failure = screen.getByRole("alert");
     expect(failure.textContent).toContain("Could not load the people.");
     expect(
@@ -128,7 +183,7 @@ describe("a list", () => {
 
   it("asks again when told to", async () => {
     newTab().open("/admin/users");
-    const again = mock(() => {});
+    const again = mock(async () => {});
     render(
       <Listing
         what="the people"
@@ -148,28 +203,49 @@ describe("a list", () => {
 
   it("keeps the focus on Try Again while it loads, then moves it to the list", async () => {
     newTab().open("/admin/users");
-    const { rerender } = render(people({ failed: true }));
+    const answers: (() => void)[] = [];
+    const onRetry = () =>
+      new Promise<void>((arrive) => {
+        answers.push(arrive);
+      });
+    const lost = { failed: true, items: undefined, onRetry };
+    const { rerender } = render(people(lost));
     const tryAgain = screen.getByRole("button", { name: "Try Again" });
 
     await userEvent.click(tryAgain);
-    rerender(people({ items: undefined }));
+    rerender(people({ ...lost, failed: false }));
     expect(document.activeElement).toBe(tryAgain);
     expect(tryAgain.getAttribute("aria-disabled")).toBe("true");
     expect(announced("alert")[0]).toContain("Loading the people.");
 
-    rerender(people({ failed: true, items: undefined }));
+    rerender(people(lost));
+    await act(async () => answers[0]());
     expect(document.activeElement).toBe(tryAgain);
     expect(tryAgain.hasAttribute("aria-disabled")).toBe(false);
     expect(announced("alert")[0]).toContain("Could not load the people.");
 
     await userEvent.click(tryAgain);
-    rerender(people({ items: ["Dana"] }));
+    rerender(people({ items: ["Dana"], onRetry }));
+    await act(async () => answers[1]());
     expect(document.activeElement?.textContent).toBe("Dana");
+  });
+
+  it("keeps a list that could not be read again, and says that it may be old", async () => {
+    newTab().open("/admin/users");
+    const { rerender } = render(people({ items: ["Dana"] }));
+    const dana = screen.getByText("Dana");
+
+    rerender(people({ items: ["Dana"], failed: true }));
+
+    expect(dana.isConnected).toBe(true);
+    expect(announced("alert")[0]).toContain(
+      "Could not load the people again, so this may be old.",
+    );
   });
 
   it("leaves the focus alone when nobody asked again", () => {
     newTab().open("/admin/users");
-    const { rerender } = render(people({ failed: true }));
+    const { rerender } = render(people({ failed: true, items: undefined }));
 
     rerender(people({ items: ["Dana"] }));
 

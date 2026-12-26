@@ -1,7 +1,9 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { AdminButton } from "./AdminButton";
 import { Message } from "./Outcome";
+import { nothingHasFocus } from "./focus";
 import styles from "./parts.module.css";
+import { useTryAgain } from "./useTryAgain";
 
 const ROWS = ["first", "second", "third", "fourth", "fifth"];
 
@@ -19,12 +21,16 @@ export function LoadingRows({ what }: { what: string }) {
 export function NotLoaded({
   what,
   trying,
+  old,
   onRetry,
-}: { what: string; trying?: boolean; onRetry: () => void }) {
+}: { what: string; trying?: boolean; old?: boolean; onRetry: () => void }) {
+  const failure = old
+    ? `Could not load ${what} again, so this may be old.`
+    : `Could not load ${what}.`;
   return (
-    <div role="alert">
+    <div role="alert" className={styles.notLoaded}>
       <Message kind={trying ? "notice" : "error"}>
-        <p>{`${trying ? "Loading" : "Could not load"} ${what}.`}</p>
+        <p>{trying ? `Loading ${what}.` : failure}</p>
         <AdminButton off={trying} onClick={onRetry}>
           Try Again
         </AdminButton>
@@ -37,9 +43,8 @@ export interface ListingProps<T> {
   what: string;
   empty: ReactNode;
   items: T[] | undefined;
-  loading?: boolean;
   failed?: boolean;
-  onRetry: () => void;
+  onRetry: () => Promise<unknown>;
   children: (items: T[]) => ReactNode;
 }
 
@@ -47,38 +52,43 @@ export function Listing<T>({
   what,
   empty,
   items,
-  loading,
   failed,
   onRetry,
   children,
 }: ListingProps<T>) {
   const list = useRef<HTMLDivElement>(null);
-  const [asked, setAsked] = useState(false);
-  const arrived = !failed && !loading && items !== undefined;
+  const { trying, tried, tryAgain } = useTryAgain(onRetry);
+  const missing = failed || trying;
+  const arrived = items !== undefined && !missing;
 
   useEffect(() => {
-    if (!asked || !arrived) return;
-    setAsked(false);
-    if (document.activeElement === document.body) list.current?.focus();
-  }, [asked, arrived]);
+    if (tried && arrived && nothingHasFocus())
+      list.current?.focus({ preventScroll: true });
+  }, [tried, arrived]);
 
-  const askAgain = () => {
-    setAsked(true);
-    onRetry();
-  };
-
-  if (failed || (asked && !arrived))
-    return <NotLoaded what={what} trying={!failed} onRetry={askAgain} />;
-  if (loading || !items) return <LoadingRows what={what} />;
   return (
-    <div ref={list} tabIndex={-1}>
-      {items.length ? (
-        children(items)
-      ) : typeof empty === "string" ? (
-        <p className={styles.note}>{empty}</p>
-      ) : (
-        empty
+    <>
+      {missing ? (
+        <NotLoaded
+          what={what}
+          trying={trying}
+          old={items !== undefined}
+          onRetry={tryAgain}
+        />
+      ) : null}
+      {items ? (
+        <div ref={list} tabIndex={-1} className={styles.list}>
+          {items.length ? (
+            children(items)
+          ) : typeof empty === "string" ? (
+            <p className={styles.note}>{empty}</p>
+          ) : (
+            empty
+          )}
+        </div>
+      ) : missing ? null : (
+        <LoadingRows what={what} />
       )}
-    </div>
+    </>
   );
 }
