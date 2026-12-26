@@ -21,7 +21,6 @@ const { PathnameContext } = await import(
 const { AdminGuard } = await import("../../AdminGuard/AdminGuard");
 const { AdminFrame } = await import("./AdminFrame");
 const { SectionPage } = await import("./SectionPage");
-const { SECTIONS } = await import("./sections");
 
 const STAFF = {
   id: "staff",
@@ -117,7 +116,21 @@ describe("the list of sections", () => {
       within(list())
         .getAllByRole("link")
         .map((link) => link.getAttribute("href")),
-    ).toEqual(SECTIONS.map(({ slug }) => `/admin/${slug}`));
+    ).toEqual([
+      "/admin/moderation",
+      "/admin/users",
+      "/admin/explanations",
+      "/admin/topics",
+      "/admin/daily-verses",
+      "/admin/auto-highlights",
+      "/admin/audio",
+      "/admin/prompts",
+      "/admin/playground",
+      "/admin/batches",
+      "/admin/regeneration",
+      "/admin/notifications",
+      "/admin/feature-flags",
+    ]);
     expect(screen.getByText("Sam Ortiz")).toBeDefined();
     expect(
       screen
