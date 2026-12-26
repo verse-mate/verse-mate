@@ -171,6 +171,7 @@ describe("the queue", () => {
       reasons: [],
       opened_at: expect.any(String),
       decided_at: null,
+      erased_at: null,
       last: null,
     });
     expect(row(minor.item)).toMatchObject({ urgent: true, covered: true });
@@ -305,7 +306,24 @@ describe("an item", () => {
         wrote: null,
         stopped: true,
         item_id: first,
+        this_comment: false,
       },
+    ]);
+  });
+
+  it("tells a decision on this same comment from the others", async () => {
+    const { grace, ana, clara, bruno } = await group();
+    const other = await reports(ana, await published(bruno));
+    await decide(grace, other, "remove");
+    const comment = await published(bruno);
+    const before = await reports(ana, comment);
+    await decide(grace, before, "keep");
+
+    const { earlier } = await open(grace, await reports(clara, comment));
+
+    expect(earlier).toMatchObject([
+      { what: "keep", item_id: before, this_comment: true },
+      { what: "remove", item_id: other, this_comment: false },
     ]);
   });
 

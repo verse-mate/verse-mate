@@ -12,6 +12,9 @@ import {
 
 const { useState } = await import("react");
 const { api } = await import("backend-api");
+const { QueryClient, QueryClientProvider } = await import(
+  "@tanstack/react-query"
+);
 const { PathnameContext } = await import(
   "next/dist/shared/lib/hooks-client-context.shared-runtime"
 );
@@ -47,17 +50,21 @@ function Description() {
   );
 }
 
+let client: InstanceType<typeof QueryClient>;
+
 function Admin({ address, title }: { address: string; title: string }) {
   return (
-    <PathnameContext.Provider value={address.split("?")[0]}>
-      <AdminGuard>
-        <AdminFrame>
-          <SectionPage key={title} title={title}>
-            <Description />
-          </SectionPage>
-        </AdminFrame>
-      </AdminGuard>
-    </PathnameContext.Provider>
+    <QueryClientProvider client={client}>
+      <PathnameContext.Provider value={address.split("?")[0]}>
+        <AdminGuard>
+          <AdminFrame>
+            <SectionPage key={title} title={title}>
+              <Description />
+            </SectionPage>
+          </AdminFrame>
+        </AdminGuard>
+      </PathnameContext.Provider>
+    </QueryClientProvider>
   );
 }
 
@@ -84,10 +91,14 @@ const current = () =>
     .map((link) => link.textContent);
 
 beforeEach(() => {
+  client = new QueryClient();
   sessionAnswer = () => Response.json(STAFF);
-  apiAnswers((path) =>
-    path === "/auth/session" ? sessionAnswer() : refused(),
-  );
+  apiAnswers((path) => {
+    if (path === "/auth/session") return sessionAnswer();
+    if (path === "/admin/moderation/count")
+      return Response.json({ waiting: 0, urgent: 0 });
+    return refused();
+  });
 });
 
 describe("the list of sections", () => {

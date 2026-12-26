@@ -22,6 +22,7 @@ export interface Earlier extends ByStaff {
   wrote?: boolean | null;
   stopped?: boolean;
   item_id?: string;
+  this_comment?: boolean;
 }
 
 export interface ItemPerson {
@@ -279,7 +280,7 @@ async function conversationBefore(conn: Conn, item: ModerationItems) {
 
 async function earlierAbout(
   conn: Conn,
-  { id, subject_id }: ModerationItems,
+  { id, subject_id, comment_id }: ModerationItems,
 ): Promise<Earlier[]> {
   if (!subject_id) return [];
   const decisions = await conn
@@ -287,7 +288,7 @@ async function earlierAbout(
     .innerJoin("moderation_items as i", "i.id", "d.item_id")
     .leftJoin("user as staff", "staff.id", "d.decided_by")
     .select(["d.item_id", "d.decision", "d.wrote", "d.stopped", "d.decided_at"])
-    .select(STAFF_NAME.as("by"))
+    .select(["i.comment_id", STAFF_NAME.as("by")])
     .where("i.subject_id", "=", subject_id)
     .where("i.id", "!=", id)
     .execute();
@@ -316,11 +317,14 @@ async function earlierAbout(
     )
     .execute();
   return [
-    ...decisions.map(({ decision, decided_at, ...made }) => ({
-      what: decision as Decision,
-      at: decided_at.toISOString(),
-      ...made,
-    })),
+    ...decisions.map(
+      ({ decision, decided_at, comment_id: about, ...made }) => ({
+        what: decision as Decision,
+        at: decided_at.toISOString(),
+        this_comment: about !== null && about === comment_id,
+        ...made,
+      }),
+    ),
     ...allowed.map((lift) => lifted("allowed", lift)),
     ...shown.map((lift) => lifted("shown", lift)),
   ].sort(newestFirst);

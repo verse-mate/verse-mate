@@ -10,7 +10,11 @@ it("has one page for each section of the list, named after it", async () => {
   expect(pages.sort()).toEqual(SECTIONS.map(({ slug }) => slug).sort());
   for (const slug of pages) {
     expect(existsSync(`${import.meta.dir}/${slug}/page.tsx`)).toBe(true);
-    const { metadata } = await import(`./${slug}/page`);
+    const { metadata } = await import(
+      existsSync(`${import.meta.dir}/${slug}/layout.tsx`)
+        ? `./${slug}/layout`
+        : `./${slug}/page`
+    );
     expect(metadata.title).toBe(nameOf(slug));
   }
 });

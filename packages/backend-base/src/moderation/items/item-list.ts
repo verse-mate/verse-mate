@@ -14,6 +14,7 @@ export interface ItemRow {
   reasons: string[];
   opened_at: string;
   decided_at: string | null;
+  erased_at: string | null;
   last: MadeDecision | null;
 }
 
@@ -38,7 +39,13 @@ const rows = (conn: Conn) =>
       (join) => join.onTrue(),
     )
     .select(["i.id", "i.kind", "i.urgent", "i.rule", "i.opened_at"])
-    .select(["i.decided_at", "last.decision", "last.wrote", "last.stopped"])
+    .select([
+      "i.decided_at",
+      "i.erased_at",
+      "last.decision",
+      "last.wrote",
+      "last.stopped",
+    ])
     .select(["last.last_at", "last.by", nameOf.as("name")])
     .select(
       sql<string[]>`array(
@@ -64,6 +71,7 @@ const asRow = ({ last_at, by, wrote, stopped, ...row }: Row): ItemRow => ({
   reasons: row.reasons,
   opened_at: row.opened_at.toISOString(),
   decided_at: row.decided_at?.toISOString() ?? null,
+  erased_at: row.erased_at?.toISOString() ?? null,
   last: last_at
     ? {
         decision: row.decision as MadeDecision["decision"],
