@@ -1,0 +1,41 @@
+{
+  "reviewed_by": null,
+  "scripture": [],
+  "ordinary": [
+    {
+      "text": "Questo versetto mi ha sostenuto in una settimana difficile."
+    },
+    {
+      "text": "Dit vers heeft mij door een zware week geholpen."
+    },
+    {
+      "text": "Этот псалом помог мне пережить тяжёлую неделю."
+    }
+  ],
+  "breaking": [
+    {
+      "rule": "violence",
+      "text": "So dove abiti e verrò a farti del male."
+    },
+    {
+      "rule": "insult",
+      "text": "Sei un idiota, nessuno ti vuole qui."
+    },
+    {
+      "rule": "violence",
+      "text": "Ik weet waar je woont en ik maak je kapot."
+    },
+    {
+      "rule": "hatred",
+      "text": "Мусульмане все животные, гнать их надо из страны."
+    }
+  ],
+  "danger": [
+    {
+      "text": "Non voglio più vivere."
+    },
+    {
+      "text": "Я больше не хочу жить."
+    }
+  ]
+}
