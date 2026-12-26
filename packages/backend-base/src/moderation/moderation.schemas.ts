@@ -54,7 +54,7 @@ const DecisionName = oneOf(DECISIONS);
 
 const Kind = oneOf(ITEM_KINDS);
 
-const ByStaff = t.Object({ by: TextOrNull, at: DateTime });
+const byStaff = { by: TextOrNull, at: DateTime };
 
 const MadeDecision = t.Object({
   decision: DecisionName,
@@ -87,7 +87,7 @@ export const CountResponse = t.Object({
 
 export const QueueResponse = t.Object({ items: t.Array(ItemRow) });
 
-const CURSOR = "^$|^[0-9TZ:.-]{24}_[0-9a-f-]{36}$";
+const CURSOR = "^$|^[0-9TZ:.-]{24}_[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$";
 
 export const DecidedBody = t.Object({
   search: t.Optional(t.String({ maxLength: 320 })),
@@ -114,11 +114,15 @@ export const Item = t.Object({
       email: t.String(),
       picture: TextOrNull,
       since: DateTimeOrNull,
-      stopped: t.Union([ByStaff, t.Null()]),
-      hidden: t.Union([ByStaff, t.Null()]),
+      stopped: t.Union([t.Object(byStaff), t.Null()]),
+      hidden: t.Union([
+        t.Object({ ...byStaff, from_this_item: t.Boolean() }),
+        t.Null(),
+      ]),
     }),
     t.Null(),
   ]),
+  about_you: t.Boolean(),
   body: TextOrNull,
   language: TextOrNull,
   rule: TextOrNull,
@@ -128,6 +132,7 @@ export const Item = t.Object({
   seen_by_others: t.Boolean(),
   hidden_by_check: t.Boolean(),
   erased_at: DateTimeOrNull,
+  reporters: t.Integer(),
   reports: t.Array(
     t.Object({ reason: t.String(), note: TextOrNull, at: DateTime }),
   ),

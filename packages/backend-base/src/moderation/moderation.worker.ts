@@ -22,6 +22,7 @@ export interface ModerationJob {
   data: ModerationJobData;
   timestamp: number;
   moveToDelayed(timestamp: number, token?: string): Promise<void>;
+  updateData(data: ModerationJobData): Promise<void>;
 }
 
 type Parts = {
@@ -35,15 +36,20 @@ export async function runModerationJob(
   token?: string,
   parts: Parts = {},
 ): Promise<void> {
-  const { id } = job.data;
+  const { id, told } = job.data;
   if (job.name === "upkeep") return new Upkeep(Database, parts).run();
   if (!id) return;
   if (job.name === "notice")
     return (parts.notices ?? new TeamNotices(Database)).tell(id);
-  if (job.name === "check-report")
-    return new ReportsService(Database, redisClient, parts).checkReported(id);
-  const answer = await new WaitingComments(Database, parts).checkAgain(id);
+  const isReport = job.name === "check-report";
+  const answer = isReport
+    ? await new ReportsService(Database, redisClient, parts).checkReported(
+        id,
+        told,
+      )
+    : await new WaitingComments(Database, parts).checkAgain(id);
   if (answer === "settled") return;
+  if (isReport) await job.updateData({ id, told: true });
   await job.moveToDelayed(
     Date.now() + pauseByAge(Date.now() - job.timestamp),
     token,

@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { sql } from "database";
+import { Elysia } from "elysia";
 import shared from "../shared/shared.plugin";
 import type { CheckResult } from "./check/comment-check";
 import { CommentCheck } from "./check/comment-check";
 import { setCommentAudience } from "./comments/comment-audience";
 import { CommentsService } from "./comments/comments.service";
 import { DecisionsService } from "./items/decisions.service";
+import { Refusal } from "./moderation.errors";
 import { moderationJobs } from "./moderation.jobs";
 import {
   PASSWORD,
@@ -21,6 +23,7 @@ import {
   seenBy,
   signedIn,
 } from "./moderation.test-helpers";
+import { BlocksService } from "./people/blocks.service";
 import { ReportsService } from "./reports/reports.service";
 
 const { db, cache } = shared.store;
@@ -119,7 +122,7 @@ describe("deleting an account", () => {
   });
 
   it("leaves an item its effect, without the note of who reported it", async () => {
-    const { ana, bruno, clara } = await group();
+    const { grace, ana, bruno, clara } = await group();
     const comment = await published(bruno);
     const reports = new ReportsService(db, cache, {
       check: answering(refusedFor("insult")).check,
@@ -134,7 +137,7 @@ describe("deleting an account", () => {
     await leaves(ana);
 
     expect(await seenBy(clara)).toEqual([]);
-    expect(await new DecisionsService(db).show(id)).toMatchObject({
+    expect(await new DecisionsService(db).show(id, grace.id)).toMatchObject({
       urgent: true,
       asks_wrote: true,
       hidden_by_check: true,
@@ -162,7 +165,7 @@ describe("deleting an account", () => {
 
     expect(await leftOf(bruno)).toEqual(Array(7).fill(0));
     const service = new DecisionsService(db);
-    const kept = await service.show(refused.id);
+    const kept = await service.show(refused.id, grace.id);
     expect(kept).toMatchObject({
       body: "words about a minor",
       covered: true,
@@ -171,7 +174,7 @@ describe("deleting an account", () => {
       choices: ["keep_refused"],
       can_stop: false,
     });
-    expect(await service.show(reported.id)).toMatchObject({
+    expect(await service.show(reported.id, grace.id)).toMatchObject({
       body: "more words",
       person: { email: bruno.email },
       reports: [{ reason: "sexual", note: "a child" }],
@@ -192,12 +195,76 @@ describe("deleting an account", () => {
   });
 });
 
+const answersWith = (refusal: Refusal) =>
+  new Elysia()
+    .use(shared)
+    .get("/comments", () => {
+      throw refusal;
+    })
+    .handle(new Request("http://localhost/comments"));
+
+describe("at the same moment as a deletion", () => {
+  it("a report and a decision end without an error, and leave nothing of who left", async () => {
+    const { grace, ana, bruno, clara } = await group();
+    const comment = await published(bruno, "words");
+    await ana.call("POST", `/comments/${comment}/reports`, {
+      reason: "insult",
+    });
+    const [{ id }] = await itemsAbout(bruno.id);
+    const { state } = await new DecisionsService(db).show(id, grace.id);
+
+    const [reported, decided, left] = await Promise.all([
+      clara.call("POST", `/comments/${comment}/reports`, { reason: "spam" }),
+      grace.call("POST", `/admin/moderation/items/${id}/decisions`, {
+        state,
+        decision: "keep",
+      }),
+      leaves(bruno),
+    ]);
+
+    expect([200, 404]).toContain(reported.status);
+    expect([200, 404]).toContain(decided.status);
+    expect(left).toBe(200);
+    expect(await leftOf(bruno)).toEqual(Array(7).fill(0));
+  });
+
+  it("a decision ends without an error, and the comment is gone", async () => {
+    const { grace, ana, bruno } = await group();
+    const comment = await published(bruno, "words");
+    await ana.call("POST", `/comments/${comment}/reports`, {
+      reason: "insult",
+    });
+    const [{ id }] = await itemsAbout(bruno.id);
+    const { state } = await new DecisionsService(db).show(id, grace.id);
+
+    const [decided, deleted] = await Promise.all([
+      grace.call("POST", `/admin/moderation/items/${id}/decisions`, {
+        state,
+        decision: "keep",
+      }),
+      bruno.call("DELETE", `/comments/${comment}`),
+    ]);
+
+    expect([decided.status, deleted.status]).toEqual([200, 200]);
+    expect(await commentRow(comment)).toBeUndefined();
+    expect(await itemsAbout(bruno.id)).toMatchObject([
+      { comment_id: null, comment_gone_at: expect.any(Date) },
+    ]);
+  });
+});
+
+const written = (arg: unknown) =>
+  arg instanceof Error
+    ? `${arg.stack} ${JSON.stringify(arg)}`
+    : Bun.inspect(arg);
+
 describe("what is written down elsewhere", () => {
   it("holds no words, notes, names or results, from sending to deciding", async () => {
     const { grace, ana, bruno, clara } = await group();
+    let comment = "";
     const said: string[] = [];
     const listen = (...args: unknown[]) => {
-      said.push(args.map((arg) => Bun.inspect(arg)).join(" "));
+      said.push(args.map(written).join(" "));
     };
     const { posthog } = shared.decorator;
     const listening = [
@@ -216,7 +283,7 @@ describe("what is written down elsewhere", () => {
         ana.id,
         "zebra waits",
       );
-      const comment = await published(bruno, "zebra published");
+      comment = await published(bruno, "zebra published");
       const report = `/comments/${comment}/reports`;
       await clara.call("POST", report, { reason: "insult", note: "zebra" });
       await clara.call("POST", report, { reason: "zebra", note: "zebra" });
@@ -228,6 +295,20 @@ describe("what is written down elsewhere", () => {
       await new ReportsService(db, cache, { check: silent }).checkReported(
         item.id,
       );
+      for (let sent = 0; sent < 20; sent++)
+        await cache.increment(`rate-limit:reports:${clara.id}`, 60);
+      expect(
+        await clara.call("POST", `/people/${bruno.id}/reports`, {
+          reason: "name",
+        }),
+      ).toMatchObject({ status: 429, body: { error: "TOO_MANY" } });
+      await answersWith(new Refusal("COMMENT_REFUSED"));
+      await answersWith(new Refusal("COMMENT_HELP"));
+      const broken = spyOn(BlocksService.prototype, "block").mockRejectedValue(
+        new Error("the database is away"),
+      );
+      await ana.call("PUT", `/people/${bruno.id}/block`);
+      broken.mockRestore();
       await grace.call("POST", "/admin/moderation/decided", {
         search: "zebra",
       });
@@ -247,8 +328,15 @@ describe("what is written down elsewhere", () => {
 
     const all = said.join("\n");
     expect(all).toContain("COMMENT_CHECK_NO_ANSWER");
+    expect(all).toContain("the database is away");
     for (const secret of [
       "zebra",
+      comment,
+      bruno.id,
+      "insult",
+      "TOO_MANY",
+      "COMMENT_REFUSED",
+      "COMMENT_HELP",
       ...[ana, bruno, clara, grace].flatMap(({ email, lastName }) =>
         lastName === "Test" ? [email] : [email, lastName],
       ),

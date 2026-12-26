@@ -1,3 +1,4 @@
+import { ForbiddenError } from "../../common/errors";
 import type { db } from "../../shared/shared.plugin";
 import { STAFF_NAME } from "../items/item-view";
 
@@ -30,6 +31,11 @@ const asPerson = (row: Row): RestrictedPerson => ({
   by: row.by,
   at: row.created_at.toISOString(),
 });
+
+const notAboutYourself = (personId: string, staffId: string) => {
+  if (personId.toLowerCase() === staffId.toLowerCase())
+    throw new ForbiddenError("Someone else on the team decides about you");
+};
 
 export class RestrictedService {
   constructor(private readonly db: db) {}
@@ -64,6 +70,7 @@ export class RestrictedService {
   }
 
   async allow(personId: string, staffId: string): Promise<void> {
+    notAboutYourself(personId, staffId);
     await this.conn
       .updateTable("comment_stops")
       .set({ ended_by: staffId, ended_at: new Date() })
@@ -73,6 +80,7 @@ export class RestrictedService {
   }
 
   async showAgain(personId: string, staffId: string): Promise<void> {
+    notAboutYourself(personId, staffId);
     await this.conn
       .updateTable("hidden_profiles")
       .set({ ended_by: staffId, ended_at: new Date() })

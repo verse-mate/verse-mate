@@ -173,6 +173,12 @@ export async function up(db: Kysely<Database>): Promise<void> {
     .execute();
 
   await db.schema
+    .createIndex("moderation_decisions_decided_by_idx")
+    .on("moderation_decisions")
+    .column("decided_by")
+    .execute();
+
+  await db.schema
     .createTable("moderation_reports")
     .addColumn("id", "uuid", (col) =>
       col.primaryKey().defaultTo(sql`gen_random_uuid()`),
@@ -280,6 +286,12 @@ export async function up(db: Kysely<Database>): Promise<void> {
     .execute();
 
   await db.schema
+    .createIndex("comment_stops_user_idx")
+    .on("comment_stops")
+    .column("user_id")
+    .execute();
+
+  await db.schema
     .createTable("hidden_profiles")
     .addColumn("id", "uuid", (col) =>
       col.primaryKey().defaultTo(sql`gen_random_uuid()`),
@@ -308,6 +320,18 @@ export async function up(db: Kysely<Database>): Promise<void> {
     .on("hidden_profiles")
     .column("user_id")
     .where(sql.ref("ended_at"), "is", null)
+    .execute();
+
+  await db.schema
+    .createIndex("hidden_profiles_user_idx")
+    .on("hidden_profiles")
+    .column("user_id")
+    .execute();
+
+  await db.schema
+    .createIndex("hidden_profiles_item_idx")
+    .on("hidden_profiles")
+    .column("item_id")
     .execute();
 }
 

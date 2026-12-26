@@ -26,3 +26,8 @@ export class Refusal extends UnreportedError {
     this.code = code;
   }
 }
+
+export class InvalidRequest extends UnreportedError {
+  status = 400;
+  code = "VALIDATION_ERROR";
+}

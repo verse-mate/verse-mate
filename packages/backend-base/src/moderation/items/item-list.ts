@@ -1,5 +1,6 @@
 import { sql } from "database";
 import type { Conn } from "../moderation.db";
+import { InvalidRequest } from "../moderation.errors";
 import type { ItemKind } from "../moderation.rules";
 import { tidy } from "../moderation.text";
 import { type MadeDecision, STAFF_NAME, coversWords } from "./item-view";
@@ -111,12 +112,19 @@ export async function countWaiting(
 const containing = (text: string) =>
   `%${text.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
 
+const isDate = (text: string) => {
+  const at = new Date(text);
+  return !Number.isNaN(at.getTime()) && at.toISOString() === text;
+};
+
 export async function decidedItems(
   conn: Conn,
   { search = "", before = "" }: { search?: string; before?: string },
 ): Promise<{ items: ItemRow[]; next: string | null }> {
   const text = tidy(search);
   const [at, id] = before.split("_");
+  if (before !== "" && !isDate(at))
+    throw new InvalidRequest("There is no such page");
   const found = await rows(conn)
     .where("i.decided_at", "is not", null)
     .$if(text !== "", (query) =>

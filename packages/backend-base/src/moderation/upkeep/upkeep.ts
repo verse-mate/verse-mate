@@ -1,4 +1,5 @@
 import type { db } from "../../shared/shared.plugin";
+import type { Conn } from "../moderation.db";
 import { type ModerationJobs, moderationJobs } from "../moderation.jobs";
 import { KEEP_COPIES_MS, WAIT_LIMIT_MS } from "../moderation.rules";
 import { TeamNotices } from "../notices/team-notices";
@@ -46,17 +47,10 @@ export class Upkeep {
 
   private async eraseCopies(now: Date): Promise<void> {
     await this.conn.transaction().execute(async (trx) => {
-      const old = await trx
-        .selectFrom("moderation_items")
-        .select("id")
-        .where("decided_at", "<=", new Date(now.getTime() - KEEP_COPIES_MS))
-        .where("erased_at", "is", null)
-        .where("rule", "is distinct from", "minors")
-        .limit(AT_ONCE)
-        .forUpdate()
-        .execute();
+      const old = await holdOld(trx, new Date(now.getTime() - KEEP_COPIES_MS));
       if (old.length === 0) return;
       const ids = old.map(({ id }) => id);
+      await deleteWithheld(trx, commentsOf(old));
       await trx
         .deleteFrom("moderation_reports")
         .where("item_id", "in", ids)
@@ -86,4 +80,68 @@ export class Upkeep {
         .execute();
     });
   }
+}
+
+type OldItem = {
+  id: string;
+  subject_id: string | null;
+  comment_id: string | null;
+};
+
+const commentsOf = (items: OldItem[]) =>
+  items.flatMap(({ comment_id }) => comment_id ?? []);
+
+async function holdOld(conn: Conn, decidedBefore: Date): Promise<OldItem[]> {
+  const old = conn
+    .selectFrom("moderation_items")
+    .select(["id", "subject_id", "comment_id"])
+    .where("decided_at", "<=", decidedBefore)
+    .where("erased_at", "is", null)
+    .where("rule", "is distinct from", "minors");
+  const found = await old.orderBy("decided_at").limit(AT_ONCE).execute();
+  const people = found.flatMap(({ subject_id }) => subject_id ?? []);
+  if (people.length === 0) return [];
+  const free = await conn
+    .selectFrom("user")
+    .select("id")
+    .where("id", "in", people)
+    .forShare()
+    .skipLocked()
+    .execute();
+  const held = new Set(free.map(({ id }) => id));
+  const items = found.filter(
+    ({ subject_id }) => subject_id !== null && held.has(subject_id),
+  );
+  if (items.length === 0) return [];
+  const comments = commentsOf(items);
+  if (comments.length > 0)
+    await conn
+      .selectFrom("comments")
+      .select("id")
+      .where("id", "in", comments)
+      .orderBy("id")
+      .forUpdate()
+      .execute();
+  return old
+    .where(
+      "id",
+      "in",
+      items.map(({ id }) => id),
+    )
+    .forUpdate()
+    .execute();
+}
+
+async function deleteWithheld(conn: Conn, comments: string[]): Promise<void> {
+  if (comments.length === 0) return;
+  await conn
+    .deleteFrom("comments")
+    .where("id", "in", comments)
+    .where((eb) =>
+      eb.or([
+        eb("state", "=", "help"),
+        eb.and([eb("state", "=", "refused"), eb("answered_late", "=", false)]),
+      ]),
+    )
+    .execute();
 }

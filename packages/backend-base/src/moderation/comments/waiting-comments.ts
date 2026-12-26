@@ -2,7 +2,7 @@ import type { Comments } from "database/src/models/public/Comments";
 import type { db } from "../../shared/shared.plugin";
 import { type CheckResult, CommentCheck } from "../check/comment-check";
 import { openCheckedItem } from "../items/moderation-items";
-import type { Conn } from "../moderation.db";
+import { type Conn, holdPeople } from "../moderation.db";
 import { type ModerationJobs, moderationJobs } from "../moderation.jobs";
 import { WAIT_LIMIT_MS } from "../moderation.rules";
 import { commentAudience } from "./comment-audience";
@@ -56,6 +56,7 @@ export class WaitingComments {
 
   private settle(comment: Comments, answer: Answer): Promise<string | null> {
     return this.conn.transaction().execute(async (trx) => {
+      await holdPeople(trx, comment.author_id);
       const held = await trx
         .selectFrom("comments")
         .select("id")
@@ -87,4 +88,4 @@ const isTooOld = ({ created_at }: Comments) =>
 
 const mayPublish = async (conn: Conn, comment: Comments) =>
   !(await isStopped(conn, comment.author_id)) &&
-  (await commentAudience().canWrite(comment.author_id, comment));
+  (await commentAudience().canWrite(conn, comment.author_id, comment));

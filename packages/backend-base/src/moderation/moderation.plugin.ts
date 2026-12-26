@@ -1,8 +1,7 @@
 import { Elysia } from "elysia";
 import { adminGuard } from "../auth/admin.utils";
-import { authDerive, authGuard } from "../auth/auth.utils";
+import { authDerive, authGuard, requireCurrentUser } from "../auth/auth.utils";
 import { createErrorHandler } from "../common/error-handler";
-import { UnauthorizedError } from "../common/errors";
 import {
   ForbiddenResponse,
   GuardedUnauthorizedResponse,
@@ -39,11 +38,6 @@ const TAGS = ["Comments"];
 const PEOPLE_TAGS = ["People"];
 const ADMIN_TAGS = ["Admin Moderation"];
 
-const signedIn = (currentUserId: string | null) => {
-  if (!currentUserId) throw new UnauthorizedError("Authentication required");
-  return currentUserId;
-};
-
 const DONE = { success: true };
 
 const Errors = { ...GuardedUnauthorizedResponse, ...StandardErrorResponses };
@@ -72,7 +66,7 @@ const plugin = new Elysia()
             "/terms",
             async ({ body, currentUserId, store: { commentsService } }) => {
               await commentsService.agree(
-                signedIn(currentUserId),
+                requireCurrentUser(currentUserId),
                 body.version,
               );
               return DONE;
@@ -92,7 +86,7 @@ const plugin = new Elysia()
             "/late-help",
             async ({ currentUserId, store: { commentsService } }) => ({
               comments: await commentsService.helpToShow(
-                signedIn(currentUserId),
+                requireCurrentUser(currentUserId),
               ),
             }),
             {
@@ -109,7 +103,7 @@ const plugin = new Elysia()
             "/late-help/:commentId/shown",
             async ({ params, currentUserId, store: { commentsService } }) => {
               await commentsService.helpShown(
-                signedIn(currentUserId),
+                requireCurrentUser(currentUserId),
                 params.commentId,
               );
               return DONE;
@@ -124,7 +118,7 @@ const plugin = new Elysia()
             "/:commentId",
             async ({ params, currentUserId, store: { commentsService } }) => {
               await commentsService.remove(
-                signedIn(currentUserId),
+                requireCurrentUser(currentUserId),
                 params.commentId,
               );
               return DONE;
@@ -144,7 +138,7 @@ const plugin = new Elysia()
               store: { reportsService },
             }) => {
               await reportsService.reportComment(
-                signedIn(currentUserId),
+                requireCurrentUser(currentUserId),
                 params.commentId,
                 body,
               );
@@ -168,7 +162,9 @@ const plugin = new Elysia()
           .get(
             "/blocked",
             async ({ currentUserId, store: { blocksService } }) => ({
-              people: await blocksService.list(signedIn(currentUserId)),
+              people: await blocksService.list(
+                requireCurrentUser(currentUserId),
+              ),
             }),
             {
               response: { 200: BlockedResponse, ...Errors },
@@ -182,7 +178,7 @@ const plugin = new Elysia()
             "/:personId/block",
             async ({ params, currentUserId, store: { blocksService } }) => {
               await blocksService.block(
-                signedIn(currentUserId),
+                requireCurrentUser(currentUserId),
                 params.personId,
               );
               return DONE;
@@ -202,7 +198,7 @@ const plugin = new Elysia()
             "/:personId/block",
             async ({ params, currentUserId, store: { blocksService } }) => {
               await blocksService.unblock(
-                signedIn(currentUserId),
+                requireCurrentUser(currentUserId),
                 params.personId,
               );
               return DONE;
@@ -222,7 +218,7 @@ const plugin = new Elysia()
               store: { reportsService },
             }) => {
               await reportsService.reportPerson(
-                signedIn(currentUserId),
+                requireCurrentUser(currentUserId),
                 params.personId,
                 body,
               );
@@ -273,8 +269,11 @@ const plugin = new Elysia()
           )
           .get(
             "/items/:itemId",
-            ({ params, store: { decisionsService } }) =>
-              decisionsService.show(params.itemId),
+            ({ params, currentUserId, store: { decisionsService } }) =>
+              decisionsService.show(
+                params.itemId,
+                requireCurrentUser(currentUserId),
+              ),
             {
               params: ItemParams,
               response: { 200: Item, ...StaffErrors, ...NotFoundResponse },
@@ -282,7 +281,7 @@ const plugin = new Elysia()
                 tags: ADMIN_TAGS,
                 summary: "An item",
                 description:
-                  "The words, the person, the reports without who made them, and what can be decided. state names what was shown, and goes back with the decision.",
+                  "The words, the person, the reports without who made them, and what can be decided: nothing when the item is about the caller. state names what was shown, and goes back with the decision.",
               },
             },
           )
@@ -291,7 +290,7 @@ const plugin = new Elysia()
             ({ params, body, currentUserId, store: { decisionsService } }) =>
               decisionsService.decide(
                 params.itemId,
-                signedIn(currentUserId),
+                requireCurrentUser(currentUserId),
                 body,
               ),
             {
@@ -341,7 +340,7 @@ const plugin = new Elysia()
             async ({ params, currentUserId, store: { restrictedService } }) => {
               await restrictedService.allow(
                 params.personId,
-                signedIn(currentUserId),
+                requireCurrentUser(currentUserId),
               );
               return DONE;
             },
@@ -359,7 +358,7 @@ const plugin = new Elysia()
             async ({ params, currentUserId, store: { restrictedService } }) => {
               await restrictedService.showAgain(
                 params.personId,
-                signedIn(currentUserId),
+                requireCurrentUser(currentUserId),
               );
               return DONE;
             },
