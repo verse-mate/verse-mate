@@ -192,7 +192,10 @@ import {
   registerCoachReminderCron,
 } from "../coach/coach-reminder.worker";
 import { moderationQueue } from "../moderation/moderation.queue";
-import { moderationWorker } from "../moderation/moderation.worker";
+import {
+  moderationWorker,
+  registerModerationUpkeep,
+} from "../moderation/moderation.worker";
 import { verseNotificationQueue } from "../notifications/verse-notification.queue";
 import {
   registerVerseNotificationCron,
@@ -249,7 +252,11 @@ export const QUEUE_WORKERS: QueueWorkerEntry[] = [
     worker: coachMondayReminderWorker,
     registerCron: registerCoachMondayReminderCron,
   },
-  { name: "Moderation", worker: moderationWorker },
+  {
+    name: "Moderation",
+    worker: moderationWorker,
+    registerCron: registerModerationUpkeep,
+  },
 ];
 
 export async function startQueueWorkers(

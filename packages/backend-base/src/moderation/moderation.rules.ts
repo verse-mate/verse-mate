@@ -55,3 +55,4 @@ export const NOTE_MAX_LENGTH = 500;
 export const STOP_REASON_MAX_LENGTH = 500;
 export const CONTEXT_COMMENTS = 10;
 export const WAIT_LIMIT_MS = 24 * 60 * 60 * 1000;
+export const KEEP_COPIES_MS = 90 * 24 * 60 * 60 * 1000;
