@@ -5,7 +5,7 @@ export const ADMIN_ORIGIN = "https://admin.example.test";
 
 GlobalRegistrator.register({ url: `${ADMIN_ORIGIN}/` });
 
-export const { cleanup, render, screen, waitFor, within } = await import(
+export const { act, cleanup, render, screen, waitFor, within } = await import(
   "@testing-library/react"
 );
 export const { userEvent } = await import("@testing-library/user-event");
@@ -45,6 +45,11 @@ export interface Tab {
 }
 
 export function newTab(): Tab {
+  if (!GlobalRegistrator.isRegistered) {
+    throw new Error(
+      "Each file needs a page of its own: run the tests with `bun run test`",
+    );
+  }
   const kept = new Map<string, string>();
   const sessionStorage = {
     getItem: (key: string) => kept.get(key) ?? null,

@@ -71,6 +71,13 @@ body:has([data-admin]) {
   outline-offset: 2px;
 }
 
+:where(body:has([data-admin])) :where(p, ul, ol, dl, li, dt, dd, blockquote) {
+  margin: 0;
+  max-inline-size: none;
+  font-size: inherit;
+  line-height: inherit;
+}
+
 :where(body:has([data-admin])) :is(th, td) {
   font-size: var(--admin-label);
   line-height: var(--admin-label-line);
