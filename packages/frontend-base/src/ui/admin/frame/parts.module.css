@@ -23,7 +23,7 @@ button.button.button.button[aria-disabled="true"] {
   --admin-button-ink: var(--admin-red);
 }
 
-.link {
+.button.link {
   --admin-button-ink: var(--admin-gold-text);
   --admin-control: transparent;
   --admin-control-hover: var(--admin-gold-tint);
@@ -469,7 +469,7 @@ html:has(.followed .message) {
     scroll-padding-top: 176px;
   }
 
-  .pageAction {
+  .button.pageAction {
     width: 44px;
     min-height: 44px;
     padding: 0;
