@@ -2,7 +2,6 @@ import {
   AudioLines,
   Bell,
   BookOpen,
-  ChevronDown,
   Flag,
   FlaskConical,
   Highlighter,
@@ -16,8 +15,8 @@ import {
   Tags,
   Users,
 } from "lucide-react";
-import type { ReactNode } from "react";
-import { media, useWaiting } from "./api";
+import { type ReactNode, useEffect } from "react";
+import { ME, media, move, useIsPhone, useSession, useWaiting } from "./api";
 import "./admin.css";
 
 export type Section =
@@ -71,19 +70,33 @@ const GROUPS: [string, [Section, LucideIcon, string?][]][] = [
   ],
 ];
 
-export const to = (state: string) =>
-  `${import.meta.env.BASE_URL.replace(/\/$/, "")}/noticket-94-design/${state}`;
+const HOME = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/noticket-94-design/`;
+
+export const to = (state: string) => `${HOME}${state}`;
+
+export const go = (state: string) => {
+  move();
+  history.pushState(null, "", to(state));
+};
 
 export const stay = (event: { preventDefault: () => void }) =>
   event.preventDefault();
+
+const followInPlace = (event: MouseEvent) => {
+  const link = (event.target as Element).closest?.("a");
+  const path = link?.getAttribute("href") ?? "";
+  if (event.defaultPrevented || event.metaKey || !path.startsWith(HOME)) return;
+  event.preventDefault();
+  go(path.slice(HOME.length));
+};
 
 export function Logo() {
   return <img className="adm-logo" src={media("logo.png")} alt="VerseMate" />;
 }
 
 export function Sections({ current }: { current: Section }) {
-  const { data } = useWaiting();
-  const open = data?.items.length ?? 0;
+  const { items } = useWaiting();
+  const open = items?.length ?? 0;
   return (
     <nav className="adm-sections" aria-label="Admin sections">
       {GROUPS.map(([group, sections]) => (
@@ -119,10 +132,10 @@ export function Account() {
   return (
     <div className="adm-account">
       <span className="adm-face" aria-hidden>
-        S
+        {ME[0]}
       </span>
       <span className="grow">
-        Sam Ortiz
+        {ME}
         <a href="https://app.versemate.org" onClick={stay}>
           Back to VerseMate
         </a>
@@ -131,25 +144,11 @@ export function Account() {
   );
 }
 
-export function SideColumn({ current }: { current: Section }) {
-  return (
-    <div className="adm-side">
-      <Logo />
-      <Sections current={current} />
-      <Account />
-    </div>
-  );
-}
-
-export function PhoneBar({
+function PhoneBar({
   title,
   back,
-}: {
-  title: string;
-  back?: ReactNode;
-}) {
-  const { data } = useWaiting();
-  const open = data?.items.length ?? 0;
+  action,
+}: { title: string; back?: ReactNode; action?: ReactNode }) {
   return (
     <header className="adm-phonebar">
       {back ?? (
@@ -162,33 +161,59 @@ export function PhoneBar({
         </a>
       )}
       <p className="grow">{title}</p>
-      {title !== "Moderation" && !back && open > 0 ? (
-        <a
-          className="adm-icon"
-          href={to("moderation/queue")}
-          aria-label={`Moderation, ${open} waiting`}
-        >
-          <ShieldAlert size={24} strokeWidth={1.75} aria-hidden />
-        </a>
-      ) : null}
+      {action}
     </header>
   );
 }
 
-export function PlaceMenu({
-  current,
-  open,
-  onToggle,
-}: { current: Section; open: boolean; onToggle: () => void }) {
+function Toast() {
+  const { toast } = useSession();
   return (
-    <button
-      type="button"
-      className="adm-place"
-      aria-expanded={open}
-      onClick={onToggle}
-    >
-      {current}
-      <ChevronDown size={20} strokeWidth={1.75} aria-hidden />
-    </button>
+    <output className="adm-toast-place">
+      {toast ? <span className="adm-toast">{toast}</span> : null}
+    </output>
+  );
+}
+
+export function Frame({
+  section,
+  title = section,
+  back,
+  action,
+  children,
+}: {
+  section: Section;
+  title?: string;
+  back?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const phone = useIsPhone();
+  useEffect(() => {
+    document.addEventListener("click", followInPlace);
+    return () => document.removeEventListener("click", followInPlace);
+  }, []);
+  return (
+    <div className="adm">
+      <a className="adm-skip" href="#main">
+        Skip to the page
+      </a>
+      {phone ? (
+        <>
+          <PhoneBar title={title} back={back} action={action} />
+          {children}
+        </>
+      ) : (
+        <div className="adm-columns">
+          <div className="adm-side">
+            <Logo />
+            <Sections current={section} />
+            <Account />
+          </div>
+          {children}
+        </div>
+      )}
+      <Toast />
+    </div>
   );
 }

@@ -1,0 +1,9 @@
+{
+  "GET /admin/moderation/items": {
+    "$status": 500,
+    "$body": {
+      "message": "The server did not answer"
+    }
+  },
+  "POST /admin/moderation/items/:id/decisions": {}
+}

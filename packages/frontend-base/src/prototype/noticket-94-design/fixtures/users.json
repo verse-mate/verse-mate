@@ -1,0 +1,361 @@
+{
+  "GET /admin/moderation/items": {
+    "items": [
+      {
+        "id": "dana",
+        "kind": "help",
+        "urgent": true,
+        "opened_at": "2027-01-07T08:35:00Z",
+        "person": {
+          "name": "Dana Whitfield",
+          "email": "dana.whitfield@example.com",
+          "since": "2026-11-02T00:00:00Z"
+        },
+        "body": "I don’t want to be alive anymore.",
+        "earlier": [],
+        "decisions": []
+      },
+      {
+        "id": "kevin",
+        "kind": "refused",
+        "urgent": true,
+        "opened_at": "2027-01-07T08:52:00Z",
+        "person": {
+          "name": "Kevin Doyle",
+          "email": "kevin.doyle@example.com",
+          "since": "2026-12-28T00:00:00Z"
+        },
+        "body": null,
+        "earlier": [],
+        "decisions": [],
+        "covered": true,
+        "rule": "sexual content involving a minor"
+      },
+      {
+        "id": "ana",
+        "kind": "reported_comment",
+        "urgent": true,
+        "opened_at": "2027-01-07T09:15:00Z",
+        "person": {
+          "name": "Ana Ribeiro",
+          "email": "ana.ribeiro@example.com",
+          "since": "2025-06-14T00:00:00Z"
+        },
+        "body": "I read it, but I don’t think anyone would notice if I stopped. Honestly it might be easier for everybody.",
+        "earlier": [],
+        "decisions": [],
+        "reports": [
+          {
+            "reason": "I’m worried about this person",
+            "note": "She has been saying things like this all week. I called and she did not answer.",
+            "at": "2027-01-07T09:15:00Z"
+          }
+        ],
+        "before": [
+          {
+            "name": "Clara",
+            "body": "Day 5 was heavy. How is everyone?"
+          },
+          {
+            "name": "Bruno",
+            "body": "Still catching up on day 4."
+          }
+        ],
+        "sent_at": "2027-01-07T08:58:00Z"
+      },
+      {
+        "id": "bruno",
+        "kind": "refused",
+        "urgent": false,
+        "opened_at": "2027-01-06T19:38:00Z",
+        "person": {
+          "name": "Bruno Alves",
+          "email": "bruno.alves@example.com",
+          "since": "2026-10-19T00:00:00Z"
+        },
+        "body": "You clearly never read past chapter one. Everyone here is tired of you, idiot.",
+        "earlier": [
+          {
+            "what": "Comment removed",
+            "by": "Grace Lin",
+            "at": "2026-12-08T14:05:00Z"
+          }
+        ],
+        "decisions": [],
+        "rule": "insult or bullying"
+      },
+      {
+        "id": "marcus",
+        "kind": "reported_comment",
+        "urgent": false,
+        "opened_at": "2027-01-07T00:31:00Z",
+        "person": {
+          "name": "Marcus Bell",
+          "email": "marcus.bell@example.com",
+          "since": "2026-03-30T00:00:00Z"
+        },
+        "body": "I grew up around churches like that one and I have had enough of being polite about it. They talk about grace on Sunday and then spend the whole week deciding who is allowed to sit where. Every single person I have met from there is the same: proud, loud, and sure that nobody else has ever opened a Bible. If you go there, you are part of it, and I do not want to hear that your group is different. Hebrews says to encourage one another daily, and I would like to know which day of the week they plan to start. My cousin went there for two years and came back a worse person than she was when she left us. People like that should keep out of this plan, and out of every other one. Ana, I know you like them, and I know you will say I am being unfair, but somebody has to say it out loud for once. Read chapter ten again, all of it, slowly, and then tell me honestly that it sounds anything like the people you defend. I will be here, and I am not going to take a word of this back.",
+        "earlier": [],
+        "decisions": [],
+        "reports": [
+          {
+            "reason": "Hatred",
+            "note": "He keeps going after my church. Please read the whole thing.",
+            "at": "2027-01-07T00:31:00Z"
+          },
+          {
+            "reason": "Insult or bullying",
+            "at": "2027-01-07T01:12:00Z"
+          }
+        ],
+        "before": [
+          {
+            "name": "Ana",
+            "body": "“Not giving up meeting together, as some are in the habit of doing.” This one always gets me."
+          },
+          {
+            "name": "Teo",
+            "body": "Same. I had not been in months."
+          },
+          {
+            "name": "Ana",
+            "body": "My church has a dinner on Fridays. You are all invited, really."
+          },
+          {
+            "name": "Marcus",
+            "body": "Which church?"
+          }
+        ],
+        "sent_at": "2027-01-06T22:47:00Z"
+      },
+      {
+        "id": "teo",
+        "kind": "reported_person",
+        "urgent": false,
+        "opened_at": "2027-01-07T04:30:00Z",
+        "person": {
+          "name": "Teo Lima",
+          "email": "teo.lima@example.com",
+          "since": "2026-12-12T00:00:00Z"
+        },
+        "body": null,
+        "earlier": [],
+        "decisions": [],
+        "covered": true,
+        "about": "picture",
+        "reports": [
+          {
+            "reason": "Their picture",
+            "at": "2027-01-07T04:30:00Z"
+          }
+        ]
+      },
+      {
+        "id": "priya",
+        "kind": "refused",
+        "urgent": false,
+        "opened_at": "2027-01-07T09:20:00Z",
+        "person": {
+          "name": "Priya Nair",
+          "email": "priya.nair@example.com",
+          "since": "2025-09-08T00:00:00Z"
+        },
+        "body": "This psalm kills me every time I read it.",
+        "earlier": [],
+        "decisions": [],
+        "rule": "violence"
+      }
+    ],
+    "last": {
+      "item": {
+        "id": "d1",
+        "kind": "refused",
+        "urgent": false,
+        "opened_at": "2027-01-07T07:58:00Z",
+        "person": {
+          "name": "Hugo Martins",
+          "email": "hugo.martins@example.com",
+          "since": "2026-11-03T00:00:00Z"
+        },
+        "body": "What a load of crap this chapter is.",
+        "earlier": [],
+        "decisions": [
+          {
+            "what": "keep-refused",
+            "by": "Grace Lin",
+            "at": "2027-01-07T08:12:00Z"
+          }
+        ],
+        "rule": "profanity"
+      },
+      "decision": {
+        "what": "keep-refused",
+        "by": "Grace Lin",
+        "at": "2027-01-07T08:12:00Z"
+      }
+    }
+  },
+  "POST /admin/moderation/items/:id/decisions": {},
+  "GET /admin/users": [
+    {
+      "id": "u0",
+      "email": "sam.ortiz@example.com",
+      "firstName": "Sam",
+      "lastName": "Ortiz",
+      "is_admin": true,
+      "createdAt": "2024-03-04T12:00:00Z"
+    },
+    {
+      "id": "u1",
+      "email": "grace.lin@example.com",
+      "firstName": "Grace",
+      "lastName": "Lin",
+      "is_admin": true,
+      "createdAt": "2024-03-04T12:00:00Z"
+    },
+    {
+      "id": "u2",
+      "email": "dana.whitfield@example.com",
+      "firstName": "Dana",
+      "lastName": "Whitfield",
+      "is_admin": false,
+      "createdAt": "2026-11-02T12:00:00Z"
+    },
+    {
+      "id": "u3",
+      "email": "kevin.doyle@example.com",
+      "firstName": "Kevin",
+      "lastName": "Doyle",
+      "is_admin": false,
+      "createdAt": "2026-12-28T12:00:00Z"
+    },
+    {
+      "id": "u4",
+      "email": "ana.ribeiro@example.com",
+      "firstName": "Ana",
+      "lastName": "Ribeiro",
+      "is_admin": false,
+      "createdAt": "2025-06-14T12:00:00Z"
+    },
+    {
+      "id": "u5",
+      "email": "bruno.alves@example.com",
+      "firstName": "Bruno",
+      "lastName": "Alves",
+      "is_admin": false,
+      "createdAt": "2026-10-19T12:00:00Z"
+    },
+    {
+      "id": "u6",
+      "email": "marcus.bell@example.com",
+      "firstName": "Marcus",
+      "lastName": "Bell",
+      "is_admin": false,
+      "createdAt": "2026-03-30T12:00:00Z"
+    },
+    {
+      "id": "u7",
+      "email": "teo.lima@example.com",
+      "firstName": "Teo",
+      "lastName": "Lima",
+      "is_admin": false,
+      "createdAt": "2026-12-12T12:00:00Z"
+    },
+    {
+      "id": "u8",
+      "email": "clara.nunes@example.com",
+      "firstName": "Clara",
+      "lastName": "Nunes",
+      "is_admin": false,
+      "createdAt": "2026-01-21T12:00:00Z"
+    },
+    {
+      "id": "u9",
+      "email": "priya.nair@example.com",
+      "firstName": "Priya",
+      "lastName": "Nair",
+      "is_admin": false,
+      "createdAt": "2025-09-08T12:00:00Z"
+    },
+    {
+      "id": "u10",
+      "email": "maria.fernanda@example.com",
+      "firstName": "Maria",
+      "lastName": "Fernanda de Albuquerque",
+      "is_admin": false,
+      "createdAt": "2025-02-17T12:00:00Z"
+    },
+    {
+      "id": "u11",
+      "email": "owen.pratt@example.com",
+      "firstName": "Owen",
+      "lastName": "Pratt",
+      "is_admin": false,
+      "createdAt": "2026-08-11T12:00:00Z"
+    },
+    {
+      "id": "u12",
+      "email": "leah.stern@example.com",
+      "firstName": "Leah",
+      "lastName": "Stern",
+      "is_admin": false,
+      "createdAt": "2026-05-02T12:00:00Z"
+    },
+    {
+      "id": "u13",
+      "email": "noah.kim@example.com",
+      "firstName": "Noah",
+      "lastName": "Kim",
+      "is_admin": false,
+      "createdAt": "2026-09-30T12:00:00Z"
+    },
+    {
+      "id": "u14",
+      "email": "hugo.martins@example.com",
+      "firstName": "Hugo",
+      "lastName": "Martins",
+      "is_admin": false,
+      "createdAt": "2026-11-03T12:00:00Z"
+    },
+    {
+      "id": "u15",
+      "email": "ines.duarte@example.com",
+      "firstName": "Ines",
+      "lastName": "Duarte",
+      "is_admin": false,
+      "createdAt": "2026-07-19T12:00:00Z"
+    },
+    {
+      "id": "u16",
+      "email": "peter.okafor@example.com",
+      "firstName": "Peter",
+      "lastName": "Okafor",
+      "is_admin": false,
+      "createdAt": "2025-12-01T12:00:00Z"
+    },
+    {
+      "id": "u17",
+      "email": "june.park@example.com",
+      "firstName": "June",
+      "lastName": "Park",
+      "is_admin": false,
+      "createdAt": "2026-02-23T12:00:00Z"
+    },
+    {
+      "id": "u18",
+      "email": "lucas.moreau@example.com",
+      "firstName": "Lucas",
+      "lastName": "Moreau",
+      "is_admin": false,
+      "createdAt": "2026-06-08T12:00:00Z"
+    },
+    {
+      "id": "u19",
+      "email": "amara.cole@example.com",
+      "firstName": "Amara",
+      "lastName": "Cole",
+      "is_admin": false,
+      "createdAt": "2026-12-30T12:00:00Z"
+    }
+  ]
+}

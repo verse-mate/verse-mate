@@ -1,36 +1,266 @@
 {
   "issue": "NOTICKET-94-design",
-  "screens": [],
-  "flows": [],
-  "components": [],
-  "options": [
+  "screens": [
     {
-      "id": "side-by-side",
-      "title": "Side by side",
-      "route": "/noticket-94-design/options/side-by-side",
-      "fixtures": "queue",
-      "setup": ["signed-in"]
+      "name": "moderation",
+      "states": [
+        {
+          "name": "queue",
+          "route": "/noticket-94-design/moderation/queue",
+          "fixtures": "queue",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "empty",
+          "route": "/noticket-94-design/moderation/empty",
+          "fixtures": "empty",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "load-error",
+          "route": "/noticket-94-design/moderation/load-error",
+          "fixtures": "load-error",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "decided",
+          "route": "/noticket-94-design/moderation/decided",
+          "fixtures": "decided",
+          "setup": ["signed-in"]
+        }
+      ]
     },
     {
-      "id": "one-at-a-time",
-      "title": "One at a time",
-      "route": "/noticket-94-design/options/one-at-a-time",
-      "fixtures": "queue",
-      "setup": ["signed-in"]
+      "name": "item",
+      "states": [
+        {
+          "name": "help",
+          "route": "/noticket-94-design/item/help",
+          "fixtures": "queue",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "refused",
+          "route": "/noticket-94-design/item/refused",
+          "fixtures": "queue",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "mistake",
+          "route": "/noticket-94-design/item/mistake",
+          "fixtures": "queue",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "rewritten",
+          "route": "/noticket-94-design/item/rewritten",
+          "fixtures": "rewritten",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "covered",
+          "route": "/noticket-94-design/item/covered",
+          "fixtures": "queue",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "worried",
+          "route": "/noticket-94-design/item/worried",
+          "fixtures": "queue",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "reported",
+          "route": "/noticket-94-design/item/reported",
+          "fixtures": "queue",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "hidden-by-check",
+          "route": "/noticket-94-design/item/hidden-by-check",
+          "fixtures": "hidden",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "again",
+          "route": "/noticket-94-design/item/again",
+          "fixtures": "again",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "person",
+          "route": "/noticket-94-design/item/person",
+          "fixtures": "queue",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "deleted",
+          "route": "/noticket-94-design/item/deleted",
+          "fixtures": "deleted",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "confirm-publish",
+          "route": "/noticket-94-design/item/confirm-publish",
+          "fixtures": "queue",
+          "setup": ["signed-in", "dialog-open"]
+        },
+        {
+          "name": "confirm-stop",
+          "route": "/noticket-94-design/item/confirm-stop",
+          "fixtures": "queue",
+          "setup": ["signed-in", "dialog-open"]
+        },
+        {
+          "name": "failed",
+          "route": "/noticket-94-design/item/failed",
+          "fixtures": "failed",
+          "setup": ["signed-in", "dialog-open"]
+        },
+        {
+          "name": "taken",
+          "route": "/noticket-94-design/item/taken",
+          "fixtures": "queue",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "decided",
+          "route": "/noticket-94-design/item/decided",
+          "fixtures": "decided",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "decided-again",
+          "route": "/noticket-94-design/item/decided-again",
+          "fixtures": "decided-again",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "erased",
+          "route": "/noticket-94-design/item/erased",
+          "fixtures": "decided",
+          "setup": ["signed-in"]
+        }
+      ]
     },
     {
-      "id": "full-width",
-      "title": "Full width",
-      "route": "/noticket-94-design/options/full-width",
-      "fixtures": "queue",
-      "setup": ["signed-in"]
+      "name": "people",
+      "states": [
+        {
+          "name": "restricted",
+          "route": "/noticket-94-design/people/restricted",
+          "fixtures": "restricted",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "restricted-empty",
+          "route": "/noticket-94-design/people/restricted-empty",
+          "fixtures": "restricted-empty",
+          "setup": ["signed-in"]
+        },
+        {
+          "name": "allow-confirm",
+          "route": "/noticket-94-design/people/allow-confirm",
+          "fixtures": "restricted",
+          "setup": ["signed-in", "dialog-open"]
+        }
+      ]
     },
     {
-      "id": "together",
-      "title": "The three on a computer",
-      "route": "/noticket-94-design/options/together",
-      "fixtures": "queue",
-      "setup": ["signed-in"]
+      "name": "frame",
+      "states": [
+        {
+          "name": "menu",
+          "route": "/noticket-94-design/frame/menu",
+          "fixtures": "queue",
+          "setup": ["signed-in"]
+        }
+      ]
+    },
+    {
+      "name": "users",
+      "states": [
+        {
+          "name": "list",
+          "route": "/noticket-94-design/users/list",
+          "fixtures": "users",
+          "setup": ["signed-in"]
+        }
+      ]
+    },
+    {
+      "name": "flags",
+      "states": [
+        {
+          "name": "list",
+          "route": "/noticket-94-design/flags/list",
+          "fixtures": "flags",
+          "setup": ["signed-in"]
+        }
+      ]
+    },
+    {
+      "name": "notifications",
+      "states": [
+        {
+          "name": "compose",
+          "route": "/noticket-94-design/notifications/compose",
+          "fixtures": "notifications",
+          "setup": ["signed-in"]
+        }
+      ]
     }
-  ]
+  ],
+  "flows": [
+    {
+      "name": "Deciding",
+      "screens": ["moderation", "item"],
+      "steps": [
+        {
+          "from": "moderation/queue",
+          "action": "Priya Nair",
+          "to": "item/mistake"
+        },
+        {
+          "from": "item/mistake",
+          "action": "Publish",
+          "to": "item/confirm-publish"
+        }
+      ]
+    },
+    {
+      "name": "Restricting",
+      "screens": ["item"],
+      "steps": [
+        {
+          "from": "item/reported",
+          "action": "Remove",
+          "to": "item/confirm-stop"
+        }
+      ]
+    },
+    {
+      "name": "Undoing",
+      "screens": ["moderation", "item"],
+      "steps": [
+        {
+          "from": "moderation/decided",
+          "action": "Owen Pratt",
+          "to": "item/decided"
+        }
+      ]
+    },
+    {
+      "name": "Seeing who is restricted",
+      "screens": ["moderation", "people"],
+      "steps": [
+        {
+          "from": "moderation/decided",
+          "action": "Restricted People",
+          "to": "people/restricted"
+        }
+      ]
+    }
+  ],
+  "components": []
 }

@@ -1,21 +1,27 @@
-import { ArrowLeft, Copy, EyeOff, Mail, TriangleAlert } from "lucide-react";
-import { type ReactNode, useState } from "react";
-import type { Item } from "./api";
+import { Copy, EyeOff, Mail, TriangleAlert } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { type Decision, type Item, type Verdict, moved } from "./api";
+import { type Asked, Confirm } from "./confirm";
 import {
   KIND,
   because,
   choices,
   dayOf,
+  did,
+  erasedOn,
   first,
+  heldUntilShown,
   reasons,
   sentence,
+  shortDay,
   since,
+  taken as takenBy,
   title,
   when,
   why,
   worried,
 } from "./copy";
-import { stay, to } from "./nav";
+import { stay } from "./nav";
 
 export function Urgent() {
   return (
@@ -31,6 +37,8 @@ export function Row({
   current,
   onOpen,
 }: { item: Item; current?: boolean; onOpen: () => void }) {
+  const [last] = item.decisions;
+  const decided = Boolean(last);
   return (
     <li>
       <button
@@ -40,12 +48,17 @@ export function Row({
         onClick={onOpen}
       >
         <span className="line">
-          {item.urgent ? <Urgent /> : null}
+          {item.urgent && !decided ? <Urgent /> : null}
           <span className="grow">{KIND[item.kind]}</span>
-          <span className="wait">{since(item.opened_at)}</span>
+          <span className="wait">
+            {decided ? shortDay(last.at) : since(item.opened_at)}
+          </span>
         </span>
-        <span className="who">{item.person.name}</span>
-        <span className="because">{because(item)}</span>
+        {item.person ? <span className="who">{item.person.name}</span> : null}
+        <span className="because">
+          {decided ? `${did(last)}, by ${first(last.by)}` : because(item)}
+          {item.erased_at ? ". Words erased" : ""}
+        </span>
       </button>
     </li>
   );
@@ -114,8 +127,10 @@ function Words({
   ) : null;
 }
 
-function Notes({ item }: { item: Item }) {
-  const name = first(item.person.name);
+function Reasons({ item }: { item: Item }) {
+  const name = first(item.person?.name);
+  const reason = why(item);
+  const [last] = item.decisions;
   return (
     <div className="adm-why">
       {reasons(item).map(({ reason, by, reports }) => (
@@ -128,25 +143,31 @@ function Notes({ item }: { item: Item }) {
           ))}
         </div>
       ))}
-      <p>{why(item)}</p>
+      {reason ? <p>{reason}</p> : null}
+      {item.deleted_at ? (
+        <p>{`${name} deleted the comment ${when(item.deleted_at)}, so it can’t be published.`}</p>
+      ) : null}
+      {item.rewritten_at ? (
+        <p>{`${name} wrote another comment in the same conversation ${when(item.rewritten_at)}, and it was published.`}</p>
+      ) : null}
       {item.covered && item.kind === "refused" ? (
         <p className="adm-label">
           This item is kept, whatever is decided, until it is recorded as dealt
           with.
         </p>
       ) : null}
-      {item.deleted_at ? (
-        <p className="adm-label">{`${name} deleted the comment ${when(item.deleted_at)}, so it can’t be published.`}</p>
+      {item.erased_at ? (
+        <p>{`The words were erased on ${dayOf(item.erased_at)}, 90 days after the last decision. This item can’t be decided again.`}</p>
       ) : null}
-      {item.rewritten_at ? (
-        <p className="adm-label">{`${name} wrote another comment in the same conversation ${when(item.rewritten_at)}, and it was published.`}</p>
+      {last && !item.erased_at && item.kind !== "reported_person" ? (
+        <p className="adm-label">{`The words are erased on ${erasedOn(last.at)}.`}</p>
       ) : null}
     </div>
   );
 }
 
 function Write({ item }: { item: Item }) {
-  const name = first(item.person.name);
+  const name = first(item.person?.name);
   return (
     <div className="adm-write">
       <p>
@@ -157,7 +178,7 @@ function Write({ item }: { item: Item }) {
       <div className="adm-buttons">
         <a
           className="adm-button main"
-          href={`mailto:${item.person.email}`}
+          href={`mailto:${item.person?.email}`}
           onClick={stay}
         >
           <Mail size={20} strokeWidth={1.75} aria-hidden />
@@ -176,19 +197,37 @@ function Write({ item }: { item: Item }) {
   );
 }
 
-function Who({ item }: { item: Item }) {
+const line = (what: string, at: string, by: string) =>
+  `${what}, ${when(at)}, by ${by}`;
+
+function Facts({ item, again }: { item: Item; again?: Decision }) {
   const { person, earlier } = item;
+  if (!person) return null;
   return (
     <dl className="adm-who">
+      {again ? (
+        <div>
+          <dt>Decided before</dt>
+          <dd>{line(did(again), again.at, again.by)}</dd>
+        </div>
+      ) : null}
       <div>
         <dt>Who</dt>
         <dd>
           {person.name}
           <span>{person.email}</span>
+          {person.stopped ? (
+            <span className="one">{`Can’t comment since ${dayOf(person.stopped.at)}, stopped by ${first(person.stopped.by)}`}</span>
+          ) : null}
+          {person.hidden ? (
+            <span className="one">
+              Other readers already see “VerseMate reader”
+            </span>
+          ) : null}
         </dd>
       </div>
       <div>
-        <dt>Reading here since</dt>
+        <dt>Reader since</dt>
         <dd>{dayOf(person.since)}</dd>
       </div>
       <div>
@@ -196,10 +235,9 @@ function Who({ item }: { item: Item }) {
         <dd>
           {earlier.length === 0 ? "None" : null}
           {earlier.map(({ what, at, by }) => (
-            <span
-              key={at}
-              className="one"
-            >{`${what}, ${dayOf(at)}, by ${by}`}</span>
+            <span key={at} className="one">
+              {line(what, at, by)}
+            </span>
           ))}
         </dd>
       </div>
@@ -207,12 +245,13 @@ function Who({ item }: { item: Item }) {
   );
 }
 
-export function Decide({
+function Decide({
   item,
   shown,
   onDecide,
-}: { item: Item; shown: boolean; onDecide?: (id: string) => void }) {
-  const held = item.covered && item.kind === "refused" && !shown;
+}: { item: Item; shown: boolean; onDecide: (id: Verdict) => void }) {
+  const held = shown ? null : heldUntilShown(item);
+  const what = item.kind === "reported_person" ? "picture" : "comment";
   return (
     <div className="adm-decide">
       <div className="adm-buttons">
@@ -221,85 +260,127 @@ export function Decide({
             key={choice.id}
             type="button"
             className="adm-button"
-            disabled={held && choice.id === "publish"}
-            onClick={() => onDecide?.(choice.id)}
+            disabled={held === choice.id}
+            aria-describedby={held === choice.id ? "held" : undefined}
+            onClick={() => onDecide(choice.id)}
           >
             {choice.label}
           </button>
         ))}
       </div>
       {held ? (
-        <p className="adm-label">Show the comment before publishing it.</p>
+        <p id="held" className="adm-label">
+          {`Show the ${what} before choosing ${choices(item).find(({ id }) => id === held)?.label}.`}
+        </p>
       ) : null}
     </div>
   );
 }
 
+function Decisions({ item }: { item: Item }) {
+  return (
+    <ol className="adm-decisions" aria-label="Decisions">
+      {item.decisions.map((decision) => (
+        <li key={decision.at}>
+          {did(decision)}
+          <span>{`${sentence(when(decision.at))}, by ${decision.by}`}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Decided({
+  item,
+  taken,
+  onAgain,
+}: { item: Item; taken?: boolean; onAgain: () => void }) {
+  return (
+    <div className="adm-decide">
+      {taken ? (
+        <p>{takenBy(item, item.decisions[0])}</p>
+      ) : (
+        <Decisions item={item} />
+      )}
+      <div className="adm-buttons">
+        <button type="button" className="adm-button" onClick={onAgain}>
+          Decide Again
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export type ItemProps = {
+  item: Item;
+  again?: Decision;
+  taken?: boolean;
+  asked?: Asked;
+  steps?: Partial<Record<Verdict, () => void>>;
+  onDone: (item: Item, decision: Decision) => void;
+};
+
 export function ItemView({
   item,
-  onDecide,
-  foot,
-}: { item: Item; onDecide?: (id: string) => void; foot?: ReactNode }) {
+  again,
+  taken,
+  asked,
+  steps,
+  onDone,
+}: ItemProps) {
   const [shown, setShown] = useState(false);
+  const [asking, setAsking] = useState<Asked | undefined>(asked);
+  const [reopened, setReopened] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (moved() && !asked) heading.current?.focus();
+  }, [asked]);
+  const closed = item.decisions.length > 0 && !reopened;
   return (
     <article className="adm-item" aria-labelledby={`item-${item.id}`}>
       <div className="scroll">
         <header>
           <p className="meta">
-            {item.urgent ? <Urgent /> : null}
-            <span>{`Waiting ${since(item.opened_at)}`}</span>
+            {item.urgent && !closed ? <Urgent /> : null}
+            {closed ? null : <span>{`Waiting ${since(item.opened_at)}`}</span>}
             {item.kind === "reported_person" ? null : (
               <span>{`Sent ${when(item.sent_at ?? item.opened_at)}`}</span>
             )}
           </p>
-          <h2 id={`item-${item.id}`} tabIndex={-1}>
+          <h2 id={`item-${item.id}`} ref={heading} tabIndex={-1}>
             {title(item)}
           </h2>
         </header>
         <Before item={item} />
         <Words item={item} shown={shown} onShow={() => setShown(true)} />
-        <Notes item={item} />
-        {item.kind === "help" || worried(item) ? <Write item={item} /> : null}
-        <Who item={item} />
+        <Reasons item={item} />
+        {!closed && (item.kind === "help" || worried(item)) ? (
+          <Write item={item} />
+        ) : null}
+        {item.erased_at ? <Decisions item={item} /> : null}
+        <Facts item={item} again={again} />
       </div>
-      {foot ?? <Decide item={item} shown={shown} onDecide={onDecide} />}
+      {item.erased_at ? null : closed ? (
+        <Decided item={item} taken={taken} onAgain={() => setReopened(true)} />
+      ) : (
+        <Decide
+          item={item}
+          shown={shown}
+          onDecide={(id) => (steps?.[id] ?? (() => setAsking({ id })))()}
+        />
+      )}
+      {asking ? (
+        <Confirm
+          item={item}
+          asked={asking}
+          onClose={() => setAsking(undefined)}
+          onDone={(decision) => {
+            setAsking(undefined);
+            setReopened(false);
+            onDone(item, decision);
+          }}
+        />
+      ) : null}
     </article>
   );
 }
-
-export function Back({ label, state }: { label: string; state: string }) {
-  return (
-    <a className="adm-icon" href={to(state)} aria-label={label}>
-      <ArrowLeft size={24} strokeWidth={1.75} aria-hidden />
-    </a>
-  );
-}
-
-export function Tabs({
-  current,
-  waiting,
-}: { current: "Waiting" | "Decided" | "Restricted People"; waiting: number }) {
-  const tabs: [typeof current, string, number?][] = [
-    ["Waiting", "moderation/queue", waiting],
-    ["Decided", "moderation/decided"],
-    ["Restricted People", "people/restricted"],
-  ];
-  return (
-    <nav className="adm-tabs" aria-label="Moderation">
-      {tabs.map(([name, state, n]) => (
-        <a
-          key={name}
-          href={to(state)}
-          aria-current={name === current ? "page" : undefined}
-        >
-          {name}
-          {n ? <span className="number">{n}</span> : null}
-        </a>
-      ))}
-    </nav>
-  );
-}
-
-export const Page = ({ children }: { children: ReactNode }) => (
-  <div className="adm">{children}</div>
-);
