@@ -1,7 +1,7 @@
 import { jwt as ElysiaJwt } from "@elysiajs/jwt";
 import { db as Database } from "database";
 import { Elysia, ElysiaCustomStatusResponse } from "elysia";
-import { ApiError } from "../common/errors";
+import { ApiError, UnreportedError } from "../common/errors";
 
 import { answerError, isRouteNotFound } from "../common/error-handler";
 import { batchMonitoringQueue } from "../queue/batch-monitoring.queue";
@@ -122,6 +122,7 @@ const setup = new Elysia({ name: "shared" })
         (error instanceof ApiError || isRouteNotFound(error))
       )
         return;
+      if (error instanceof UnreportedError) return;
       if (
         error instanceof ElysiaCustomStatusResponse &&
         ANSWERED_REFUSALS.has(error.code)

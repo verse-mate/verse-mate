@@ -1,0 +1,139 @@
+import type { Comments } from "database/src/models/public/Comments";
+import { NotFoundError, ValidationError } from "../../common/errors";
+import { createRateLimit } from "../../common/rate-limit.middleware";
+import type { cache, db } from "../../shared/shared.plugin";
+import { type CheckResult, CommentCheck } from "../check/comment-check";
+import { openCheckedItem } from "../items/open-item";
+import type { Conn } from "../moderation.db";
+import { Refusal } from "../moderation.errors";
+import { type ModerationJobs, moderationJobs } from "../moderation.jobs";
+import { COMMENT_MAX_LENGTH, TERMS_VERSION } from "../moderation.rules";
+import { type CommentPlace, commentAudience } from "./comment-audience";
+
+const STATE_AFTER = {
+  publish: "published",
+  refuse: "refused",
+  help: "help",
+  wait: "waiting",
+} as const;
+
+const paceLimit = createRateLimit({
+  windowSeconds: 10 * 60,
+  max: 10,
+  keyGenerator: ({ userId }) => `comments:${userId}`,
+});
+
+const lengthOf = (text: string) => [...text].length;
+
+type Check = Pick<CommentCheck, "read">;
+
+export class CommentsService {
+  private readonly check: Check;
+  private readonly jobs: ModerationJobs;
+
+  constructor(
+    private readonly db: db,
+    private readonly cache: cache,
+    parts: { check?: Check; jobs?: ModerationJobs } = {},
+  ) {
+    this.check = parts.check ?? new CommentCheck();
+    this.jobs = parts.jobs ?? moderationJobs;
+  }
+
+  private get conn() {
+    return this.db.getOrCreateConnection();
+  }
+
+  async agree(userId: string, version: number): Promise<void> {
+    await this.conn
+      .insertInto("terms_agreements")
+      .values({ user_id: userId, version })
+      .onConflict((oc) => oc.doNothing())
+      .execute();
+  }
+
+  async send(
+    authorId: string,
+    text: string,
+    place: CommentPlace = {},
+  ): Promise<Comments> {
+    const body = text.replaceAll("\u0000", "").trim();
+    if (!body || lengthOf(body) > COMMENT_MAX_LENGTH)
+      throw new ValidationError(
+        `A comment has 1 to ${COMMENT_MAX_LENGTH} characters`,
+      );
+    if (!(await commentAudience().canWrite(authorId, place)))
+      throw new NotFoundError("There is no such conversation");
+    if (!(await this.hasAgreed(authorId))) throw new Refusal("TERMS_REQUIRED");
+    if (await isStopped(this.conn, authorId))
+      throw new Refusal("COMMENTING_STOPPED");
+    await this.keepPace(authorId);
+
+    const result = await this.check.read(body);
+    const { comment, itemId } = await this.save(authorId, body, place, result);
+    if (itemId) await this.jobs.tellTeam(itemId);
+    if (result.outcome === "refuse") throw new Refusal("COMMENT_REFUSED");
+    if (result.outcome === "help") throw new Refusal("COMMENT_HELP");
+    if (result.outcome === "wait") await this.jobs.checkAgain(comment.id);
+    return comment;
+  }
+
+  private save(
+    authorId: string,
+    body: string,
+    place: CommentPlace,
+    result: CheckResult,
+  ) {
+    return this.conn.transaction().execute(async (trx) => {
+      const published = result.outcome === "publish";
+      if (published && (await isStopped(trx, authorId)))
+        throw new Refusal("COMMENTING_STOPPED");
+      const comment = await trx
+        .insertInto("comments")
+        .values({
+          ...place,
+          author_id: authorId,
+          body,
+          state: STATE_AFTER[result.outcome],
+          published_at: published ? new Date() : null,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      const itemId =
+        result.outcome === "refuse" || result.outcome === "help"
+          ? await openCheckedItem(trx, comment, result)
+          : null;
+      return { comment, itemId };
+    });
+  }
+
+  private async hasAgreed(userId: string): Promise<boolean> {
+    const agreement = await this.conn
+      .selectFrom("terms_agreements")
+      .select("version")
+      .where("user_id", "=", userId)
+      .where("version", ">=", TERMS_VERSION)
+      .executeTakeFirst();
+    return agreement !== undefined;
+  }
+
+  private async keepPace(userId: string): Promise<void> {
+    try {
+      await paceLimit({ store: { cache: this.cache }, set: {}, userId });
+    } catch (error) {
+      if ((error as { status?: unknown }).status === 429)
+        throw new Refusal("TOO_MANY");
+      throw error;
+    }
+  }
+}
+
+export async function isStopped(conn: Conn, userId: string): Promise<boolean> {
+  const stop = await conn
+    .selectFrom("comment_stops")
+    .select("id")
+    .where("user_id", "=", userId)
+    .where("ended_at", "is", null)
+    .executeTakeFirst();
+  return stop !== undefined;
+}
