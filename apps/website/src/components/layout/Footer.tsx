@@ -82,6 +82,9 @@ export default function Footer() {
                 </span>
               ))}
             </p>
+            <Link href="/terms" className={SMALL_LINK_CLASS}>
+              Terms of Service
+            </Link>
             <Link href="/privacy" className={SMALL_LINK_CLASS}>
               Privacy Policy
             </Link>

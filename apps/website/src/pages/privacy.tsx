@@ -6,6 +6,8 @@ import PageHero from "@/components/ui/PageHero";
 import Section from "@/components/ui/Section";
 import Reveal from "@/components/ui/Reveal";
 
+const EFFECTIVE = "December 26, 2026";
+
 export default function Privacy() {
   return (
     <div className="flex min-h-screen flex-col">
@@ -23,7 +25,7 @@ export default function Privacy() {
         align="center"
       >
         <p className="m-0 text-center font-inter text-body text-white/80">
-          Effective Date: November 10, 2026 | Last Updated: November 10, 2026
+          Effective Date: {EFFECTIVE} | Last Updated: {EFFECTIVE}
         </p>
       </PageHero>
 
@@ -57,6 +59,7 @@ export default function Privacy() {
             <ul className="list-disc pl-6 font-inter text-body text-brand-slate mb-4">
               <li>Email address (when you create an account)</li>
               <li>Display name (optional)</li>
+              <li>Profile picture (if the account you sign in with has one)</li>
               <li>Authentication credentials (securely hashed, never stored in plain text)</li>
             </ul>
 
@@ -67,6 +70,8 @@ export default function Privacy() {
               <li>Bookmarks you create</li>
               <li>Highlights you make in Scripture</li>
               <li>Personal notes and reflections</li>
+              <li>Comments you write in a reading plan you share with friends</li>
+              <li>Reports you send about a comment or a person, and the people you block</li>
               <li>Reading preferences and settings</li>
             </ul>
 
@@ -130,6 +135,7 @@ export default function Privacy() {
               <li><strong>Personalize Your Experience:</strong> Remember your preferences, reading history, and saved content</li>
               <li><strong>Communicate With You:</strong> Send important updates about the Service (you can opt out of non-essential communications)</li>
               <li><strong>Ensure Security:</strong> Protect against unauthorized access, fraud, and abuse</li>
+              <li><strong>Keep Conversations Safe:</strong> Check comments before they are posted, and review the ones that are refused or reported</li>
             </ul>
 
             <p className="font-inter text-body text-brand-slate mb-4">
@@ -141,6 +147,52 @@ export default function Privacy() {
               <li>Create advertising profiles</li>
               <li>Share your data with marketing partners</li>
             </ul>
+          </div>
+
+          <div>
+            <h2 className="mb-6 inline-block border-b-4 border-brand-tan pb-2 font-merriweather text-2xl font-bold text-brand-black">
+              Reading With Friends and Comments
+            </h2>
+
+            <h3 className="mb-4 font-inter text-heading-3 text-brand-black">
+              What Other People See
+            </h3>
+            <p className="font-inter text-body text-brand-slate mb-4">
+              The people in a reading plan you share see your name, your picture if you have one, the days you finished, and your comments. They don&rsquo;t see your notes, highlights, bookmarks, or other plans.
+            </p>
+            <p className="font-inter text-body text-brand-slate mb-6">
+              Anyone who opens an invitation you sent sees your first name.
+            </p>
+
+            <h3 className="mb-4 font-inter text-heading-3 text-brand-black">
+              How Comments Are Checked
+            </h3>
+            <p className="font-inter text-body text-brand-slate mb-6">
+              We send the text of each comment to OpenAI to be checked before anyone else sees it. When someone reports a comment, we send it again, with the comments just before it. We don&rsquo;t send your name or email address with them.
+            </p>
+
+            <h3 className="mb-4 font-inter text-heading-3 text-brand-black">
+              When Our Team Reads a Comment
+            </h3>
+            <p className="font-inter text-body text-brand-slate mb-4">
+              Someone from our team may read a comment that the check refused, or that someone reported, together with your name and email address. With a reported comment, they also see the comments just before it.
+            </p>
+            <p className="font-inter text-body text-brand-slate mb-6">
+              If what you wrote sounds like you may be in danger, someone from our team may read it and write to you by email.
+            </p>
+
+            <h3 className="mb-4 font-inter text-heading-3 text-brand-black">
+              How Long We Keep Them
+            </h3>
+            <p className="font-inter text-body text-brand-slate mb-4">
+              A comment you delete disappears for everyone. If it was refused or reported, we keep a copy for the review and erase it 90 days after our last decision about it.
+            </p>
+            <p className="font-inter text-body text-brand-slate mb-4">
+              Deleting your account erases your comments, these copies, and the reports you sent. The one exception is sexual content involving a minor: we keep what we must, with the name and email address of the person who wrote it.
+            </p>
+            <p className="font-inter text-body text-brand-slate">
+              What you write in a comment is never part of our analytics. The rules for comments are in our <Link href="/terms" className="text-brand-gold underline">Terms of Service</Link>.
+            </p>
           </div>
 
           {/* Data Sharing */}
@@ -164,6 +216,7 @@ export default function Privacy() {
               <li><strong>Hosting & Infrastructure:</strong> Cloud servers to store your data securely</li>
               <li><strong>Analytics:</strong> PostHog for product analytics (privacy-focused, no data selling)</li>
               <li><strong>Authentication:</strong> Secure login services</li>
+              <li><strong>Comment Checking:</strong> OpenAI, to check the text of comments before they are posted</li>
             </ul>
             <p className="font-inter text-body text-brand-slate mb-6">
               All service providers are contractually required to protect your data and use it only for the purposes we specify.
@@ -212,6 +265,14 @@ export default function Privacy() {
                     <td className="border border-brand-line px-4 py-2 font-inter text-sm text-brand-slate md:text-base">Until you delete them or your account</td>
                   </tr>
                   <tr>
+                    <td className="border border-brand-line px-4 py-2 font-inter text-sm text-brand-slate md:text-base">Comments</td>
+                    <td className="border border-brand-line px-4 py-2 font-inter text-sm text-brand-slate md:text-base">Until you delete them or your account</td>
+                  </tr>
+                  <tr>
+                    <td className="border border-brand-line px-4 py-2 font-inter text-sm text-brand-slate md:text-base">Copies of refused or reported comments</td>
+                    <td className="border border-brand-line px-4 py-2 font-inter text-sm text-brand-slate md:text-base">90 days after our last decision, except sexual content involving a minor</td>
+                  </tr>
+                  <tr>
                     <td className="border border-brand-line px-4 py-2 font-inter text-sm text-brand-slate md:text-base">Reading history</td>
                     <td className="border border-brand-line px-4 py-2 font-inter text-sm text-brand-slate md:text-base">Until you delete your account</td>
                   </tr>
@@ -246,7 +307,7 @@ export default function Privacy() {
               Access & Portability
             </h3>
             <p className="font-inter text-body text-brand-slate mb-6">
-              You can view your personal data within the app settings. Contact us at <a href="mailto:info@versemate.org" className="text-brand-tan">info@versemate.org</a> to request a copy of your data.
+              You can view your personal data within the app settings. Contact us at <a href="mailto:info@versemate.org" className="text-brand-gold underline">info@versemate.org</a> to request a copy of your data.
             </p>
 
             <h3 className="mb-4 font-inter text-heading-3 text-brand-black">
@@ -260,7 +321,7 @@ export default function Privacy() {
               Deletion
             </h3>
             <p className="font-inter text-body text-brand-slate mb-6">
-              You can delete individual bookmarks, highlights, and notes at any time. To delete your entire account and all associated data, contact us at <a href="mailto:info@versemate.org" className="text-brand-tan">info@versemate.org</a>.
+              You can delete individual bookmarks, highlights, notes, and comments at any time. To delete your entire account and all associated data, contact us at <a href="mailto:info@versemate.org" className="text-brand-gold underline">info@versemate.org</a>.
             </p>
 
             <h3 className="mb-4 font-inter text-heading-3 text-brand-black">
@@ -270,7 +331,7 @@ export default function Privacy() {
               You can opt out of analytics tracking in the app settings. This will stop the collection of usage data while still allowing the app to function.
             </p>
             <p className="font-inter text-body text-brand-slate mb-6">
-              On the web, you can refuse analytics by blocking storage for versemate.org and app.versemate.org in your browser, which stops collection on both. You can also write to <a href="mailto:info@versemate.org" className="text-brand-tan">info@versemate.org</a> to have the analytics data linked to your account deleted.
+              On the web, you can refuse analytics by blocking storage for versemate.org and app.versemate.org in your browser, which stops collection on both. You can also write to <a href="mailto:info@versemate.org" className="text-brand-gold underline">info@versemate.org</a> to have the analytics data linked to your account deleted.
             </p>
 
             <h3 className="mb-4 font-inter text-heading-3 text-brand-black">
@@ -291,7 +352,7 @@ export default function Privacy() {
               For European Users (GDPR)
             </h3>
             <p className="font-inter text-body text-brand-slate">
-              If you are in the European Economic Area, you have rights under the General Data Protection Regulation, including access, rectification, erasure, restriction, portability, and objection. Contact us at <a href="mailto:info@versemate.org" className="text-brand-tan">info@versemate.org</a> to exercise these rights.
+              If you are in the European Economic Area, you have rights under the General Data Protection Regulation, including access, rectification, erasure, restriction, portability, and objection. Contact us at <a href="mailto:info@versemate.org" className="text-brand-gold underline">info@versemate.org</a> to exercise these rights.
             </p>
           </div>
 
@@ -311,7 +372,7 @@ export default function Privacy() {
               <li><strong>Regular Audits:</strong> We regularly review our security practices</li>
             </ul>
             <p className="font-inter text-body text-brand-slate">
-              While we strive to protect your information, no method of transmission or storage is 100% secure. If you discover a security vulnerability, please contact us at <a href="mailto:info@versemate.org" className="text-brand-tan">info@versemate.org</a>.
+              While we strive to protect your information, no method of transmission or storage is 100% secure. If you discover a security vulnerability, please contact us at <a href="mailto:info@versemate.org" className="text-brand-gold underline">info@versemate.org</a>.
             </p>
           </div>
 
@@ -322,7 +383,7 @@ export default function Privacy() {
             </h2>
 
             <p className="font-inter text-body text-brand-slate">
-              VerseMate is intended for users aged 13 and older. We do not knowingly collect personal information from children under 13. If you believe a child under 13 has provided us with personal information, please contact us at <a href="mailto:info@versemate.org" className="text-brand-tan">info@versemate.org</a>, and we will delete such information.
+              VerseMate is intended for users aged 13 and older. We do not knowingly collect personal information from children under 13. If you believe a child under 13 has provided us with personal information, please contact us at <a href="mailto:info@versemate.org" className="text-brand-gold underline">info@versemate.org</a>, and we will delete such information.
             </p>
           </div>
 
@@ -367,11 +428,11 @@ export default function Privacy() {
             </p>
             <p className="font-inter text-body text-brand-slate mb-2">
               <strong>Email:</strong>{" "}
-              <a href="mailto:info@versemate.org" className="text-brand-tan">info@versemate.org</a>
+              <a href="mailto:info@versemate.org" className="text-brand-gold underline">info@versemate.org</a>
             </p>
             <p className="font-inter text-body text-brand-slate">
               <strong>Support:</strong>{" "}
-              <Link href="/support" className="text-brand-tan">https://versemate.org/support</Link>
+              <Link href="/support" className="text-brand-gold underline">https://versemate.org/support</Link>
             </p>
           </div>
 
