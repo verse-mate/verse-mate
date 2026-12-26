@@ -86,6 +86,13 @@ export function because(item: Item) {
     .join(", ");
 }
 
+const SAID = 140;
+
+export const opening = (words: string) =>
+  words.length > SAID
+    ? `${words.slice(0, words.lastIndexOf(" ", SAID))}…`
+    : words;
+
 export const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
 
 export const worried = (item: Item) =>

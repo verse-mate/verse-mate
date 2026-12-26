@@ -47,7 +47,7 @@
   text-wrap: pretty;
 }
 
-:where(.adm) :is(p, li, dt, dd, blockquote, td, th) {
+:where(.adm) :is(ul, ol, dl, p, li, dt, dd, blockquote, td, th) {
   font-size: inherit;
   line-height: inherit;
 }
@@ -145,6 +145,8 @@
 .adm .adm-link {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
   color: var(--gold-text);
   text-align: left;
@@ -1013,10 +1015,6 @@
 }
 
 .adm .adm-said {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  overflow: hidden;
   padding: 0 0 0 14px;
   border: 0;
   border-left: 2px solid var(--gold);
@@ -1041,16 +1039,34 @@
 .adm-answers label {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 2px;
   min-height: 48px;
 }
 
 .adm .adm-answers input {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  margin: 0 0 0 -10px;
+  border: 0;
+  border-radius: 9999px;
+  background: none;
+  box-shadow: none;
+}
+
+.adm .adm-answers input::before {
+  content: "";
   width: 24px;
   height: 24px;
-  flex: none;
-  margin: 0;
-  accent-color: var(--gold-text);
+  border: 2px solid var(--ink-3);
+  border-radius: 9999px;
+}
+
+.adm .adm-answers input:checked::before {
+  border: 7px solid var(--gold-text);
 }
 
 .adm-dialog .stop {

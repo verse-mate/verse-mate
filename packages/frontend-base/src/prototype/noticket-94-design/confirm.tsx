@@ -8,7 +8,7 @@ import {
   say,
   send,
 } from "./api";
-import { because, canStop, choices, first, worried } from "./copy";
+import { because, canStop, choices, first, opening, worried } from "./copy";
 
 export type Asked = {
   id: Verdict;
@@ -73,7 +73,7 @@ function Said({ item }: { item: Item }) {
   if (item.covered && item.kind !== "reported_person")
     return <p className="adm-label">{because(item)}</p>;
   return item.body ? (
-    <blockquote className="adm-said">{item.body}</blockquote>
+    <blockquote className="adm-said">{opening(item.body)}</blockquote>
   ) : null;
 }
 
