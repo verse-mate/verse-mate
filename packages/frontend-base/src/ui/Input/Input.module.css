@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   row-gap: 0.25rem;
-  color: var(--gray-12);
+  color: var(--admin-ink, var(--gray-12));
   width: 100%;
 }
 
@@ -25,9 +25,13 @@
   height: 100%;
   width: 100%;
   background: transparent;
-  padding: var(--size-2) var(--size-3);
-  color: var(--gray-12);
+  padding: var(--admin-field-padding, var(--size-2) var(--size-3));
+  color: var(--admin-ink, var(--gray-12));
   order: 2;
+
+  &:focus-visible {
+    outline: none;
+  }
 
   &:disabled {
     color: var(--gray-7);
@@ -47,7 +51,7 @@
 .inputContainer {
   display: flex;
   align-items: center;
-  height: 2.625rem;
+  height: var(--admin-target, 2.625rem);
   width: 100%;
   background-color: var(--background);
   transition: border 200ms;
@@ -55,7 +59,7 @@
 
   /* appearance */
   &.border {
-    border: 1px solid var(--border);
+    border: var(--admin-field-border, 1px solid var(--border));
   }
 
   &.shadow {
@@ -64,7 +68,7 @@
 
   /* format */
   &.soft {
-    border-radius: var(--radius-2);
+    border-radius: var(--admin-radius, var(--radius-2));
   }
 
   &.rounded {
@@ -76,7 +80,12 @@
   }
 
   &[data-error="true"] {
-    border-color: var(--error);
+    border-color: var(--admin-red, var(--error));
+  }
+
+  &:focus-within {
+    outline: var(--admin-field-ring, none);
+    outline-offset: -1px;
   }
 
   & > .input:disabled {
@@ -124,7 +133,7 @@
 }
 
 .container[data-error="true"] .helperMessage {
-  color: var(--error);
+  color: var(--admin-red, var(--error));
   animation: var(--animation-shake-y), var(--animation-fade-in);
   animation-duration: 400ms;
 }

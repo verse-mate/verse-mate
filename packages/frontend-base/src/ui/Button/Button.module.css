@@ -10,9 +10,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 2.625rem;
-  color: var(--background);
-  padding: var(--size-2) var(--size-3);
+  min-height: var(--admin-target, 2.625rem);
+  color: var(--admin-on-gold, var(--background));
+  padding: var(--admin-button-padding, var(--size-2) var(--size-3));
   font-weight: 500;
   transition:
     background-color,
@@ -22,7 +22,7 @@
 
   /* Link */
   &:visited {
-    color: var(--background);
+    color: var(--admin-on-gold, var(--background));
   }
 
   /* Formats */
@@ -31,7 +31,7 @@
   }
 
   &.soft {
-    border-radius: var(--radius-2);
+    border-radius: var(--admin-radius, var(--radius-2));
   }
 
   &.square {
@@ -52,28 +52,28 @@
   }
 
   &.outlined {
-    border: 1px solid var(--color);
-    color: var(--color);
-    background: transparent;
+    border: 1px solid var(--admin-button-border, var(--color));
+    color: var(--admin-button-ink, var(--color));
+    background: var(--admin-control, transparent);
 
     &:hover,
     &:focus {
-      background-color: var(--gray-0);
+      background-color: var(--admin-control-hover, var(--gray-0));
     }
 
     /* Link */
     &:visited {
-      color: var(--color);
+      color: var(--admin-button-ink, var(--color));
     }
   }
 
   &.ghost {
     /* Link */
     &:visited {
-      color: var(--color);
+      color: var(--admin-gold-text, var(--color));
     }
 
-    color: var(--color);
+    color: var(--admin-gold-text, var(--color));
     background: transparent;
 
     &:hover,
@@ -95,7 +95,7 @@
 
   &:disabled {
     cursor: not-allowed;
-    opacity: 0.5;
+    opacity: var(--admin-off, 0.5);
   }
 }
 

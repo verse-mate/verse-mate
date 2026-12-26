@@ -1,7 +1,7 @@
 .container{
     display: inline-flex;
-    max-width: 220px;
-    height: 24px;
+    max-width: var(--admin-picker-width, 220px);
+    height: var(--admin-target, 24px);
     gap: 4px;
     background-color: transparent;
     position: relative;
