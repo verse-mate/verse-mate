@@ -1,156 +1,148 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Button } from "../../Button/Button";
-import styles from "./Notifications.module.css";
+import { useQuery } from "@tanstack/react-query";
 import {
-  type BroadcastResult,
-  getRecipientCount,
-  sendBroadcast,
-} from "./notificationsAdminApi";
+  type ChangeEvent,
+  type FormEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { AdminButton } from "../frame/AdminButton";
+import { Field } from "../frame/Field";
+import { NotLoaded } from "../frame/Listing";
+import { FollowedOutcome, Message, useOutcome } from "../frame/Outcome";
+import { SectionPage } from "../frame/SectionPage";
+import { nothingHasFocus } from "../frame/focus";
+import parts from "../frame/parts.module.css";
+import { nameOf } from "../frame/sections";
+import { useTryAgain } from "../frame/useTryAgain";
+import styles from "./Notifications.module.css";
+import { getDeviceCount, sendBroadcast } from "./notificationsAdminApi";
 
 const CONFIRM_WORD = "SEND";
+const LINK_START = "versemate://";
+const NOTHING_WRITTEN = { title: "", body: "", link: "", word: "" };
 
-/**
- * Admin broadcast (GH-281 / D-14). Sends an ad-hoc push to every active device.
- * Guardrails: shows the recipient count, requires typing SEND to confirm (the
- * blast is irreversible), and surfaces the server's deep-link validation error.
- */
+const devices = (count: number) =>
+  `${count.toLocaleString("en-US")} ${count === 1 ? "device" : "devices"}`;
+
+const notSent = (error: unknown) => {
+  const { status } = error as { status?: number };
+  return status && status < 500
+    ? "Nothing was sent. Try again."
+    : "This did not finish, and some devices may have it already. Check a phone before you send it again.";
+};
+
 export const Notifications = () => {
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [deepLink, setDeepLink] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [message, setMessage] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
-
-  const flash = (type: "success" | "error", text: string) => {
-    setMessage({ type, text });
-    setTimeout(() => setMessage(null), type === "error" ? 6000 : 4000);
-  };
-
-  const { data: recipientCount, isLoading: countLoading } = useQuery({
+  const { attempt, ...told } = useOutcome();
+  const titleField = useRef<HTMLInputElement>(null);
+  const linkField = useRef<HTMLInputElement>(null);
+  const [written, setWritten] = useState(NOTHING_WRITTEN);
+  const [notLink, setNotLink] = useState(false);
+  const [sending, setSending] = useState(false);
+  const count = useQuery({
     queryKey: ["admin-notifications-recipient-count"],
-    queryFn: getRecipientCount,
+    queryFn: getDeviceCount,
   });
+  const { trying, tried, tryAgain } = useTryAgain(count.refetch);
+  const reached = count.data === undefined ? null : devices(count.data);
+  const title = written.title.trim();
+  const body = written.body.trim();
+  const link = written.link.trim();
+  const ready =
+    reached !== null &&
+    !sending &&
+    title !== "" &&
+    body !== "" &&
+    written.word.trim() === CONFIRM_WORD;
 
-  const broadcastMutation = useMutation({
-    mutationFn: sendBroadcast,
-    onSuccess: (result: BroadcastResult) => {
-      flash("success", `Sent to ${result.recipientCount} device(s).`);
-      setTitle("");
-      setBody("");
-      setDeepLink("");
-      setConfirm("");
+  useEffect(() => {
+    if (tried && reached && nothingHasFocus()) titleField.current?.focus();
+  }, [tried, reached]);
+
+  const field = (name: keyof typeof written) => ({
+    autoComplete: "off",
+    readOnly: sending,
+    value: written[name],
+    onChange: ({
+      target,
+    }: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setWritten((before) => ({ ...before, [name]: target.value }));
+      if (name === "link") setNotLink(false);
     },
-    onError: (e: Error) => flash("error", e.message),
   });
 
-  const canSend =
-    title.trim().length > 0 &&
-    body.trim().length > 0 &&
-    confirm.trim() === CONFIRM_WORD &&
-    !broadcastMutation.isPending;
-
-  const handleSend = () => {
-    if (!canSend) return;
-    broadcastMutation.mutate({
-      title: title.trim(),
-      body: body.trim(),
-      deepLink,
-    });
+  const send = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!ready) return;
+    if (link && !link.startsWith(LINK_START)) {
+      setNotLink(true);
+      linkField.current?.focus();
+      return;
+    }
+    setSending(true);
+    const sent = await attempt(
+      () => sendBroadcast({ title, body, deepLink: link || undefined }),
+      {
+        done: ({ data }) => `Sent to ${devices(data.recipientCount)}.`,
+        failed: notSent,
+      },
+    );
+    setSending(false);
+    if (!sent) return;
+    setWritten(NOTHING_WRITTEN);
+    count.refetch();
   };
 
   return (
-    <div className={styles.container}>
-      <h2>Send Notification</h2>
-      <p className={styles.intro}>
-        Broadcasts a push to{" "}
-        <span className={styles.count}>
-          {countLoading ? "…" : recipientCount ?? 0}
-        </span>{" "}
-        active device(s). This is immediate and cannot be undone.
-      </p>
-
-      {message && (
-        <div
-          className={`${styles.message} ${
-            message.type === "success"
-              ? styles.messageSuccess
-              : styles.messageError
-          }`}
+    <SectionPage title={nameOf("notifications")}>
+      <form className={`${parts.narrow} ${styles.form}`} onSubmit={send}>
+        <FollowedOutcome {...told} />
+        {reached === null && (trying || count.isError) ? (
+          <NotLoaded
+            what="the number of devices"
+            trying={trying}
+            onRetry={tryAgain}
+          />
+        ) : (
+          <Message kind="notice">
+            {reached === null
+              ? "Counting the devices this goes to."
+              : `This goes to ${reached} as soon as you send it, and can’t be undone.`}
+          </Message>
+        )}
+        <Field label="Title">
+          <input ref={titleField} maxLength={200} {...field("title")} />
+        </Field>
+        <Field label="Body">
+          <textarea rows={4} maxLength={1000} {...field("body")} />
+        </Field>
+        <Field
+          label="Deep link (optional)"
+          hint={`Starts with ${LINK_START}. Leave it empty to only open the app.`}
+          error={
+            notLink
+              ? `Start the link with ${LINK_START}, or leave it empty.`
+              : null
+          }
         >
-          {message.text}
-        </div>
-      )}
-
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="broadcast-title">
-          Title
-        </label>
-        <input
-          id="broadcast-title"
-          className={styles.input}
-          value={title}
-          maxLength={200}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="New book available"
-        />
-      </div>
-
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="broadcast-body">
-          Body
-        </label>
-        <textarea
-          id="broadcast-body"
-          className={styles.textarea}
-          value={body}
-          maxLength={1000}
-          onChange={(e) => setBody(e.target.value)}
-          placeholder="Psalms is now available in VerseMate."
-        />
-      </div>
-
-      <div className={styles.field}>
-        <label className={styles.label} htmlFor="broadcast-deeplink">
-          Deep link (optional)
-        </label>
-        <input
-          id="broadcast-deeplink"
-          className={styles.input}
-          value={deepLink}
-          onChange={(e) => setDeepLink(e.target.value)}
-          placeholder="versemate:///bible/19/1?verseStart=1"
-        />
-        <span className={styles.hint}>
-          Must start with <code>versemate://</code> if provided. Leave blank to
-          just open the app.
-        </span>
-      </div>
-
-      <div className={styles.confirmRow}>
-        <label className={styles.label} htmlFor="broadcast-confirm">
-          Type {CONFIRM_WORD} to confirm this goes to all {recipientCount ?? 0}{" "}
-          device(s)
-        </label>
-        <input
-          id="broadcast-confirm"
-          className={styles.input}
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          placeholder={CONFIRM_WORD}
-        />
-      </div>
-
-      <div className={styles.actions}>
-        <Button variant="contained" onClick={handleSend} disabled={!canSend}>
-          {broadcastMutation.isPending ? "Sending…" : "Send broadcast"}
-        </Button>
-      </div>
-    </div>
+          <input ref={linkField} {...field("link")} />
+        </Field>
+        <Field
+          label={`Type ${CONFIRM_WORD} to confirm that this goes to all ${reached ?? "devices"}`}
+        >
+          <input autoCapitalize="characters" {...field("word")} />
+        </Field>
+        <AdminButton
+          type="submit"
+          kind="main"
+          className={styles.send}
+          off={!ready}
+        >
+          {sending ? "Sending…" : "Send Broadcast"}
+        </AdminButton>
+      </form>
+    </SectionPage>
   );
 };

@@ -3,8 +3,9 @@
   text-align: center;
 }
 
-.button[aria-disabled="true"] {
+button.button.button.button[aria-disabled="true"] {
   opacity: var(--admin-off);
+  filter: none;
   cursor: default;
 }
 
