@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import {
   act,
   apiAnswers,
+  expectFocus,
   newTab,
   render,
   screen,
@@ -129,13 +130,11 @@ describe("the list of sections", () => {
 
   it("puts the focus on the title of the section that was chosen, not on the first one opened", async () => {
     const { moveTo } = await openAdmin("/admin/users", "Users");
-    expect(document.activeElement).toBe(document.body);
+    expectFocus(document.body);
 
     moveTo("/admin/topics", "Topics");
 
-    expect(document.activeElement).toBe(
-      screen.getByRole("heading", { level: 1, name: "Topics" }),
-    );
+    expectFocus(screen.getByRole("heading", { level: 1, name: "Topics" }));
   });
 });
 
@@ -174,9 +173,7 @@ describe("the list on a phone", () => {
     await close();
 
     await closed();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Admin sections" }),
-    );
+    expectFocus(screen.getByRole("button", { name: "Admin sections" }));
   });
 });
 
@@ -217,7 +214,7 @@ describe("a session that has ended", () => {
     await act(() => (api.admin as any).features.get());
 
     await screen.findByText(/Your session has ended/);
-    expect(document.activeElement).toBe(field);
+    expectFocus(field);
     expect(tab.leftFor()).toBeNull();
   });
 });

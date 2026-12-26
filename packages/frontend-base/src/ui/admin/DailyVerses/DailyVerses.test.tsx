@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   apiAnswers,
+  expectFocus,
   screen,
   userEvent,
   waitFor,
@@ -136,7 +137,7 @@ describe("Daily Verses", () => {
     await press("Add Verse");
 
     expect(told("alert")).toEqual(["This is before the first verse."]);
-    expect(document.activeElement).toBe(field("Verse end (optional)"));
+    expectFocus(field("Verse end (optional)"));
     expect(backend.sent).toEqual([]);
   });
 
@@ -146,7 +147,7 @@ describe("Daily Verses", () => {
 
     await press("Edit 45:8:28-30");
     const heading = screen.getByRole("heading", { name: "Edit 45:8:28-30" });
-    expect(document.activeElement).toBe(heading);
+    expectFocus(heading);
     await press("Cancel");
     expect(field("Note (optional)").value).toBe("");
 

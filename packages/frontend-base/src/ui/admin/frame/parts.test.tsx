@@ -1,6 +1,7 @@
 import { describe, expect, it, mock } from "bun:test";
 import {
   act,
+  expectFocus,
   newTab,
   render,
   screen,
@@ -133,9 +134,7 @@ describe("what became of an action", () => {
 
     await press();
 
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Save Description" }),
-    );
+    expectFocus(screen.getByRole("button", { name: "Save Description" }));
   });
 });
 
@@ -214,13 +213,13 @@ describe("a list", () => {
 
     await userEvent.click(tryAgain);
     rerender(people({ ...lost, failed: false }));
-    expect(document.activeElement).toBe(tryAgain);
+    expectFocus(tryAgain);
     expect(tryAgain.getAttribute("aria-disabled")).toBe("true");
     expect(announced("alert")[0]).toContain("Loading the people.");
 
     rerender(people(lost));
     await act(async () => answers[0]());
-    expect(document.activeElement).toBe(tryAgain);
+    expectFocus(tryAgain);
     expect(tryAgain.hasAttribute("aria-disabled")).toBe(false);
     expect(announced("alert")[0]).toContain("Could not load the people.");
 
@@ -249,7 +248,7 @@ describe("a list", () => {
 
     rerender(people({ items: ["Dana"] }));
 
-    expect(document.activeElement).toBe(document.body);
+    expectFocus(document.body);
   });
 });
 
@@ -270,7 +269,7 @@ describe("a button that has nothing to do yet", () => {
 
     await userEvent.tab();
     const button = screen.getByRole("button", { name: "Save Rollout" });
-    expect(document.activeElement).toBe(button);
+    expectFocus(button);
     expect(button.getAttribute("aria-disabled")).toBe("true");
     await userEvent.click(button);
 

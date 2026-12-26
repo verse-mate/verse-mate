@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   apiAnswers,
+  expectFocus,
   screen,
   userEvent,
   waitFor,
@@ -77,9 +78,7 @@ describe("Topics", () => {
     await open();
 
     await press("Edit Hope");
-    expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "Edit Hope" }),
-    );
+    expectFocus(screen.getByRole("heading", { name: "Edit Hope" }));
     await userEvent.clear(field("Sort Order (optional)"));
     await press("Save Topic");
 
