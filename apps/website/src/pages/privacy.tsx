@@ -185,7 +185,7 @@ export default function Privacy() {
               How Long We Keep Them
             </h3>
             <p className="font-inter text-body text-brand-slate mb-4">
-              A comment you delete disappears for everyone. If it was refused or reported, or we offered you help because of it, we keep a copy for the review and erase it 90 days after our last decision about it.
+              A comment you delete disappears for everyone. If it was refused or reported, or we offered you help because of it, we keep a copy for the review and erase it 90 days after our last decision about it. What a report says, about a comment or about a person, is erased at the same time.
             </p>
             <p className="font-inter text-body text-brand-slate mb-4">
               Deleting your account erases your comments, these copies, and the reports you sent. The one exception is sexual content involving a minor: we keep what we must, with the name and email address of the person who wrote it.
@@ -269,7 +269,7 @@ export default function Privacy() {
                     <td className="border border-brand-line px-4 py-2 font-inter text-sm text-brand-slate md:text-base">Until you delete them or your account</td>
                   </tr>
                   <tr>
-                    <td className="border border-brand-line px-4 py-2 font-inter text-sm text-brand-slate md:text-base">Copies of comments that were refused, reported or answered with an offer of help</td>
+                    <td className="border border-brand-line px-4 py-2 font-inter text-sm text-brand-slate md:text-base">Copies of comments that were refused, reported or answered with an offer of help, and what reports say</td>
                     <td className="border border-brand-line px-4 py-2 font-inter text-sm text-brand-slate md:text-base">90 days after our last decision, except sexual content involving a minor</td>
                   </tr>
                   <tr>
