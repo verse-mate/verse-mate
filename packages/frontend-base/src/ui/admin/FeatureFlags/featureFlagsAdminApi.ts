@@ -28,50 +28,24 @@ export interface FlagChanges {
 
 const featuresApi = () => (api.admin as any).features;
 
-const failed = (response: {
-  error?: { value?: unknown } | null;
-  status: number;
-}) => {
-  const message = (response.error?.value as { message?: string } | undefined)
-    ?.message;
-  throw new Error(message ?? `Request failed (${response.status})`);
+const read = async <T>(request: Promise<{ data: T; error: unknown }>) => {
+  const { data, error } = await request;
+  if (error) throw error;
+  return data;
 };
 
-export const getFlags = async (): Promise<AdminFlag[]> => {
-  const response = await featuresApi().get();
-  if (response.error) failed(response);
-  return response.data as AdminFlag[];
-};
+export const getFlags = () => read<AdminFlag[]>(featuresApi().get());
 
-export const updateFlag = async (key: string, changes: FlagChanges) => {
-  const response = await featuresApi()[key].put(changes);
-  if (response.error) failed(response);
-};
+export const getPins = (key: string) =>
+  read<AdminPin[]>(featuresApi()[key].overrides.get());
 
-export const deleteFlag = async (key: string) => {
-  const response = await featuresApi()[key].delete();
-  if (response.error) failed(response);
-};
+export const updateFlag = (key: string, changes: FlagChanges) =>
+  featuresApi()[key].put(changes);
 
-export const getPins = async (key: string): Promise<AdminPin[]> => {
-  const response = await featuresApi()[key].overrides.get();
-  if (response.error) failed(response);
-  return response.data as AdminPin[];
-};
+export const deleteFlag = (key: string) => featuresApi()[key].delete();
 
-export const pinAccount = async (
-  key: string,
-  email: string,
-  enabled: boolean,
-) => {
-  const response = await featuresApi()[key].overrides.put({
-    email,
-    enabled,
-  });
-  if (response.error) failed(response);
-};
+export const pinAccount = (key: string, email: string, enabled: boolean) =>
+  featuresApi()[key].overrides.put({ email, enabled });
 
-export const unpinAccount = async (key: string, userId: string) => {
-  const response = await featuresApi()[key].overrides[userId].delete();
-  if (response.error) failed(response);
-};
+export const unpinAccount = (key: string, userId: string) =>
+  featuresApi()[key].overrides[userId].delete();

@@ -39,6 +39,12 @@ export function Outcome({ error, success }: Told) {
   );
 }
 
+export const FollowedOutcome = (told: Told) => (
+  <div className={styles.followed}>
+    <Outcome {...told} />
+  </div>
+);
+
 interface Sentences<T> {
   done?: string | ((result: T) => string);
   failed: string | ((error: unknown) => string);

@@ -10,12 +10,10 @@ const STILL_TO_MOVE = [
   "DailyVerses",
   "ExplanationRegeneration",
   "Explanations",
-  "FeatureFlags",
   "Notifications",
   "Playground",
   "PromptManagement",
   "Topics",
-  "UserManagement",
 ];
 
 const HEX = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})\b/gi;

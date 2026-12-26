@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AdminButton } from "./AdminButton";
 import { Message } from "./Outcome";
 import styles from "./parts.module.css";
@@ -18,13 +18,16 @@ export function LoadingRows({ what }: { what: string }) {
 
 export function NotLoaded({
   what,
+  trying,
   onRetry,
-}: { what: string; onRetry: () => void }) {
+}: { what: string; trying?: boolean; onRetry: () => void }) {
   return (
     <div role="alert">
-      <Message kind="error">
-        <p>Could not load {what}.</p>
-        <AdminButton onClick={onRetry}>Try Again</AdminButton>
+      <Message kind={trying ? "notice" : "error"}>
+        <p>{`${trying ? "Loading" : "Could not load"} ${what}.`}</p>
+        <AdminButton off={trying} onClick={onRetry}>
+          Try Again
+        </AdminButton>
       </Message>
     </div>
   );
@@ -49,13 +52,33 @@ export function Listing<T>({
   onRetry,
   children,
 }: ListingProps<T>) {
-  if (failed) return <NotLoaded what={what} onRetry={onRetry} />;
+  const list = useRef<HTMLDivElement>(null);
+  const [asked, setAsked] = useState(false);
+  const arrived = !failed && !loading && items !== undefined;
+
+  useEffect(() => {
+    if (!asked || !arrived) return;
+    setAsked(false);
+    if (document.activeElement === document.body) list.current?.focus();
+  }, [asked, arrived]);
+
+  const askAgain = () => {
+    setAsked(true);
+    onRetry();
+  };
+
+  if (failed || (asked && !arrived))
+    return <NotLoaded what={what} trying={!failed} onRetry={askAgain} />;
   if (loading || !items) return <LoadingRows what={what} />;
-  if (!items.length)
-    return typeof empty === "string" ? (
-      <p className={styles.note}>{empty}</p>
-    ) : (
-      <>{empty}</>
-    );
-  return <>{children(items)}</>;
+  return (
+    <div ref={list} tabIndex={-1}>
+      {items.length ? (
+        children(items)
+      ) : typeof empty === "string" ? (
+        <p className={styles.note}>{empty}</p>
+      ) : (
+        empty
+      )}
+    </div>
+  );
 }

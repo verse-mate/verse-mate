@@ -5,6 +5,7 @@ const { AdminButton } = await import("./AdminButton");
 const { Field } = await import("./Field");
 const { Listing } = await import("./Listing");
 const { Outcome, useOutcome } = await import("./Outcome");
+const { Question } = await import("./Question");
 
 const announced = (role: "alert" | "status") =>
   screen
@@ -84,7 +85,11 @@ describe("what became of an action", () => {
 });
 
 describe("a list", () => {
-  const people = (props: { loading?: boolean; failed?: boolean }) => (
+  const people = (props: {
+    loading?: boolean;
+    failed?: boolean;
+    items?: string[];
+  }) => (
     <Listing
       what="the people"
       empty="Nobody has signed up yet."
@@ -140,6 +145,36 @@ describe("a list", () => {
 
     expect(again).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the focus on Try Again while it loads, then moves it to the list", async () => {
+    newTab().open("/admin/users");
+    const { rerender } = render(people({ failed: true }));
+    const tryAgain = screen.getByRole("button", { name: "Try Again" });
+
+    await userEvent.click(tryAgain);
+    rerender(people({ items: undefined }));
+    expect(document.activeElement).toBe(tryAgain);
+    expect(tryAgain.getAttribute("aria-disabled")).toBe("true");
+    expect(announced("alert")[0]).toContain("Loading the people.");
+
+    rerender(people({ failed: true, items: undefined }));
+    expect(document.activeElement).toBe(tryAgain);
+    expect(tryAgain.hasAttribute("aria-disabled")).toBe(false);
+    expect(announced("alert")[0]).toContain("Could not load the people.");
+
+    await userEvent.click(tryAgain);
+    rerender(people({ items: ["Dana"] }));
+    expect(document.activeElement?.textContent).toBe("Dana");
+  });
+
+  it("leaves the focus alone when nobody asked again", () => {
+    newTab().open("/admin/users");
+    const { rerender } = render(people({ failed: true }));
+
+    rerender(people({ items: ["Dana"] }));
+
+    expect(document.activeElement).toBe(document.body);
+  });
 });
 
 describe("a button that has nothing to do yet", () => {
@@ -190,5 +225,30 @@ describe("a field", () => {
       "That is not a link to the app.",
     ]);
     expect(field.getAttribute("aria-invalid")).toBe("true");
+  });
+});
+
+describe("a question", () => {
+  it("can be left with Escape, but not while its answer is being saved", async () => {
+    newTab().open("/admin/feature-flags");
+    const close = mock(() => {});
+    const question = (saving: boolean) => (
+      <Question
+        title="Lower it?"
+        saving={saving}
+        onClose={close}
+        answers={null}
+      >
+        <p>Some accounts lose it.</p>
+      </Question>
+    );
+    const { rerender } = render(question(true));
+
+    await userEvent.keyboard("{Escape}");
+    expect(close).not.toHaveBeenCalled();
+
+    rerender(question(false));
+    await userEvent.keyboard("{Escape}");
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

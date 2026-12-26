@@ -176,6 +176,10 @@
   padding: 24px 24px 64px;
 }
 
+.main > :empty {
+  position: absolute;
+}
+
 .iconButton {
   display: inline-flex;
   align-items: center;

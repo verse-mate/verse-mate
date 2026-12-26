@@ -1,11 +1,22 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { Button } from "../../Button/Button";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useId, useRef, useState } from "react";
+import { AdminButton } from "../frame/AdminButton";
+import { AdminSwitch } from "../frame/AdminSwitch";
+import { Field } from "../frame/Field";
+import { Listing } from "../frame/Listing";
+import { FollowedOutcome, useOutcome } from "../frame/Outcome";
+import { Question } from "../frame/Question";
+import { SectionPage } from "../frame/SectionPage";
+import { dayOf, when } from "../frame/dates";
+import { focusSection } from "../frame/focus";
+import parts from "../frame/parts.module.css";
+import { nameOf } from "../frame/sections";
 import styles from "./FeatureFlags.module.css";
 import {
   type AdminFlag,
+  type AdminPin,
   type FlagChanges,
   deleteFlag,
   getFlags,
@@ -18,259 +29,300 @@ import { rolloutAction } from "./rollout";
 
 const FLAGS_KEY = ["admin-feature-flags"];
 
-type Notice = { type: "success" | "error"; text: string } | null;
+type Attempt = ReturnType<typeof useOutcome>["attempt"];
 
-const when = (iso: string) => new Date(iso).toLocaleString();
+interface FlagProps {
+  flag: AdminFlag;
+  attempt: Attempt;
+}
 
-const Pins = ({
-  flagKey,
-  onNotice,
-}: {
-  flagKey: string;
-  onNotice: (notice: Notice) => void;
-}) => {
+const notPinned = (email: string) => (error: unknown) => {
+  const { status } = error as { status?: number };
+  if (status === 404) return `No account has the email ${email}.`;
+  if (status === 409) return `More than one account has the email ${email}.`;
+  return `${email} was not pinned. Try again.`;
+};
+
+const PinnedAccount = ({
+  pin,
+  off,
+  onUnpin,
+}: { pin: AdminPin; off: boolean; onUnpin: () => void }) => (
+  <li>
+    <div className={styles.facts}>
+      <p>{pin.email}</p>
+      <p className={parts.note}>
+        {`${pin.enabled ? "On" : "Off"}, by ${pin.created_by_email ?? "a removed account"}, ${dayOf(pin.created_at)}`}
+      </p>
+    </div>
+    <AdminButton
+      kind="link"
+      off={off}
+      aria-label={`Unpin ${pin.email}`}
+      onClick={onUnpin}
+    >
+      Unpin
+    </AdminButton>
+  </li>
+);
+
+const Pins = ({ flag, attempt }: FlagProps) => {
   const queryClient = useQueryClient();
+  const heading = useRef<HTMLHeadingElement>(null);
   const [email, setEmail] = useState("");
+  const [saving, setSaving] = useState(false);
   const pins = useQuery({
-    queryKey: [...FLAGS_KEY, flagKey, "pins"],
-    queryFn: () => getPins(flagKey),
+    queryKey: [...FLAGS_KEY, flag.key, "pins"],
+    queryFn: () => getPins(flag.key),
   });
+  const written = email.trim();
+  const off = saving || !written;
 
-  const refresh = () => {
-    queryClient.invalidateQueries({ queryKey: FLAGS_KEY });
+  const change = async (...change: Parameters<Attempt>) => {
+    setSaving(true);
+    const saved = await attempt(...change);
+    if (saved) await queryClient.invalidateQueries({ queryKey: FLAGS_KEY });
+    setSaving(false);
+    return saved;
   };
 
-  const pin = useMutation({
-    mutationFn: (enabled: boolean) => pinAccount(flagKey, email, enabled),
-    onSuccess: () => {
-      setEmail("");
-      refresh();
-      onNotice({ type: "success", text: "Pin saved." });
-    },
-    onError: (e: Error) => onNotice({ type: "error", text: e.message }),
-  });
+  const pin = async (enabled: boolean) => {
+    const saved = await change(() => pinAccount(flag.key, written, enabled), {
+      done: `${written} was pinned ${enabled ? "on" : "off"}.`,
+      failed: notPinned(written),
+    });
+    if (saved) setEmail("");
+  };
 
-  const unpin = useMutation({
-    mutationFn: (userId: string) => unpinAccount(flagKey, userId),
-    onSuccess: refresh,
-    onError: (e: Error) => onNotice({ type: "error", text: e.message }),
-  });
+  const unpin = async ({ user_id, email }: AdminPin) => {
+    const saved = await change(() => unpinAccount(flag.key, user_id), {
+      done: `${email} was unpinned.`,
+      failed: `${email} is still pinned. Try again.`,
+    });
+    if (saved) heading.current?.focus();
+  };
 
   return (
-    <div className={styles.pins}>
-      <strong>Pinned accounts</strong>
-      <div className={styles.row}>
-        <input
-          className={`${styles.input} ${styles.wide}`}
-          type="email"
-          value={email}
-          placeholder="account email"
-          aria-label={`Email to pin on ${flagKey}`}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <Button
-          variant="contained"
-          disabled={!email.trim() || pin.isPending}
-          onClick={() => pin.mutate(true)}
-        >
-          Pin on
-        </Button>
-        <Button
-          variant="outlined"
-          disabled={!email.trim() || pin.isPending}
-          onClick={() => pin.mutate(false)}
-        >
-          Pin off
-        </Button>
-      </div>
-      {pins.data?.length === 0 && (
-        <span className={styles.meta}>No accounts pinned.</span>
-      )}
-      {pins.data?.map((p) => (
-        <div className={styles.pin} key={p.user_id}>
-          <span>{p.email}</span>
-          <span className={p.enabled ? styles.pinOn : styles.pinOff}>
-            {p.enabled ? "on" : "off"}
-          </span>
-          <span className={styles.meta}>
-            {p.created_by_email ?? "a removed account"}, {when(p.created_at)}
-          </span>
-          <Button
-            variant="outlined"
-            disabled={unpin.isPending}
-            onClick={() => unpin.mutate(p.user_id)}
-          >
-            Unpin
-          </Button>
+    <>
+      <h3 ref={heading} tabIndex={-1}>
+        Pinned accounts
+        <span>{`${flag.pinned_on} on, ${flag.pinned_off} off`}</span>
+      </h3>
+      <Listing
+        what="the pinned accounts"
+        empty="No accounts pinned."
+        items={pins.data}
+        failed={pins.isError}
+        onRetry={() => pins.refetch()}
+      >
+        {(pinned) => (
+          <ul className={styles.pins}>
+            {pinned.map((one) => (
+              <PinnedAccount
+                key={one.user_id}
+                pin={one}
+                off={saving}
+                onUnpin={() => unpin(one)}
+              />
+            ))}
+          </ul>
+        )}
+      </Listing>
+      <div className={parts.inline}>
+        <Field label="Account email">
+          <input
+            type="email"
+            autoComplete="off"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </Field>
+        <div className={parts.pair}>
+          <AdminButton off={off} onClick={() => pin(true)}>
+            Pin On
+          </AdminButton>
+          <AdminButton off={off} onClick={() => pin(false)}>
+            Pin Off
+          </AdminButton>
         </div>
-      ))}
-    </div>
+      </div>
+    </>
   );
 };
 
-const FlagCard = ({
+const Narrowing = ({
   flag,
-  onNotice,
+  rollout,
+  onClose,
+  onConfirm,
 }: {
   flag: AdminFlag;
-  onNotice: (notice: Notice) => void;
-}) => {
-  const queryClient = useQueryClient();
-  const [rollout, setRollout] = useState(String(flag.rollout));
-  const [description, setDescription] = useState(flag.description);
+  rollout: number;
+  onClose: () => void;
+  onConfirm: () => void;
+}) => (
+  <Question
+    title={`Lower ${flag.key} from ${flag.rollout}% to ${rollout}%?`}
+    onClose={onClose}
+    answers={
+      <>
+        <AdminButton onClick={onClose}>Cancel</AdminButton>
+        <AdminButton kind="main" onClick={onConfirm}>
+          Lower Rollout
+        </AdminButton>
+      </>
+    }
+  >
+    <p>This turns the feature off for accounts that have it now.</p>
+  </Question>
+);
 
-  const done = (text: string) => {
-    queryClient.invalidateQueries({ queryKey: FLAGS_KEY });
-    onNotice({ type: "success", text });
+const Flag = ({ flag, attempt }: FlagProps) => {
+  const queryClient = useQueryClient();
+  const id = useId();
+  const rolloutField = useRef<HTMLInputElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [rollout, setRollout] = useState<string | null>(null);
+  const [description, setDescription] = useState<string | null>(null);
+  const [notRollout, setNotRollout] = useState(false);
+  const [narrowed, setNarrowed] = useState<number | null>(null);
+  const writtenRollout = rollout ?? String(flag.rollout);
+  const writtenDescription = description ?? flag.description;
+
+  const change = async (...change: Parameters<Attempt>) => {
+    setSaving(true);
+    const saved = await attempt(...change);
+    if (saved) await queryClient.invalidateQueries({ queryKey: FLAGS_KEY });
+    setSaving(false);
+    return saved;
   };
 
-  const update = useMutation({
-    mutationFn: (changes: FlagChanges) => updateFlag(flag.key, changes),
-    onSuccess: () => done(`${flag.key} saved.`),
-    onError: (e: Error) => onNotice({ type: "error", text: e.message }),
-  });
+  const save = (changes: FlagChanges) =>
+    change(() => updateFlag(flag.key, changes), {
+      done: `${flag.key} was saved.`,
+      failed: `${flag.key} was not saved. Try again.`,
+    });
 
-  const remove = useMutation({
-    mutationFn: () => deleteFlag(flag.key),
-    onSuccess: () => done(`${flag.key} deleted.`),
-    onError: (e: Error) => onNotice({ type: "error", text: e.message }),
-  });
+  const saveRollout = async (rollout: number) => {
+    setNarrowed(null);
+    if (await save({ rollout })) setRollout(null);
+  };
 
-  const saveRollout = () => {
-    const action = rolloutAction(flag.rollout, rollout);
-    if (action.type === "refuse") {
-      onNotice({
-        type: "error",
-        text: "Rollout must be a whole number from 0 to 100.",
-      });
-      return;
-    }
-    if (
-      action.type === "confirm" &&
-      !window.confirm(
-        `Lowering ${flag.key} from ${flag.rollout}% to ${action.rollout}% turns the feature off for accounts that have it now. Continue?`,
-      )
-    )
-      return;
-    update.mutate({ rollout: action.rollout });
+  const askRollout = (event: FormEvent) => {
+    event.preventDefault();
+    const action = rolloutAction(flag.rollout, writtenRollout);
+    setNotRollout(action.type === "refuse");
+    if (action.type === "refuse") rolloutField.current?.focus();
+    else if (action.type === "confirm") setNarrowed(action.rollout);
+    else saveRollout(action.rollout);
+  };
+
+  const saveDescription = async (event: FormEvent) => {
+    event.preventDefault();
+    if (await save({ description: writtenDescription })) setDescription(null);
+  };
+
+  const remove = async () => {
+    const removed = await change(() => deleteFlag(flag.key), {
+      done: `${flag.key} was deleted.`,
+      failed: `${flag.key} was not deleted. Try again.`,
+    });
+    if (removed) focusSection();
   };
 
   return (
-    <section className={styles.flag}>
-      <div className={styles.flagHeader}>
-        <span className={styles.key}>{flag.key}</span>
-        {!flag.declared && (
-          <span className={styles.unused}>no longer used</span>
-        )}
-        <label>
-          <input
-            type="checkbox"
-            checked={flag.enabled}
-            disabled={update.isPending}
-            onChange={(e) => update.mutate({ enabled: e.target.checked })}
-          />{" "}
-          On for everyone
-        </label>
-      </div>
-      <div className={styles.row}>
-        <label>
-          Rollout %{" "}
-          <input
-            className={`${styles.input} ${styles.rolloutInput}`}
-            inputMode="numeric"
-            value={rollout}
-            onChange={(e) => setRollout(e.target.value)}
-          />
-        </label>
-        <Button
-          variant="outlined"
-          disabled={update.isPending}
-          onClick={saveRollout}
-        >
-          Save rollout
-        </Button>
-        <span className={styles.meta}>
-          {flag.pinned_on} pinned on, {flag.pinned_off} pinned off
-        </span>
-      </div>
-      <div className={styles.row}>
-        <input
-          className={`${styles.input} ${styles.wide}`}
-          value={description}
-          aria-label={`Description of ${flag.key}`}
-          onChange={(e) => setDescription(e.target.value)}
-        />
-        <Button
-          variant="outlined"
-          disabled={description === flag.description || update.isPending}
-          onClick={() => update.mutate({ description })}
-        >
-          Save description
-        </Button>
-      </div>
-      <span className={styles.meta}>
-        Last change: {flag.updated_by_email ?? "system"},{" "}
-        {when(flag.updated_at)}
-      </span>
-      <Pins flagKey={flag.key} onNotice={onNotice} />
-      {!flag.declared && (
-        <div className={styles.row}>
-          <Button
-            variant="outlined"
-            disabled={remove.isPending}
-            onClick={() => remove.mutate()}
-          >
-            Delete
-          </Button>
+    <section className={styles.flag} aria-labelledby={id}>
+      <h2 id={id}>{flag.key}</h2>
+      <p className={parts.note}>
+        {`Last change by ${flag.updated_by_email ?? "the system"}, ${when(flag.updated_at)}`}
+      </p>
+      {flag.declared ? null : (
+        <div className={styles.unused}>
+          <p>Nothing uses this flag any more.</p>
+          <AdminButton kind="danger" off={saving} onClick={remove}>
+            Delete Flag
+          </AdminButton>
         </div>
+      )}
+      <AdminSwitch
+        label="On for everyone"
+        on={flag.enabled}
+        onChange={(enabled) => saving || save({ enabled })}
+      />
+      <form className={parts.inline} noValidate onSubmit={askRollout}>
+        <Field
+          label="Rollout, in %"
+          className={styles.rollout}
+          error={notRollout ? "Write a whole number from 0 to 100." : null}
+        >
+          <input
+            ref={rolloutField}
+            inputMode="numeric"
+            autoComplete="off"
+            value={writtenRollout}
+            onChange={(event) => {
+              setRollout(event.target.value);
+              setNotRollout(false);
+            }}
+          />
+        </Field>
+        <AdminButton
+          type="submit"
+          off={saving || writtenRollout === String(flag.rollout)}
+        >
+          Save Rollout
+        </AdminButton>
+      </form>
+      <form className={parts.inline} noValidate onSubmit={saveDescription}>
+        <Field label="Description">
+          <input
+            autoComplete="off"
+            value={writtenDescription}
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </Field>
+        <AdminButton
+          type="submit"
+          off={saving || writtenDescription === flag.description}
+        >
+          Save Description
+        </AdminButton>
+      </form>
+      <Pins flag={flag} attempt={attempt} />
+      {narrowed === null ? null : (
+        <Narrowing
+          flag={flag}
+          rollout={narrowed}
+          onClose={() => setNarrowed(null)}
+          onConfirm={() => saveRollout(narrowed)}
+        />
       )}
     </section>
   );
 };
 
 export const FeatureFlags = () => {
-  const [notice, setNotice] = useState<Notice>(null);
+  const { attempt, ...told } = useOutcome();
   const flags = useQuery({ queryKey: FLAGS_KEY, queryFn: getFlags });
 
-  const timer = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  const show = (next: Notice) => {
-    clearTimeout(timer.current);
-    setNotice(next);
-    timer.current = setTimeout(
-      () => setNotice(null),
-      next?.type === "error" ? 6000 : 4000,
-    );
-  };
-
   return (
-    <div className={styles.container}>
-      <h2>Feature flags</h2>
-      {notice && (
-        <div
-          className={`${styles.message} ${
-            notice.type === "success"
-              ? styles.messageSuccess
-              : styles.messageError
-          }`}
+    <SectionPage title={nameOf("feature-flags")}>
+      <div className={parts.narrow}>
+        <FollowedOutcome {...told} />
+        <Listing
+          what="the flags"
+          empty="No flags yet."
+          items={flags.data}
+          failed={flags.isError}
+          onRetry={() => flags.refetch()}
         >
-          {notice.text}
-        </div>
-      )}
-      {flags.isLoading && <span>Loading…</span>}
-      {flags.error && (
-        <div className={`${styles.message} ${styles.messageError}`}>
-          {(flags.error as Error).message}
-        </div>
-      )}
-      {flags.data?.map((flag) => (
-        <FlagCard
-          key={`${flag.key}:${flag.rollout}:${flag.description}`}
-          flag={flag}
-          onNotice={show}
-        />
-      ))}
-    </div>
+          {(all) =>
+            all.map((flag) => (
+              <Flag key={flag.key} flag={flag} attempt={attempt} />
+            ))
+          }
+        </Listing>
+      </div>
+    </SectionPage>
   );
 };
