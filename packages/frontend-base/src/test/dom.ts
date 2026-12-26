@@ -1,4 +1,4 @@
-import { afterAll, afterEach, spyOn } from "bun:test";
+import { afterAll, afterEach, expect, spyOn } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 export const ADMIN_ORIGIN = "https://admin.example.test";
@@ -91,6 +91,17 @@ export function apiAnswers(answer: Answer) {
     return response;
   }) as unknown as typeof fetch);
 }
+
+const inShort = (element: Element | null) =>
+  element && `<${element.tagName}> ${element.outerHTML.slice(0, 200)}`;
+
+export function expectFocus(element: Element) {
+  expect(inShort(document.activeElement)).toBe(inShort(element));
+  expect(document.activeElement === element).toBe(true);
+}
+
+export const expectNone = (element: Element | null) =>
+  expect(inShort(element)).toBeNull();
 
 afterEach(() => {
   cleanup();

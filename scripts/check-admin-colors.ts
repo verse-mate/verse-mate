@@ -4,16 +4,10 @@ import { readFileSync } from "node:fs";
 
 const ADMIN = "packages/frontend-base/src/ui/admin";
 const STILL_TO_MOVE = [
-  "AudioManagement",
-  "AutoHighlights",
   "BatchOperations",
-  "DailyVerses",
-  "ExplanationRegeneration",
   "Explanations",
-  "Notifications",
   "Playground",
   "PromptManagement",
-  "Topics",
 ];
 
 const HEX = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})\b/gi;

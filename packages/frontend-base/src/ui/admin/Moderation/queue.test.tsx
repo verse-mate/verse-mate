@@ -2,6 +2,8 @@ import { describe, expect, it, spyOn } from "bun:test";
 import {
   act,
   apiAnswers,
+  expectFocus,
+  expectNone,
   screen,
   userEvent,
   waitFor,
@@ -17,8 +19,6 @@ const {
   minutesAgo,
   named,
   openAdmin,
-  expectFocus,
-  expectNone,
 } = await import("./moderation.test-helpers");
 
 const { authFetch } = await import("backend-api");
@@ -189,6 +189,30 @@ describe("the queue", () => {
         .getByRole("link", { name: /^Waiting/ })
         .getAttribute("aria-current"),
     ).toBe("page");
+  });
+
+  it.each([
+    ["the tab that was chosen, in the same list", "/admin/moderation", true],
+    ["nowhere, in another list", "/admin/moderation/decided", false],
+  ])("leaves the focus on %s", async (_where, address, onTab) => {
+    aBackend(
+      marcus(),
+      dana(),
+      anItem({ decisions: [decidedBy("Sam", "keep")] }),
+    );
+    const admin = openAdmin("/admin/moderation");
+    await userEvent.click(
+      within(await queueLoaded()).getByRole("button", { name: /Marcus/ }),
+    );
+    await screen.findByRole("article");
+    const tab = screen.getByRole("link", { name: /^Waiting/ });
+    if (onTab) tab.focus();
+
+    await admin.go(address);
+
+    await screen.findByRole("list", { name: onTab ? "Waiting" : "Decided" });
+    await waitFor(() => expectNone(screen.queryByRole("article")));
+    expectFocus(onTab ? tab : document.body);
   });
 
   it("puts the focus back on the row of the item that was closed", async () => {
@@ -490,6 +514,26 @@ describe("the restricted people", () => {
     expectFocus(
       screen.getByRole("heading", { name: "Nobody is stopped or hidden" }),
     );
+  });
+
+  it("asks once, and cannot be left, while it is being saved", async () => {
+    const backend = await open();
+    const release = holding(backend, "/people/");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Let Marcus Bell comment again" }),
+    );
+    const press = (name: string) =>
+      userEvent.click(screen.getByRole("button", { name }));
+
+    await press("Let Comment Again");
+    await press("Let Comment Again");
+    await press("Cancel");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBeDefined();
+    await release();
+
+    await waitFor(() => expectNone(screen.queryByRole("dialog")));
+    expect(backend.sent).toHaveLength(1);
   });
 
   it("keeps the question open when it is not saved", async () => {

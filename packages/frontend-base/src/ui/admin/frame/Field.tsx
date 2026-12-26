@@ -5,6 +5,7 @@ export interface FieldProps {
   label: string;
   hint?: string;
   error?: string | null;
+  about?: string;
   className?: string;
   children: ReactElement;
 }
@@ -13,6 +14,7 @@ export function Field({
   label,
   hint,
   error,
+  about,
   className = "",
   children,
 }: FieldProps) {
@@ -26,7 +28,7 @@ export function Field({
         <span>{label}</span>
         {cloneElement(children, {
           "aria-describedby":
-            [hintId, errorId].filter(Boolean).join(" ") || undefined,
+            [about, hintId, errorId].filter(Boolean).join(" ") || undefined,
           "aria-invalid": error ? true : undefined,
         })}
       </label>
@@ -36,7 +38,7 @@ export function Field({
         </p>
       ) : null}
       {errorId ? (
-        <p id={errorId} className={styles.fieldError}>
+        <p id={errorId} role="alert" className={styles.fieldError}>
           {error}
         </p>
       ) : null}

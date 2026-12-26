@@ -3,10 +3,10 @@ import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AdminButton } from "../frame/AdminButton";
 import { LoadingRows, NotLoaded } from "../frame/Listing";
+import { useTryAgain } from "../frame/useTryAgain";
 import { type Landing, Rows, type RowsProps } from "./Rows";
 import styles from "./moderation.module.css";
 import { KEYS, TRY_AGAIN_SOON, readDecided } from "./moderationApi";
-import { useTryAgain } from "./useTryAgain";
 
 const TYPING_MS = 250;
 

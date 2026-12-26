@@ -1,5 +1,12 @@
 import { describe, expect, it, spyOn } from "bun:test";
-import { screen, userEvent, waitFor, within } from "../../../test/dom";
+import {
+  expectFocus,
+  expectNone,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "../../../test/dom";
 import type { Item } from "./moderationApi";
 
 const {
@@ -12,8 +19,6 @@ const {
   minutesPass,
   named,
   openAdmin,
-  expectFocus,
-  expectNone,
 } = await import("./moderation.test-helpers");
 
 const PHONE = 390;
@@ -792,6 +797,7 @@ describe("while a decision is being saved", () => {
     const { backend, admin } = await open(anItem(), later);
     const release = holding(backend, "/items/");
     await choose("Keep Refused");
+    await confirm("Keep Refused");
     await confirm("Keep Refused");
 
     await leave();

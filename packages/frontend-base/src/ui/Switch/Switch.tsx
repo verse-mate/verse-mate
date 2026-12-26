@@ -8,6 +8,8 @@ export interface SwitchProps {
   disabled?: boolean;
   checked?: boolean;
   onChange?: InputHTMLAttributes<HTMLInputElement>["onChange"];
+  "aria-describedby"?: string;
+  "aria-disabled"?: boolean;
 }
 
 export function Switch({
@@ -16,6 +18,7 @@ export function Switch({
   children,
   disabled,
   checked,
+  ...aria
 }: SwitchProps) {
   return (
     <label className={styles.container} htmlFor={id} aria-disabled={disabled}>
@@ -29,6 +32,7 @@ export function Switch({
           disabled={disabled}
           checked={checked}
           id={id}
+          {...aria}
         />
         <div className={styles.slider} />
         <div className={styles.circle} />

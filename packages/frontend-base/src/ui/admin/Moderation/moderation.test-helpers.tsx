@@ -1,4 +1,3 @@
-import { expect } from "bun:test";
 import { type ReactNode, useState } from "react";
 import { act, apiAnswers, newTab, render } from "../../../test/dom";
 import type { Item, Row } from "./moderationApi";
@@ -295,14 +294,3 @@ export function openAdmin(address: string, width = 1440) {
     client,
   };
 }
-
-const inShort = (element: Element | null) =>
-  element && `<${element.tagName}> ${element.outerHTML.slice(0, 200)}`;
-
-export function expectFocus(element: Element) {
-  expect(inShort(document.activeElement)).toBe(inShort(element));
-  expect(document.activeElement === element).toBe(true);
-}
-
-export const expectNone = (element: Element | null) =>
-  expect(inShort(element)).toBeNull();

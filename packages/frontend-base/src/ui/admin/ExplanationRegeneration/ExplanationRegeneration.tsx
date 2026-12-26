@@ -1,141 +1,92 @@
 "use client";
+
 import { api } from "backend-api";
-import { useState } from "react";
-import { Button } from "../../Button/Button";
-import styles from "./ExplanationRegeneration.module.css";
+import { type ChangeEvent, type FormEvent, useState } from "react";
+import { AdminButton } from "../frame/AdminButton";
+import { Field } from "../frame/Field";
+import { FollowedOutcome, useOutcome } from "../frame/Outcome";
+import { SectionPage } from "../frame/SectionPage";
+import parts from "../frame/parts.module.css";
+import { nameOf } from "../frame/sections";
+
+const VERSIONS = { NASB1995: "NASB 1995", ESV: "ESV", NIV: "NIV", KJV: "KJV" };
+const TYPES = {
+  summary: "Summary",
+  detailed: "Detailed",
+  verse_by_verse: "Verse by Verse",
+};
+const NOTHING_CHOSEN = {
+  version: "NASB1995" as keyof typeof VERSIONS,
+  type: "summary" as keyof typeof TYPES,
+  book: "",
+  chapter: "",
+};
+
+const optionsOf = (names: Record<string, string>) =>
+  Object.entries(names).map(([value, name]) => (
+    <option key={value} value={value}>
+      {name}
+    </option>
+  ));
 
 export const ExplanationRegeneration = () => {
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-  const [formData, setFormData] = useState({
-    bibleVersion: "NASB1995",
-    explanationType: "summary",
-    bookId: "",
-    chapterId: "",
+  const { attempt, ...told } = useOutcome();
+  const [chosen, setChosen] = useState(NOTHING_CHOSEN);
+  const [asking, setAsking] = useState(false);
+  const ready = !asking && chosen.book !== "" && chosen.chapter !== "";
+
+  const field = (name: keyof typeof chosen) => ({
+    value: chosen[name],
+    onChange: ({ target }: ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+      setChosen((before) => ({ ...before, [name]: target.value })),
   });
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!formData.bookId || !formData.chapterId) {
-      setError("Please fill in all required fields");
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError(null);
-      setSuccess(null);
-
-      const response = await api.admin.explanation.regenerate.post({
-        bookId: Number(formData.bookId),
-        chapterNumber: Number(formData.chapterId),
-        explanationType: formData.explanationType,
-        bibleVersion: formData.bibleVersion,
-      });
-
-      if (response.data) {
-        setSuccess("Explanation regeneration started successfully");
-        setFormData({
-          bibleVersion: "NASB1995",
-          explanationType: "summary",
-          bookId: "",
-          chapterId: "",
-        });
-      }
-    } catch (err) {
-      setError("Failed to start explanation regeneration");
-      console.error("Error regenerating explanation:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleInputChange = (
-    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
-  ) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: value,
-    }));
+  const ask = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!ready) return;
+    const { version, type, book, chapter } = chosen;
+    const what = `${TYPES[type]} for book ${book}, chapter ${chapter}`;
+    setAsking(true);
+    const asked = await attempt(
+      () =>
+        api.admin.explanation.regenerate.post({
+          bookId: Number(book),
+          chapterNumber: Number(chapter),
+          explanationType: type,
+          bibleVersion: version,
+        }),
+      {
+        done: `A new ${what} was asked for.`,
+        failed: (error) =>
+          (error as { status?: number }).status === 404
+            ? `There is no ${what} in ${VERSIONS[version]} to replace.`
+            : "Nothing was asked for. Try again.",
+      },
+    );
+    setAsking(false);
+    if (asked) setChosen(NOTHING_CHOSEN);
   };
 
   return (
-    <div className={styles.container}>
-      <h2>Explanation Regeneration</h2>
-
-      <form onSubmit={handleSubmit} className={styles.form}>
-        <div className={styles.formGroup}>
-          <label htmlFor="bibleVersion">Bible Version:</label>
-          <select
-            id="bibleVersion"
-            name="bibleVersion"
-            value={formData.bibleVersion}
-            onChange={handleInputChange}
-            className={styles.select}
-          >
-            <option value="NASB1995">NASB 1995</option>
-            <option value="ESV">ESV</option>
-            <option value="NIV">NIV</option>
-            <option value="KJV">KJV</option>
-          </select>
-        </div>
-
-        <div className={styles.formGroup}>
-          <label htmlFor="explanationType">Explanation Type:</label>
-          <select
-            id="explanationType"
-            name="explanationType"
-            value={formData.explanationType}
-            onChange={handleInputChange}
-            className={styles.select}
-          >
-            <option value="summary">Summary</option>
-            <option value="detailed">Detailed</option>
-            <option value="verse_by_verse">Verse by Verse</option>
-          </select>
-        </div>
-
-        <div className={styles.formGroup}>
-          <label htmlFor="bookId">Book ID:</label>
-          <input
-            type="number"
-            id="bookId"
-            name="bookId"
-            value={formData.bookId}
-            onChange={handleInputChange}
-            className={styles.input}
-            placeholder="Enter book ID"
-            required
-          />
-        </div>
-
-        <div className={styles.formGroup}>
-          <label htmlFor="chapterId">Chapter ID:</label>
-          <input
-            type="number"
-            id="chapterId"
-            name="chapterId"
-            value={formData.chapterId}
-            onChange={handleInputChange}
-            className={styles.input}
-            placeholder="Enter chapter ID"
-            required
-          />
-        </div>
-
-        {error && <div className={styles.error}>{error}</div>}
-
-        {success && <div className={styles.success}>{success}</div>}
-
-        <div className={styles.actions}>
-          <Button type="submit" loading={loading} disabled={loading}>
-            Regenerate Explanation
-          </Button>
-        </div>
+    <SectionPage title={nameOf("regeneration")}>
+      <form className={`${parts.narrow} ${parts.form}`} onSubmit={ask}>
+        <FollowedOutcome {...told} />
+        <Field label="Bible Version">
+          <select {...field("version")}>{optionsOf(VERSIONS)}</select>
+        </Field>
+        <Field label="Explanation Type">
+          <select {...field("type")}>{optionsOf(TYPES)}</select>
+        </Field>
+        <Field label="Book ID">
+          <input type="number" {...field("book")} />
+        </Field>
+        <Field label="Chapter ID">
+          <input type="number" {...field("chapter")} />
+        </Field>
+        <AdminButton type="submit" kind="main" off={!ready}>
+          Regenerate Explanation
+        </AdminButton>
       </form>
-    </div>
+    </SectionPage>
   );
 };
