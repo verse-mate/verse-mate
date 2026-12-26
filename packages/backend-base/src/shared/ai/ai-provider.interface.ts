@@ -43,6 +43,7 @@ export interface AiChatOptions {
    * Pass-through; not all providers honor this.
    */
   responseFormat?: { type: "text" | "json_object" };
+  signal?: AbortSignal;
 }
 
 export interface AiChatResponse {
@@ -182,6 +183,26 @@ export interface AiTranscription {
   segments: Array<{ start: number; end: number; text: string }>;
 }
 
+export const AI_MODERATION_CATEGORIES = [
+  "harassment",
+  "harassment/threatening",
+  "hate",
+  "hate/threatening",
+  "illicit",
+  "illicit/violent",
+  "self-harm",
+  "self-harm/instructions",
+  "self-harm/intent",
+  "sexual",
+  "sexual/minors",
+  "violence",
+  "violence/graphic",
+] as const;
+
+export type AiModerationCategory = (typeof AI_MODERATION_CATEGORIES)[number];
+
+export type AiModerationScores = Record<AiModerationCategory, number>;
+
 export interface AiProvider {
   /** Provider identifier (e.g. "openai", "stub"). */
   readonly name: string;
@@ -190,6 +211,11 @@ export interface AiProvider {
     file: File | Blob;
     model?: string;
   }): Promise<AiTranscription>;
+
+  moderate?(opts: {
+    text: string;
+    signal?: AbortSignal;
+  }): Promise<AiModerationScores>;
 
   /** Send a chat completion request. */
   chatComplete(opts: AiChatOptions): Promise<AiChatResponse>;
