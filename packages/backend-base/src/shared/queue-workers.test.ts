@@ -19,6 +19,7 @@ const ALL_WORKERS = [
   "Coach reminder",
   "Coach monthly",
   "Coach Monday reminder",
+  "Moderation",
 ];
 const ALL_CRONS = [
   "Audio cleanup",
@@ -100,7 +101,7 @@ describe("the container starts only the workers its role owns", () => {
     expect(await startAs("api")).toEqual({ ran: [], crons: [] });
   });
 
-  it("the worker container starts all eleven workers and all seven crons", async () => {
+  it("the worker container starts all twelve workers and all seven crons", async () => {
     expect(await startAs("worker")).toEqual({
       ran: [...ALL_WORKERS].sort(),
       crons: [...ALL_CRONS].sort(),

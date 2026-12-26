@@ -13,17 +13,23 @@ export type ModerationJobData = { id?: string };
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
+const FIRST_PAUSE_MS = 30 * SECOND;
 const LONGEST_PAUSE_MS = 15 * MINUTE;
 const TRIES_IN_A_DAY = 110;
 
+const between = (pause: number) =>
+  Math.min(Math.max(pause, FIRST_PAUSE_MS), LONGEST_PAUSE_MS);
+
 export const pauseBefore = (attempt: number) =>
-  Math.min(30 * SECOND * 2 ** (attempt - 1), LONGEST_PAUSE_MS);
+  between(FIRST_PAUSE_MS * 2 ** (attempt - 1));
+
+export const pauseByAge = between;
 
 export const RETRIES: Record<
   Exclude<ModerationJobName, "upkeep">,
   JobsOptions
 > = {
-  "check-comment": { attempts: TRIES_IN_A_DAY, delay: pauseBefore(1) },
+  "check-comment": { attempts: TRIES_IN_A_DAY, delay: FIRST_PAUSE_MS },
   "check-report": { attempts: 6 },
   notice: { attempts: TRIES_IN_A_DAY },
 };
