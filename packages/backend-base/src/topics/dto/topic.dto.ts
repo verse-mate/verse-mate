@@ -5,7 +5,7 @@ export const TopicDto = t.Object({
   description: t.Optional(t.String()),
   category: t.String(),
   slug: t.Optional(t.String()),
-  sort_order: t.Optional(t.Number()),
+  sort_order: t.Optional(t.Union([t.Number(), t.Null()])),
   is_active: t.Optional(t.Boolean()),
 });
 
@@ -14,6 +14,6 @@ export const UpdateTopicDto = t.Object({
   description: t.Optional(t.String()),
   category: t.Optional(t.String()),
   slug: t.Optional(t.String()),
-  sort_order: t.Optional(t.Number()),
+  sort_order: t.Optional(t.Union([t.Number(), t.Null()])),
   is_active: t.Optional(t.Boolean()),
 });

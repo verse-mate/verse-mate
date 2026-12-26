@@ -1,0 +1,170 @@
+import { describe, expect, it } from "bun:test";
+import {
+  apiAnswers,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from "../../../test/dom";
+import { openSection } from "../frame/section.test-helpers";
+
+const { TopicsAdmin } = await import("./TopicsAdmin");
+
+const HOPE = {
+  topic_id: "hope",
+  name: "Hope",
+  description: "God’s promises",
+  category: "THEME",
+  sort_order: 8,
+  is_active: false,
+};
+
+const BIRTH = {
+  topic_id: "birth",
+  name: "The Birth of Jesus",
+  description: null,
+  category: "EVENT",
+  sort_order: null,
+  is_active: true,
+};
+
+function aBackend() {
+  const backend = {
+    status: 200,
+    answer: { success: true } as object,
+    sent: [] as [string, unknown][],
+  };
+  apiAnswers((path, init) => {
+    const { method = "GET", body } = init ?? {};
+    if (method === "GET")
+      return /^\/admin\/topics\/?$/.test(path)
+        ? Response.json({ topics: [HOPE, BIRTH] })
+        : undefined;
+    backend.sent.push([
+      `${method} ${path}`,
+      body ? JSON.parse(String(body)) : null,
+    ]);
+    return Response.json(backend.answer, { status: backend.status });
+  });
+  return backend;
+}
+
+const field = (label: string) =>
+  screen.getByLabelText(label) as HTMLInputElement;
+
+const press = (name: string) =>
+  userEvent.click(screen.getByRole("button", { name }));
+
+const answer = (name: string) =>
+  userEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name }),
+  );
+
+const told = (role: "alert" | "status") =>
+  screen
+    .queryAllByRole(role)
+    .map((region) => region.textContent)
+    .filter(Boolean);
+
+const open = async () => {
+  openSection("/admin/topics", <TopicsAdmin />);
+  await screen.findByRole("button", { name: "Edit Hope" });
+};
+
+describe("Topics", () => {
+  it("changes only what was changed in a topic", async () => {
+    const backend = aBackend();
+    await open();
+
+    await press("Edit Hope");
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Edit Hope" }),
+    );
+    await userEvent.clear(field("Sort Order (optional)"));
+    await press("Save Topic");
+
+    await waitFor(() => expect(told("status")).toEqual(["Hope was saved."]));
+    expect(backend.sent).toEqual([
+      [
+        "PUT /admin/topics/hope",
+        {
+          name: "Hope",
+          description: "God’s promises",
+          category: "THEME",
+          sort_order: null,
+          is_active: false,
+        },
+      ],
+    ]);
+    screen.getByRole("heading", { name: "Create New Topic" });
+    expect(field("Name").value).toBe("");
+  });
+
+  it("creates a topic, and keeps it written when it is refused", async () => {
+    const backend = aBackend();
+    backend.status = 500;
+    await open();
+    await userEvent.type(field("Name"), "The Flood");
+
+    await press("Create Topic");
+    await waitFor(() =>
+      expect(told("alert")).toEqual(["The Flood was not created. Try again."]),
+    );
+    expect(field("Name").value).toBe("The Flood");
+
+    backend.status = 200;
+    await press("Create Topic");
+    await waitFor(() =>
+      expect(told("status")).toEqual(["The Flood was created."]),
+    );
+    expect(backend.sent.at(-1)).toEqual([
+      "POST /admin/topics",
+      {
+        name: "The Flood",
+        description: "",
+        category: "EVENT",
+        sort_order: null,
+        is_active: true,
+      },
+    ]);
+  });
+
+  it("asks before it deletes a topic", async () => {
+    const backend = aBackend();
+    await open();
+
+    await press("Delete The Birth of Jesus");
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "Delete The Birth of Jesus?",
+    );
+    expect(backend.sent).toEqual([]);
+    await answer("Delete");
+
+    await waitFor(() =>
+      expect(told("status")).toEqual(["The Birth of Jesus was deleted."]),
+    );
+    expect(backend.sent).toEqual([["DELETE /admin/topics/birth", null]]);
+  });
+
+  it("asks before it sorts a category, and says how many were sorted", async () => {
+    const backend = aBackend();
+    backend.answer = { success: true, sortedCount: 1 };
+    await open();
+
+    await press("Sort Events Chronologically");
+    await answer("Sort");
+    await waitFor(() =>
+      expect(told("status")).toEqual(["Events were sorted, 1 in all."]),
+    );
+    expect(backend.sent).toEqual([
+      ["POST /admin/topics/sort-chronologically", { category: "EVENT" }],
+    ]);
+
+    backend.answer = { success: true, message: "No topics found in category" };
+    await press("Sort Parables Chronologically");
+    await answer("Sort");
+    await waitFor(() =>
+      expect(told("status")).toEqual(["There are no active parables to sort."]),
+    );
+  });
+});

@@ -252,6 +252,29 @@ button.button.button.button[aria-disabled="true"] {
   font-weight: 400;
 }
 
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.group + .group {
+  margin-top: 32px;
+}
+
+.group > h3 {
+  color: var(--admin-ink);
+  font-size: var(--admin-body);
+  line-height: var(--admin-body-line);
+  font-weight: 600;
+}
+
+.several {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 .numbers {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));

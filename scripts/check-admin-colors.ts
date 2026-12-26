@@ -9,7 +9,6 @@ const STILL_TO_MOVE = [
   "Explanations",
   "Playground",
   "PromptManagement",
-  "Topics",
 ];
 
 const HEX = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})\b/gi;

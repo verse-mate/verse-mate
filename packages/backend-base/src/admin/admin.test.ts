@@ -25,6 +25,29 @@ describe("Admin Plugin", () => {
     Backend.store.cache.disconnect();
   });
 
+  describe("Topics", () => {
+    it("PUT /admin/topics/:id - an empty place in the order is kept empty", async () => {
+      const topics = testClient.admin.topics as any;
+      const headers = { authorization: `Bearer ${adminUser.accessToken}` };
+      const topic = {
+        name: `Order ${crypto.randomUUID()}`,
+        category: "THEME",
+        sort_order: 4,
+      };
+      const created = await topics.post(topic, { headers });
+      const { topic_id } = created.data.topic;
+
+      const saved = await topics[topic_id].put(
+        { ...topic, sort_order: null },
+        { headers },
+      );
+      await topics[topic_id].delete(null, { headers });
+
+      expect(saved.error).toBeFalsy();
+      expect(saved.data.topic.sort_order).toBeNull();
+    });
+  });
+
   describe("User Management", () => {
     it("GET /admin/users - admin can list all users", async () => {
       const { data, error } = await testClient.admin.users.get({
