@@ -326,7 +326,8 @@ const plugin = new Elysia()
           )
           .get(
             "/people",
-            ({ store: { restrictedService } }) => restrictedService.list(),
+            ({ currentUserId, store: { restrictedService } }) =>
+              restrictedService.list(requireCurrentUser(currentUserId)),
             {
               response: { 200: RestrictedResponse, ...StaffErrors },
               detail: {

@@ -74,6 +74,7 @@ const ItemRow = t.Object({
   reasons: t.Array(t.String()),
   opened_at: DateTime,
   decided_at: DateTimeOrNull,
+  erased_at: DateTimeOrNull,
   last: t.Union([MadeDecision, t.Null()]),
 });
 
@@ -144,6 +145,7 @@ export const Item = t.Object({
       wrote: t.Optional(t.Union([t.Boolean(), t.Null()])),
       stopped: t.Optional(t.Boolean()),
       item_id: t.Optional(t.String()),
+      this_comment: t.Optional(t.Boolean()),
     }),
   ),
   decisions: t.Array(MadeDecision),
@@ -168,6 +170,7 @@ const RestrictedPerson = {
   person: t.Object({ id: t.String(), name: t.String(), email: t.String() }),
   by: TextOrNull,
   at: DateTime,
+  about_you: t.Boolean(),
 };
 
 export const RestrictedResponse = t.Object({

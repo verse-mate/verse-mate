@@ -131,6 +131,8 @@ const decide = async (staff: Staff, id: string, choice: string | Choice) =>
 const mine = <T extends { id: string }>(rows: T[], ids: string[]) =>
   rows.filter(({ id }) => ids.includes(id)).map(({ id }) => id);
 
+const people = "/admin/moderation/people";
+
 describe("the queue", () => {
   it("puts safety and minors first, then the oldest, without any words", async () => {
     const { grace, ana, bruno, clara } = await group();
@@ -171,6 +173,7 @@ describe("the queue", () => {
       reasons: [],
       opened_at: expect.any(String),
       decided_at: null,
+      erased_at: null,
       last: null,
     });
     expect(row(minor.item)).toMatchObject({ urgent: true, covered: true });
@@ -319,7 +322,24 @@ describe("an item", () => {
         wrote: null,
         stopped: true,
         item_id: first,
+        this_comment: false,
       },
+    ]);
+  });
+
+  it("tells a decision on this same comment from the others", async () => {
+    const { grace, ana, clara, bruno } = await group();
+    const other = await reports(ana, await published(bruno));
+    await decide(grace, other, "remove");
+    const comment = await published(bruno);
+    const before = await reports(ana, comment);
+    await decide(grace, before, "keep");
+
+    const { earlier } = await open(grace, await reports(clara, comment));
+
+    expect(earlier).toMatchObject([
+      { what: "keep", item_id: before, this_comment: true },
+      { what: "remove", item_id: other, this_comment: false },
     ]);
   });
 
@@ -510,6 +530,11 @@ describe("deciding", () => {
       stopped: { by: "Grace Lee" },
       hidden: { by: "Grace Lee" },
     });
+    const { stopped, hidden } = (await sam.call("GET", people)).body;
+    for (const list of [stopped, hidden])
+      expect(
+        list.find(({ person }: { person: Someone }) => person.id === sam.id),
+      ).toMatchObject({ about_you: true });
   });
 
   it("takes only the decisions of its kind", async () => {
@@ -665,8 +690,6 @@ describe("a decision made on an item that has changed", () => {
 });
 
 describe("stopping a person", () => {
-  const people = "/admin/moderation/people";
-
   it("asks for a reason, holds waiting comments back, and lists who did it and why", async () => {
     const { grace, ana, bruno } = await group();
     const item = await reports(ana, await published(bruno));
@@ -701,6 +724,7 @@ describe("stopping a person", () => {
         person: { id: bruno.id, name: "Bruno Costa", email: bruno.email },
         by: "Grace Lee",
         at: expect.any(String),
+        about_you: false,
         reason: "Insults, twice",
       },
     ]);
