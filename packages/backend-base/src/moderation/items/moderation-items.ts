@@ -1,3 +1,4 @@
+import { sql } from "database";
 import type { Comments } from "database/src/models/public/Comments";
 import type { CheckResult } from "../check/comment-check";
 import type { Conn } from "../moderation.db";
@@ -56,4 +57,33 @@ export async function lockItem(conn: Conn, itemId: string) {
     .forUpdate()
     .executeTakeFirst();
   return { comment, item, open: item?.decided_at === null ? item : undefined };
+}
+
+export async function keepItemsAboutMinors(
+  conn: Conn,
+  person: { id: string; name: string; email: string },
+): Promise<void> {
+  const kept = await conn
+    .updateTable("moderation_items")
+    .set({
+      subject_id: null,
+      comment_id: null,
+      comment_gone_at: sql`coalesce(comment_gone_at, now())`,
+      kept_name: person.name,
+      kept_email: person.email,
+    })
+    .where("subject_id", "=", person.id)
+    .where("rule", "=", "minors")
+    .returning("id")
+    .execute();
+  if (kept.length === 0) return;
+  await conn
+    .updateTable("moderation_reports")
+    .set({ subject_id: null, comment_id: null })
+    .where(
+      "item_id",
+      "in",
+      kept.map(({ id }) => id),
+    )
+    .execute();
 }

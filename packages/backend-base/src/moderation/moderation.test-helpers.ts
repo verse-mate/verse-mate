@@ -53,7 +53,7 @@ export async function forgetPeople() {
   people = [];
 }
 
-const PASSWORD = "Moderation1234";
+export const PASSWORD = "Moderation1234";
 const app = contractApp();
 
 async function request(

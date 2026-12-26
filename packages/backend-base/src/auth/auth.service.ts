@@ -26,6 +26,7 @@ import {
   UnauthorizedError,
   ValidationError,
 } from "../common/errors";
+import { keepItemsAboutMinors } from "../moderation/items/moderation-items";
 import type { EmailNotificationConsumer } from "../queue/consumers/email-notification.consumer";
 import cacheConstants from "../shared/cache.constants";
 import type { JWT, cache, db } from "../shared/shared.plugin";
@@ -1865,6 +1866,12 @@ export class AuthService {
           .execute();
 
         // 11. Refresh tokens — table dropped per D-005 migration; no-op here.
+
+        await keepItemsAboutMinors(trx, {
+          id: userId,
+          name: `${user.firstName} ${user.lastName}`.trim(),
+          email: user.email,
+        });
 
         // 12. Delete user record last
         await trx.deleteFrom("user").where("id", "=", userId).execute();
