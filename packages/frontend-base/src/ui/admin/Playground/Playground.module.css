@@ -48,3 +48,7 @@
   border-radius: var(--admin-radius);
   overflow: hidden;
 }
+
+.difference td {
+  text-align: left;
+}
