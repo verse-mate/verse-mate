@@ -24,6 +24,8 @@ export abstract class ApiError extends Error {
   }
 }
 
+export abstract class UnreportedError extends ApiError {}
+
 /**
  * 401 Unauthorized - Authentication required or failed
  */

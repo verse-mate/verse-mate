@@ -1,5 +1,12 @@
 import { faker } from "@faker-js/faker";
 import shared from "../shared/shared.plugin";
+import type { CheckResult } from "./check/comment-check";
+import {
+  type CommentAudience,
+  setCommentAudience,
+} from "./comments/comment-audience";
+import type { ModerationJobs } from "./moderation.jobs";
+import { TERMS_VERSION } from "./moderation.rules";
 
 export const conn = shared.store.db.getOrCreateConnection();
 
@@ -43,3 +50,114 @@ export async function forgetPeople() {
   await conn.deleteFrom("user").where("id", "in", people).execute();
   people = [];
 }
+
+export async function agree(userId: string, version = TERMS_VERSION) {
+  await conn
+    .insertInto("terms_agreements")
+    .values({ user_id: userId, version })
+    .execute();
+}
+
+export async function stop(userId: string, reason = "insults") {
+  await conn
+    .insertInto("comment_stops")
+    .values({ user_id: userId, reason })
+    .execute();
+}
+
+export async function writer() {
+  const reader = await person();
+  await agree(reader.id);
+  return reader;
+}
+
+export function conversationOf(...members: { id: string }[]) {
+  const inside = new Set(members.map(({ id }) => id));
+  const audience: CommentAudience = {
+    canWrite: async (authorId) => inside.has(authorId),
+    canSee: async (viewerId, { author_id }) =>
+      inside.has(viewerId) && members.some(({ id }) => id === author_id),
+    canSeePerson: async (viewerId, personId) =>
+      inside.has(viewerId) && inside.has(personId),
+    before: async ({ id, created_at }, limit) => {
+      const rows = await conn
+        .selectFrom("comments")
+        .select("id")
+        .where("author_id", "in", [...members.map((member) => member.id)])
+        .where("state", "=", "published")
+        .where("id", "!=", id)
+        .where("created_at", "<", created_at)
+        .orderBy("created_at", "desc")
+        .limit(limit)
+        .execute();
+      return rows.map((row) => row.id).reverse();
+    },
+    writtenSince: async ({ author_id, created_at }) => {
+      const later = await conn
+        .selectFrom("comments")
+        .select("created_at")
+        .where("author_id", "=", author_id)
+        .where("created_at", ">", created_at)
+        .orderBy("created_at", "desc")
+        .executeTakeFirst();
+      return later?.created_at ?? null;
+    },
+  };
+  setCommentAudience(audience);
+  return { leave: (member: { id: string }) => inside.delete(member.id) };
+}
+
+export function answering(
+  ...results: (CheckResult | CheckResult["outcome"])[]
+) {
+  const read: { text: string; before: string[] }[] = [];
+  return {
+    read,
+    check: {
+      read: async (text: string, before: string[] = []) => {
+        read.push({ text, before });
+        const next = results.length > 1 ? results.shift() : results[0];
+        return typeof next === "string" ? full(next) : (next as CheckResult);
+      },
+    },
+  };
+}
+
+const full = (outcome: CheckResult["outcome"]): CheckResult => {
+  if (outcome === "refuse") return { outcome, rule: "insult", language: "en" };
+  if (outcome === "help") return { outcome, rule: null, language: "en" };
+  return outcome === "wait" ? { outcome } : { outcome, language: "en" };
+};
+
+export function recordedJobs() {
+  const queued: [keyof ModerationJobs, string][] = [];
+  const jobs: ModerationJobs = {
+    checkAgain: async (id) => void queued.push(["checkAgain", id]),
+    checkReport: async (id) => void queued.push(["checkReport", id]),
+    tellTeam: async (id) => void queued.push(["tellTeam", id]),
+  };
+  return { queued, jobs };
+}
+
+export const commentRow = (id: string) =>
+  conn
+    .selectFrom("comments")
+    .selectAll()
+    .where("id", "=", id)
+    .executeTakeFirst();
+
+export const commentsBy = (userId: string) =>
+  conn
+    .selectFrom("comments")
+    .selectAll()
+    .where("author_id", "=", userId)
+    .orderBy("created_at")
+    .execute();
+
+export const itemsAbout = (userId: string) =>
+  conn
+    .selectFrom("moderation_items")
+    .selectAll()
+    .where("subject_id", "=", userId)
+    .orderBy("opened_at")
+    .execute();
