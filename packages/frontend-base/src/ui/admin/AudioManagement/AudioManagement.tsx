@@ -9,6 +9,7 @@ import { Listing } from "../frame/Listing";
 import { FollowedOutcome, refusedOr, useOutcome } from "../frame/Outcome";
 import { Question } from "../frame/Question";
 import { SectionPage } from "../frame/SectionPage";
+import { WideTable } from "../frame/WideTable";
 import { when } from "../frame/dates";
 import parts from "../frame/parts.module.css";
 import { nameOf as sectionName } from "../frame/sections";
@@ -259,31 +260,29 @@ export const AudioManagement = () => {
         {() => (
           <>
             <p className={parts.note}>{shownOf(audios.data as AudioList)}</p>
-            <div className={parts.scroller}>
-              <table className={parts.table}>
-                <thead>
-                  <tr>
-                    <th scope="col">Book / Chapter</th>
-                    <th scope="col">Type</th>
-                    <th scope="col">Language</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Duration</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((audio) => (
-                    <Row
-                      key={audio.audio_id ?? audio.explanation_id}
-                      audio={audio}
-                      saving={saving}
-                      onRegenerate={regenerateOne}
-                      onDelete={stopUsing}
-                    />
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <WideTable>
+              <thead>
+                <tr>
+                  <th scope="col">Book / Chapter</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Language</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Duration</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((audio) => (
+                  <Row
+                    key={audio.audio_id ?? audio.explanation_id}
+                    audio={audio}
+                    saving={saving}
+                    onRegenerate={regenerateOne}
+                    onDelete={stopUsing}
+                  />
+                ))}
+              </tbody>
+            </WideTable>
           </>
         )}
       </Listing>

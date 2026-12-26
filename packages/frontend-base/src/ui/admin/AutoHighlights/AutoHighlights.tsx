@@ -20,6 +20,7 @@ import {
 } from "../frame/Outcome";
 import { Part } from "../frame/Part";
 import { SectionPage } from "../frame/SectionPage";
+import { WideTable } from "../frame/WideTable";
 import parts from "../frame/parts.module.css";
 import { nameOf as sectionName } from "../frame/sections";
 import { useChange } from "../frame/useChange";
@@ -106,66 +107,64 @@ const Themes = ({ attempt }: { attempt: Attempt }) => {
         onRetry={themes.refetch}
       >
         {(all) => (
-          <div className={parts.scroller}>
-            <table className={parts.table}>
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Description</th>
-                  <th scope="col">Priority</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Default Relevance</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {all.map((theme) => (
-                  <tr key={theme.theme_id}>
-                    <td>
-                      <span className={styles.name}>
-                        <Mark color={theme.color} />
-                        {theme.name}
-                      </span>
-                    </td>
-                    <td>{theme.description}</td>
-                    <td className={parts.number}>{theme.priority}</td>
-                    <td>{theme.is_active ? "Active" : "Inactive"}</td>
-                    <td>
-                      <div className={`${parts.field} ${styles.relevance}`}>
-                        <Relevance
-                          aria-label={`Default relevance of ${theme.name}`}
-                          value={theme.default_relevance_threshold}
-                          onChange={(default_relevance_threshold) =>
-                            save(
-                              theme,
-                              { default_relevance_threshold },
-                              `The default relevance of ${theme.name} is now ${default_relevance_threshold}.`,
-                            )
-                          }
-                        />
-                      </div>
-                    </td>
-                    <td>
-                      <AdminButton
-                        kind="link"
-                        off={saving}
-                        aria-label={`${theme.is_active ? "Deactivate" : "Activate"} ${theme.name}`}
-                        onClick={() =>
+          <WideTable>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Description</th>
+                <th scope="col">Priority</th>
+                <th scope="col">Status</th>
+                <th scope="col">Default Relevance</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {all.map((theme) => (
+                <tr key={theme.theme_id}>
+                  <td>
+                    <span className={styles.name}>
+                      <Mark color={theme.color} />
+                      {theme.name}
+                    </span>
+                  </td>
+                  <td>{theme.description}</td>
+                  <td className={parts.number}>{theme.priority}</td>
+                  <td>{theme.is_active ? "Active" : "Inactive"}</td>
+                  <td>
+                    <div className={`${parts.field} ${styles.relevance}`}>
+                      <Relevance
+                        aria-label={`Default relevance of ${theme.name}`}
+                        value={theme.default_relevance_threshold}
+                        onChange={(default_relevance_threshold) =>
                           save(
                             theme,
-                            { is_active: !theme.is_active },
-                            `${theme.name} is ${theme.is_active ? "no longer" : "now"} active.`,
+                            { default_relevance_threshold },
+                            `The default relevance of ${theme.name} is now ${default_relevance_threshold}.`,
                           )
                         }
-                      >
-                        {theme.is_active ? "Deactivate" : "Activate"}
-                      </AdminButton>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      />
+                    </div>
+                  </td>
+                  <td>
+                    <AdminButton
+                      kind="link"
+                      off={saving}
+                      aria-label={`${theme.is_active ? "Deactivate" : "Activate"} ${theme.name}`}
+                      onClick={() =>
+                        save(
+                          theme,
+                          { is_active: !theme.is_active },
+                          `${theme.name} is ${theme.is_active ? "no longer" : "now"} active.`,
+                        )
+                      }
+                    >
+                      {theme.is_active ? "Deactivate" : "Activate"}
+                    </AdminButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </WideTable>
         )}
       </Listing>
     </Part>

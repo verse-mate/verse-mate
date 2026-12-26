@@ -2,10 +2,6 @@
   min-height: 16rem;
 }
 
-.long {
-  grid-column: span 2;
-}
-
 .sides {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));

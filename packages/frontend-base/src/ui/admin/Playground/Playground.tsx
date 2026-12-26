@@ -194,7 +194,7 @@ interface SettingsProps {
 
 const Settings = ({ setup, withContext, onChange }: SettingsProps) => (
   <>
-    <div className={`${parts.numbers} ${parts.narrow}`}>
+    <div className={`${parts.numbers} ${parts.long} ${parts.narrow}`}>
       <Options
         label="Book"
         options={testaments.map(({ n }) => ({ key: n, value: n }))}
@@ -212,7 +212,6 @@ const Settings = ({ setup, withContext, onChange }: SettingsProps) => (
       />
       <Options
         label="Bible Version"
-        className={styles.long}
         options={bibleVersions}
         value={setup.bibleVersion}
         onChange={(bibleVersion) => onChange({ bibleVersion })}

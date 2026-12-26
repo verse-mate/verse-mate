@@ -1,11 +1,12 @@
 .version {
-  max-width: 400px;
+  max-width: 25rem;
 }
 
 .pages {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 8px 16px;
 }
 
 .id.id {

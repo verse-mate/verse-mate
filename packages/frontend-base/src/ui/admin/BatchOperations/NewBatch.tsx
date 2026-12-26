@@ -10,7 +10,6 @@ import { Options } from "../frame/Options";
 import { type Attempt, refusedOr } from "../frame/Outcome";
 import { Part } from "../frame/Part";
 import parts from "../frame/parts.module.css";
-import styles from "./BatchOperations.module.css";
 import { ChapterChoice } from "./ChapterChoice";
 import { NO_TOPIC_BATCH, TopicQuestion } from "./TopicQuestion";
 import { TYPES, TypeChoice } from "./TypeChoice";
@@ -116,7 +115,7 @@ interface SettingsProps {
 
 const Settings = ({ chosen, onChange }: SettingsProps) => (
   <>
-    <div className={`${parts.numbers} ${styles.settings}`}>
+    <div className={`${parts.numbers} ${parts.long}`}>
       <Options
         label="Book"
         options={BOOKS}

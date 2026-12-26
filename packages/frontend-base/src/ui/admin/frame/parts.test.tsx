@@ -14,6 +14,7 @@ const { Field } = await import("./Field");
 const { Listing } = await import("./Listing");
 const { Outcome, useOutcome } = await import("./Outcome");
 const { Question } = await import("./Question");
+const { WideTable } = await import("./WideTable");
 
 const announced = (role: "alert" | "status") =>
   screen
@@ -325,5 +326,27 @@ describe("a question", () => {
     rerender(question(false));
     await userEvent.keyboard("{Escape}");
     expect(close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("WideTable", () => {
+  it("brings the button that Tab reaches into view", async () => {
+    render(
+      <WideTable>
+        <tbody>
+          <tr>
+            <td>
+              <button type="button">Delete</button>
+            </td>
+          </tr>
+        </tbody>
+      </WideTable>,
+    );
+    const button = screen.getByRole("button", { name: "Delete" });
+    const shown = mock();
+    button.scrollIntoView = shown;
+    await userEvent.tab();
+
+    expect(shown).toHaveBeenCalled();
   });
 });

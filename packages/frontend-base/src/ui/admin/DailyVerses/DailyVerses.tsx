@@ -17,6 +17,7 @@ import {
 import { Part } from "../frame/Part";
 import { Question } from "../frame/Question";
 import { SectionPage } from "../frame/SectionPage";
+import { WideTable } from "../frame/WideTable";
 import { calendarDay } from "../frame/dates";
 import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
@@ -368,46 +369,44 @@ const Pool = ({ attempt, onEdit }: PoolProps) => {
         onRetry={pool.refetch}
       >
         {(verses) => (
-          <div className={parts.scroller}>
-            <table className={parts.table}>
-              <thead>
-                <tr>
-                  <th scope="col">Reference</th>
-                  <th scope="col">Tags</th>
-                  <th scope="col">Active</th>
-                  <th scope="col">Actions</th>
+          <WideTable>
+            <thead>
+              <tr>
+                <th scope="col">Reference</th>
+                <th scope="col">Tags</th>
+                <th scope="col">Active</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {verses.map((verse) => (
+                <tr key={verse.id}>
+                  <td className={parts.number}>{referenceOf(verse)}</td>
+                  <td>{verse.tags.map(({ slug }) => slug).join(", ")}</td>
+                  <td>{verse.is_active ? "Yes" : "No"}</td>
+                  <td>
+                    <div className={parts.actions}>
+                      <AdminButton
+                        kind="link"
+                        aria-label={`Edit ${referenceOf(verse)}`}
+                        onClick={() => onEdit(verse)}
+                      >
+                        Edit
+                      </AdminButton>
+                      <AdminButton
+                        kind="link"
+                        off={saving || !verse.is_active}
+                        aria-label={`Delete ${referenceOf(verse)}`}
+                        onClick={() => setLeaving(verse)}
+                      >
+                        Delete
+                      </AdminButton>
+                    </div>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {verses.map((verse) => (
-                  <tr key={verse.id}>
-                    <td className={parts.number}>{referenceOf(verse)}</td>
-                    <td>{verse.tags.map(({ slug }) => slug).join(", ")}</td>
-                    <td>{verse.is_active ? "Yes" : "No"}</td>
-                    <td>
-                      <div className={parts.actions}>
-                        <AdminButton
-                          kind="link"
-                          aria-label={`Edit ${referenceOf(verse)}`}
-                          onClick={() => onEdit(verse)}
-                        >
-                          Edit
-                        </AdminButton>
-                        <AdminButton
-                          kind="link"
-                          off={saving || !verse.is_active}
-                          aria-label={`Delete ${referenceOf(verse)}`}
-                          onClick={() => setLeaving(verse)}
-                        >
-                          Delete
-                        </AdminButton>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </WideTable>
         )}
       </Listing>
       {leaving ? (

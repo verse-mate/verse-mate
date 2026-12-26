@@ -14,6 +14,7 @@ import {
 import { Part } from "../frame/Part";
 import { Question } from "../frame/Question";
 import { SectionPage } from "../frame/SectionPage";
+import { WideTable } from "../frame/WideTable";
 import { focusSection, whileFocusStays } from "../frame/focus";
 import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
@@ -204,65 +205,63 @@ const PromptTable = ({
   onEdit,
   onAsk,
 }: PromptTableProps) => (
-  <div className={parts.scroller}>
-    <table className={parts.table}>
-      <thead>
-        <tr>
-          <th scope="col">ID</th>
-          <th scope="col">Name</th>
-          <th scope="col">Status</th>
-          <th scope="col">Actions</th>
+  <WideTable>
+    <thead>
+      <tr>
+        <th scope="col">ID</th>
+        <th scope="col">Name</th>
+        <th scope="col">Status</th>
+        <th scope="col">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {prompts.map((prompt) => (
+        <tr key={prompt.id}>
+          <td className={parts.number}>{prompt.id}</td>
+          <td>{prompt.name}</td>
+          <td className={parts.number}>{statusOf(prompt)}</td>
+          <td>
+            <div className={parts.actions}>
+              <AdminButton
+                kind="link"
+                aria-label={`View ${prompt.name}`}
+                onClick={() => onView(prompt)}
+              >
+                View
+              </AdminButton>
+              {prompt.isDefault ? null : (
+                <>
+                  <AdminButton
+                    kind="link"
+                    aria-label={`Edit ${prompt.name}`}
+                    onClick={() => onEdit(prompt)}
+                  >
+                    Edit
+                  </AdminButton>
+                  <AdminButton
+                    kind="link"
+                    off={saving}
+                    aria-label={`Delete ${prompt.name}`}
+                    onClick={() => onAsk(deleting(prompt))}
+                  >
+                    Delete
+                  </AdminButton>
+                </>
+              )}
+              <AdminButton
+                kind="link"
+                off={saving || prompt.active}
+                aria-label={`Set ${prompt.name} as active`}
+                onClick={() => onAsk(activating(prompt))}
+              >
+                Set Active
+              </AdminButton>
+            </div>
+          </td>
         </tr>
-      </thead>
-      <tbody>
-        {prompts.map((prompt) => (
-          <tr key={prompt.id}>
-            <td className={parts.number}>{prompt.id}</td>
-            <td>{prompt.name}</td>
-            <td className={parts.number}>{statusOf(prompt)}</td>
-            <td>
-              <div className={parts.actions}>
-                <AdminButton
-                  kind="link"
-                  aria-label={`View ${prompt.name}`}
-                  onClick={() => onView(prompt)}
-                >
-                  View
-                </AdminButton>
-                {prompt.isDefault ? null : (
-                  <>
-                    <AdminButton
-                      kind="link"
-                      aria-label={`Edit ${prompt.name}`}
-                      onClick={() => onEdit(prompt)}
-                    >
-                      Edit
-                    </AdminButton>
-                    <AdminButton
-                      kind="link"
-                      off={saving}
-                      aria-label={`Delete ${prompt.name}`}
-                      onClick={() => onAsk(deleting(prompt))}
-                    >
-                      Delete
-                    </AdminButton>
-                  </>
-                )}
-                <AdminButton
-                  kind="link"
-                  off={saving || prompt.active}
-                  aria-label={`Set ${prompt.name} as active`}
-                  onClick={() => onAsk(activating(prompt))}
-                >
-                  Set Active
-                </AdminButton>
-              </div>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
+      ))}
+    </tbody>
+  </WideTable>
 );
 
 interface Asked {

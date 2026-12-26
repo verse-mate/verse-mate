@@ -15,6 +15,7 @@ import {
 import { Part } from "../frame/Part";
 import { Question } from "../frame/Question";
 import { SectionPage } from "../frame/SectionPage";
+import { WideTable } from "../frame/WideTable";
 import { chaptersOf } from "../frame/chapters";
 import { when } from "../frame/dates";
 import parts from "../frame/parts.module.css";
@@ -89,43 +90,41 @@ interface ExplanationTableProps {
 }
 
 const ExplanationTable = ({ explanations, onOpen }: ExplanationTableProps) => (
-  <div className={parts.scroller}>
-    <table className={parts.table}>
-      <thead>
-        <tr>
-          <th scope="col">ID</th>
-          <th scope="col">Type</th>
-          <th scope="col">Language</th>
-          <th scope="col">Explanation</th>
-          <th scope="col">Status</th>
-          <th scope="col">Version</th>
-          <th scope="col">Created</th>
+  <WideTable>
+    <thead>
+      <tr>
+        <th scope="col">ID</th>
+        <th scope="col">Type</th>
+        <th scope="col">Language</th>
+        <th scope="col">Explanation</th>
+        <th scope="col">Status</th>
+        <th scope="col">Version</th>
+        <th scope="col">Created</th>
+      </tr>
+    </thead>
+    <tbody>
+      {explanations.map((explanation) => (
+        <tr key={explanation.explanation_id}>
+          <td className={parts.number}>
+            <AdminButton
+              kind="link"
+              className={styles.id}
+              aria-label={`Explanation ${explanation.explanation_id}`}
+              onClick={() => onOpen(explanation)}
+            >
+              {explanation.explanation_id}
+            </AdminButton>
+          </td>
+          <td>{explanation.type}</td>
+          <td className={parts.number}>{explanation.language_code}</td>
+          <td className={styles.start}>{explanation.explanation}</td>
+          <td className={parts.number}>{statusOf(explanation)}</td>
+          <td className={parts.number}>{explanation.version}</td>
+          <td className={parts.number}>{when(explanation.created_at)}</td>
         </tr>
-      </thead>
-      <tbody>
-        {explanations.map((explanation) => (
-          <tr key={explanation.explanation_id}>
-            <td className={parts.number}>
-              <AdminButton
-                kind="link"
-                className={styles.id}
-                aria-label={`Explanation ${explanation.explanation_id}`}
-                onClick={() => onOpen(explanation)}
-              >
-                {explanation.explanation_id}
-              </AdminButton>
-            </td>
-            <td>{explanation.type}</td>
-            <td className={parts.number}>{explanation.language_code}</td>
-            <td className={styles.start}>{explanation.explanation}</td>
-            <td className={parts.number}>{statusOf(explanation)}</td>
-            <td className={parts.number}>{explanation.version}</td>
-            <td className={parts.number}>{when(explanation.created_at)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
+      ))}
+    </tbody>
+  </WideTable>
 );
 
 const ExplanationList = ({ place, words }: { place: Place; words: string }) => {

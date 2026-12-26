@@ -10,6 +10,7 @@ import { Listing, LoadingRows, NotLoaded } from "../frame/Listing";
 import { type Attempt, refusedOr } from "../frame/Outcome";
 import { Part } from "../frame/Part";
 import { Question } from "../frame/Question";
+import { WideTable } from "../frame/WideTable";
 import { dayOf } from "../frame/dates";
 import { nothingHasFocus } from "../frame/focus";
 import parts from "../frame/parts.module.css";
@@ -311,30 +312,28 @@ export const BatchList = ({ attempt }: { attempt: Attempt }) => {
       >
         {(all) => (
           <>
-            <div className={parts.scroller}>
-              <table className={parts.table}>
-                <thead>
-                  <tr>
-                    {COLUMNS.map((column) => (
-                      <th key={column} scope="col">
-                        {column}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {all.map((batch) => (
-                    <Row
-                      key={batch.id}
-                      batch={batch}
-                      busy={busy}
-                      onCheck={monitor}
-                      onCancel={setAsking}
-                    />
+            <WideTable>
+              <thead>
+                <tr>
+                  {COLUMNS.map((column) => (
+                    <th key={column} scope="col">
+                      {column}
+                    </th>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </tr>
+              </thead>
+              <tbody>
+                {all.map((batch) => (
+                  <Row
+                    key={batch.id}
+                    batch={batch}
+                    busy={busy}
+                    onCheck={monitor}
+                    onCancel={setAsking}
+                  />
+                ))}
+              </tbody>
+            </WideTable>
             {all.length >= limit ? (
               <div className={styles.more}>
                 <p className={parts.note}>{`The newest ${all.length}.`}</p>

@@ -286,6 +286,10 @@ html:has(.followed .message) {
   gap: 16px 12px;
 }
 
+.numbers.long {
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+}
+
 .choices {
   display: flex;
   flex-wrap: wrap;
@@ -376,6 +380,11 @@ html:has(.followed .message) {
   gap: 16px;
   padding: 24px;
   overflow-y: auto;
+  container-type: inline-size;
+}
+
+.question > * {
+  flex: none;
 }
 
 .question > :empty {
@@ -384,6 +393,7 @@ html:has(.followed .message) {
 
 .question h2 {
   color: var(--admin-ink);
+  overflow-wrap: anywhere;
   font-size: var(--admin-heading);
   line-height: var(--admin-heading-line);
   font-weight: 600;
@@ -391,6 +401,7 @@ html:has(.followed .message) {
 
 .answers {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
@@ -420,6 +431,16 @@ html:has(.followed .message) {
   grid-template-columns: max-content 1fr;
   gap: 4px 24px;
   margin: 0;
+}
+
+@container (max-width: 16rem) {
+  .facts.facts {
+    grid-template-columns: 1fr;
+  }
+
+  .facts dd + dt {
+    margin-top: 12px;
+  }
 }
 
 .facts dt {

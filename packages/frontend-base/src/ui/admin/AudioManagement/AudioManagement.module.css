@@ -3,7 +3,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 16px;
-  max-width: 400px;
+  max-width: 25rem;
   margin-bottom: 24px;
 }
 

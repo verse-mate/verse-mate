@@ -22,11 +22,11 @@ export function AdminFrame({ children }: { children: ReactNode }) {
         <a className={styles.skip} href="#main">
           Skip to the page
         </a>
-        <div className={styles.side}>
+        <aside aria-label="Staff admin" className={styles.side}>
           <Logo />
           <SectionList />
           <Account />
-        </div>
+        </aside>
         <div className={styles.page}>{children}</div>
       </div>
     </FrameContext.Provider>

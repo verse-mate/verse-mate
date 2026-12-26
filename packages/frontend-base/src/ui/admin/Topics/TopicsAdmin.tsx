@@ -15,6 +15,7 @@ import {
 import { Part } from "../frame/Part";
 import { Question } from "../frame/Question";
 import { SectionPage } from "../frame/SectionPage";
+import { WideTable } from "../frame/WideTable";
 import { whileFocusStays } from "../frame/focus";
 import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
@@ -213,48 +214,46 @@ interface TopicTableProps {
 }
 
 const TopicTable = ({ topics, saving, onEdit, onDelete }: TopicTableProps) => (
-  <div className={parts.scroller}>
-    <table className={parts.table}>
-      <thead>
-        <tr>
-          <th scope="col">Name</th>
-          <th scope="col">Description</th>
-          <th scope="col">Sort Order</th>
-          <th scope="col">Active</th>
-          <th scope="col">Actions</th>
+  <WideTable>
+    <thead>
+      <tr>
+        <th scope="col">Name</th>
+        <th scope="col">Description</th>
+        <th scope="col">Sort Order</th>
+        <th scope="col">Active</th>
+        <th scope="col">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {topics.map((topic) => (
+        <tr key={topic.topic_id}>
+          <td>{topic.name}</td>
+          <td>{topic.description}</td>
+          <td className={parts.number}>{topic.sort_order}</td>
+          <td>{topic.is_active ? "Yes" : "No"}</td>
+          <td>
+            <div className={parts.actions}>
+              <AdminButton
+                kind="link"
+                aria-label={`Edit ${topic.name}`}
+                onClick={() => onEdit(topic)}
+              >
+                Edit
+              </AdminButton>
+              <AdminButton
+                kind="link"
+                off={saving}
+                aria-label={`Delete ${topic.name}`}
+                onClick={() => onDelete(topic)}
+              >
+                Delete
+              </AdminButton>
+            </div>
+          </td>
         </tr>
-      </thead>
-      <tbody>
-        {topics.map((topic) => (
-          <tr key={topic.topic_id}>
-            <td>{topic.name}</td>
-            <td>{topic.description}</td>
-            <td className={parts.number}>{topic.sort_order}</td>
-            <td>{topic.is_active ? "Yes" : "No"}</td>
-            <td>
-              <div className={parts.actions}>
-                <AdminButton
-                  kind="link"
-                  aria-label={`Edit ${topic.name}`}
-                  onClick={() => onEdit(topic)}
-                >
-                  Edit
-                </AdminButton>
-                <AdminButton
-                  kind="link"
-                  off={saving}
-                  aria-label={`Delete ${topic.name}`}
-                  onClick={() => onDelete(topic)}
-                >
-                  Delete
-                </AdminButton>
-              </div>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
+      ))}
+    </tbody>
+  </WideTable>
 );
 
 const byCategory = (topics: Topic[]) => {
