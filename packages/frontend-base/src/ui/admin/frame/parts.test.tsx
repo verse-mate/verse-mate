@@ -84,7 +84,11 @@ describe("what became of an action", () => {
 });
 
 describe("a list", () => {
-  const people = (props: { loading?: boolean; failed?: boolean }) => (
+  const people = (props: {
+    loading?: boolean;
+    failed?: boolean;
+    items?: string[];
+  }) => (
     <Listing
       what="the people"
       empty="Nobody has signed up yet."
@@ -139,6 +143,36 @@ describe("a list", () => {
     await userEvent.click(screen.getByRole("button", { name: "Try Again" }));
 
     expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the focus on Try Again while it loads, then moves it to the list", async () => {
+    newTab().open("/admin/users");
+    const { rerender } = render(people({ failed: true }));
+    const tryAgain = screen.getByRole("button", { name: "Try Again" });
+
+    await userEvent.click(tryAgain);
+    rerender(people({ items: undefined }));
+    expect(document.activeElement).toBe(tryAgain);
+    expect(tryAgain.getAttribute("aria-disabled")).toBe("true");
+    expect(announced("alert")[0]).toContain("Loading the people.");
+
+    rerender(people({ failed: true, items: undefined }));
+    expect(document.activeElement).toBe(tryAgain);
+    expect(tryAgain.hasAttribute("aria-disabled")).toBe(false);
+    expect(announced("alert")[0]).toContain("Could not load the people.");
+
+    await userEvent.click(tryAgain);
+    rerender(people({ items: ["Dana"] }));
+    expect(document.activeElement?.textContent).toBe("Dana");
+  });
+
+  it("leaves the focus alone when nobody asked again", () => {
+    newTab().open("/admin/users");
+    const { rerender } = render(people({ failed: true }));
+
+    rerender(people({ items: ["Dana"] }));
+
+    expect(document.activeElement).toBe(document.body);
   });
 });
 

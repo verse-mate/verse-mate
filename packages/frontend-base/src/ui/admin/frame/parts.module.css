@@ -39,8 +39,17 @@
   height: 20px;
 }
 
-.region:empty {
-  display: none;
+.region:empty,
+.followed:not(:has(.message)) {
+  position: absolute;
+}
+
+.followed:has(.message) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 0;
+  background: var(--admin-page);
 }
 
 .message {
@@ -95,6 +104,46 @@
 
 .loadingRow:nth-child(odd)::before {
   width: 45%;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.table :is(th, td) {
+  padding: 6px 16px 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--admin-line);
+  background: none;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table th {
+  padding-block: 12px;
+  font-weight: 400;
+}
+
+.table .action {
+  padding-right: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table .action button {
+  margin-left: auto;
+  font-size: var(--admin-label);
+  line-height: var(--admin-label-line);
+  font-weight: 600;
+}
+
+.table .number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .hidden {
@@ -170,7 +219,7 @@
 }
 
 .question > :empty {
-  display: none;
+  position: absolute;
 }
 
 .question h2 {
@@ -204,6 +253,10 @@
 }
 
 @media (max-width: 760px) {
+  .followed:has(.message) {
+    top: 56px;
+  }
+
   .pageAction {
     width: 44px;
     min-height: 44px;
