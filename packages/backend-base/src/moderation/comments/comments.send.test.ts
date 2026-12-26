@@ -191,7 +191,12 @@ describe("sending a comment", () => {
     await answer(comments.send(ana.id, "words"));
 
     expect(await itemsAbout(ana.id)).toMatchObject([
-      { rule: "minors", urgent: true, safety: false },
+      {
+        rule: "minors",
+        urgent: true,
+        urgent_at: expect.any(Date),
+        safety: false,
+      },
     ]);
   });
 
@@ -232,6 +237,24 @@ describe("sending a comment", () => {
     expect(await seenBy(bruno.id, ana.id)).toEqual([]);
     expect(await itemsAbout(ana.id)).toEqual([]);
     expect(queued).toEqual([["checkAgain", sent.id]]);
+  });
+
+  it("goes nowhere when the account is deleted while it is being read", async () => {
+    const ana = await writer();
+    conversationOf(ana);
+    const { db, cache } = shared.store;
+    const check = {
+      read: async (): Promise<CheckResult> => {
+        await conn().deleteFrom("user").where("id", "=", ana.id).execute();
+        return { outcome: "refuse", rule: "insult", language: "en" };
+      },
+    };
+    const comments = new CommentsService(db, cache, {
+      check,
+      jobs: recordedJobs().jobs,
+    });
+
+    expect(await answer(comments.send(ana.id, "words"))).toBe("NOT_FOUND");
   });
 
   it("goes nowhere while no place for comments exists", async () => {

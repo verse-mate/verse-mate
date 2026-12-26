@@ -20,6 +20,8 @@ export const STATE_AFTER = {
 
 const keepPace = paceOf("comments", { max: 10, windowSeconds: 10 * 60 });
 
+const noSuchComment = () => new NotFoundError("There is no such comment");
+
 const noSuchConversation = () =>
   new NotFoundError("There is no such conversation");
 
@@ -82,6 +84,7 @@ export class CommentsService {
 
   async remove(authorId: string, commentId: string): Promise<void> {
     await this.conn.transaction().execute(async (trx) => {
+      if (!(await holdPeople(trx, authorId))) throw noSuchComment();
       const own = await trx
         .selectFrom("comments")
         .select("id")
@@ -89,7 +92,7 @@ export class CommentsService {
         .where("author_id", "=", authorId)
         .forUpdate()
         .executeTakeFirst();
-      if (!own) throw new NotFoundError("There is no such comment");
+      if (!own) throw noSuchComment();
       await trx
         .updateTable("moderation_items")
         .set({ comment_gone_at: new Date() })

@@ -812,6 +812,22 @@ describe("stopping a person", () => {
     expect((await open(sam, second)).person.stopped.by).toBe("Grace Lee");
   });
 
+  it("is never lifted by the person it is about, however the id is written", async () => {
+    const { grace, sam } = await group();
+    await conn()
+      .insertInto("comment_stops")
+      .values({ user_id: sam.id, stopped_by: grace.id, reason: "insults" })
+      .execute();
+
+    for (const id of [sam.id, sam.id.toUpperCase()])
+      expect((await sam.call("POST", `${people}/${id}/allow`)).status).toBe(
+        403,
+      );
+    expect((await grace.call("POST", `${people}/${sam.id}/allow`)).status).toBe(
+      200,
+    );
+  });
+
   it("is lifted from the list, and says who lifted it", async () => {
     const { grace, sam, ana, bruno } = await group();
     await decide(grace, await reports(ana, await published(bruno)), {
@@ -897,12 +913,17 @@ describe("the decided items", () => {
     expect(dates).toEqual([...dates].sort().reverse());
   });
 
-  it("refuse a page that starts at a date that does not exist", async () => {
-    const { grace } = await group();
-    const before = `2026-13-45T99:99:99.999Z_${crypto.randomUUID()}`;
+  it.each(["2026-13-45T99:99:99.999Z", "0000-01-01T00:00:00.000Z"])(
+    "refuse a page that starts at %s, which is no date",
+    async (at) => {
+      const { grace } = await group();
+      const before = `${at}_${crypto.randomUUID()}`;
 
-    expect((await grace.call("POST", decidedBy, { before })).status).toBe(400);
-  });
+      expect((await grace.call("POST", decidedBy, { before })).status).toBe(
+        400,
+      );
+    },
+  );
 });
 
 it("is closed to readers and signed-out callers, on every route", async () => {

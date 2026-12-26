@@ -92,7 +92,7 @@ export class ReportsService {
           .set({
             safety: true,
             urgent: true,
-            ...(safety ? {} : { reminded_at: null }),
+            ...(safety ? {} : urgentFromNow()),
           })
           .where("id", "=", id)
           .execute();
@@ -185,7 +185,8 @@ export class ReportsService {
       const { comment, open } = await lockItem(trx, itemId);
       if (!open) return null;
       if (answer.outcome === "wait") return { urgent: open.urgent };
-      const rule = answer.outcome === "publish" ? null : answer.rule;
+      const found = answer.outcome === "publish" ? null : answer.rule;
+      const rule = open.rule === "minors" ? "minors" : found ?? open.rule;
       const safety = open.safety || answer.outcome === "help";
       const urgent = safety || rule === "minors";
       const hide =
@@ -200,7 +201,7 @@ export class ReportsService {
           urgent,
           language: answer.language,
           hidden_by_check: hide || open.hidden_by_check,
-          ...(urgent && !open.urgent ? { reminded_at: null } : {}),
+          ...(urgent && !open.urgent ? urgentFromNow() : {}),
         })
         .where("id", "=", itemId)
         .execute();
@@ -214,6 +215,8 @@ export class ReportsService {
     });
   }
 }
+
+const urgentFromNow = () => ({ urgent_at: new Date(), reminded_at: null });
 
 const noSuchComment = () => new NotFoundError("There is no such comment");
 const noSuchPerson = () => new NotFoundError("There is no such person");

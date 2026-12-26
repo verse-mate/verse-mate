@@ -74,6 +74,12 @@ export default interface ModerationItemsTable {
     Date | string | null,
     Date | string | null
   >;
+
+  urgent_at: ColumnType<
+    Date | null,
+    Date | string | null,
+    Date | string | null
+  >;
 }
 
 export type ModerationItems = Selectable<ModerationItemsTable>;

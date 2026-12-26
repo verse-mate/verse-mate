@@ -78,6 +78,7 @@ async function item(
   fields: {
     kind?: string;
     urgent?: boolean;
+    urgentFor?: number;
     opened?: number;
     decided?: number;
     rule?: string;
@@ -86,7 +87,7 @@ async function item(
     subject?: { id: string; email: string };
   } = {},
 ) {
-  const { opened = 0, decided, subject, ...rest } = fields;
+  const { opened = 0, urgentFor = opened, decided, subject, ...rest } = fields;
   const about =
     subject ?? (await person({ firstName: "Marcus", lastName: "Bell" }));
   const { id } = await conn()
@@ -98,6 +99,7 @@ async function item(
       language: "en",
       subject_id: about.id,
       opened_at: ago(opened),
+      urgent_at: rest.urgent ? ago(urgentFor) : null,
       decided_at: decided === undefined ? null : ago(decided),
       ...rest,
     })
@@ -194,6 +196,17 @@ describe("the notice to the team", () => {
     expect(posts.map(({ text }) => text)).toEqual([
       `Urgent, waiting for more than 2 hours: a comment where help was offered. ${link}`,
       `Waiting for more than 20 hours: a refused comment. ${link}`,
+    ]);
+  });
+
+  it("counts the two hours from when an older item became urgent", async () => {
+    await item({ opened: 30 * HOUR, urgent: true, urgentFor: HOUR / 4 });
+    await notices().remind();
+    expect(posts).toEqual([]);
+
+    await notices().remind(new Date(Date.now() + 2 * HOUR));
+    expect(posts.map(({ text }) => text)).toEqual([
+      expect.stringContaining("Urgent, waiting for more than 2 hours"),
     ]);
   });
 
@@ -338,7 +351,7 @@ describe("the regular upkeep", () => {
     ["was refused at once", { state: "refused" }, "gone"],
     ["was refused late", { state: "refused", answered_late: true }, "kept"],
   ])(
-    "takes the words of a comment %s with the copy: %3$s",
+    "takes the words of a comment %s with the copy, or leaves them",
     async (_name, fields, left) => {
       const ana = await writer();
       const { id: comment } = await conn()
@@ -389,6 +402,37 @@ describe("the regular upkeep", () => {
     expect(await itemsAbout(about.id)).toMatchObject([
       { body: "You idiot", erased_at: null },
     ]);
+  });
+
+  it("does not wait for a person someone else is working on, and comes back", async () => {
+    const [busy, free] = [
+      await item({ decided: 91 * DAY }),
+      await item({ decided: 91 * DAY }),
+    ];
+    const erased = async ({ id }: typeof busy) => {
+      const { erased_at } = await conn()
+        .selectFrom("moderation_items")
+        .select("erased_at")
+        .where("id", "=", id)
+        .executeTakeFirstOrThrow();
+      return erased_at !== null;
+    };
+
+    await conn()
+      .transaction()
+      .execute(async (trx) => {
+        await trx
+          .selectFrom("user")
+          .select("id")
+          .where("id", "=", busy.about.id)
+          .forUpdate()
+          .execute();
+        await upkeep().keeping.run();
+        expect([await erased(busy), await erased(free)]).toEqual([false, true]);
+      });
+
+    await upkeep().keeping.run();
+    expect(await erased(busy)).toBe(true);
   });
 
   it("goes on with the rest when Slack is down, and says so", async () => {
