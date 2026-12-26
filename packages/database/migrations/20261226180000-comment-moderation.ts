@@ -36,6 +36,7 @@ export async function up(db: Kysely<Database>): Promise<void> {
       col.notNull().defaultTo(sql`CURRENT_TIMESTAMP`),
     )
     .addColumn("published_at", "timestamptz")
+    .addColumn("approved_at", "timestamptz")
     .execute();
 
   await db.schema

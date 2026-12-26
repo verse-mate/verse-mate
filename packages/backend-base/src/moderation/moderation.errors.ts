@@ -19,9 +19,9 @@ export class Refusal extends UnreportedError {
   status: number;
   code: RefusalCode;
 
-  constructor(code: RefusalCode) {
+  constructor(code: RefusalCode, details?: Record<string, unknown>) {
     const [status, message] = REFUSALS[code];
-    super(message);
+    super(message, details);
     this.status = status;
     this.code = code;
   }

@@ -1,13 +1,14 @@
 import type { Comments } from "database/src/models/public/Comments";
 import { NotFoundError, ValidationError } from "../../common/errors";
-import { createRateLimit } from "../../common/rate-limit.middleware";
 import type { cache, db } from "../../shared/shared.plugin";
 import { type CheckResult, CommentCheck } from "../check/comment-check";
-import { openCheckedItem } from "../items/open-item";
+import { openCheckedItem } from "../items/moderation-items";
 import type { Conn } from "../moderation.db";
 import { Refusal } from "../moderation.errors";
 import { type ModerationJobs, moderationJobs } from "../moderation.jobs";
+import { paceOf } from "../moderation.pace";
 import { COMMENT_MAX_LENGTH, TERMS_VERSION } from "../moderation.rules";
+import { lengthOf, tidy } from "../moderation.text";
 import { type CommentPlace, commentAudience } from "./comment-audience";
 
 export const STATE_AFTER = {
@@ -17,13 +18,10 @@ export const STATE_AFTER = {
   wait: "waiting",
 } as const;
 
-const paceLimit = createRateLimit({
-  windowSeconds: 10 * 60,
-  max: 10,
-  keyGenerator: ({ userId }) => `comments:${userId}`,
-});
+const keepPace = paceOf("comments", { max: 10, windowSeconds: 10 * 60 });
 
-const lengthOf = (text: string) => [...text].length;
+const termsRequired = () =>
+  new Refusal("TERMS_REQUIRED", { version: TERMS_VERSION });
 
 type Check = Pick<CommentCheck, "read">;
 
@@ -45,6 +43,7 @@ export class CommentsService {
   }
 
   async agree(userId: string, version: number): Promise<void> {
+    if (version !== TERMS_VERSION) throw termsRequired();
     await this.conn
       .insertInto("terms_agreements")
       .values({ user_id: userId, version })
@@ -57,17 +56,17 @@ export class CommentsService {
     text: string,
     place: CommentPlace = {},
   ): Promise<Comments> {
-    const body = text.replaceAll("\u0000", "").trim();
+    const body = tidy(text);
     if (!body || lengthOf(body) > COMMENT_MAX_LENGTH)
       throw new ValidationError(
         `A comment has 1 to ${COMMENT_MAX_LENGTH} characters`,
       );
     if (!(await commentAudience().canWrite(authorId, place)))
       throw new NotFoundError("There is no such conversation");
-    if (!(await this.hasAgreed(authorId))) throw new Refusal("TERMS_REQUIRED");
+    if (!(await this.hasAgreed(authorId))) throw termsRequired();
     if (await isStopped(this.conn, authorId))
       throw new Refusal("COMMENTING_STOPPED");
-    await this.keepPace(authorId);
+    await keepPace(this.cache, authorId);
 
     const result = await this.check.read(body);
     const { comment, itemId } = await this.save(authorId, body, place, result);
@@ -76,6 +75,25 @@ export class CommentsService {
     if (result.outcome === "help") throw new Refusal("COMMENT_HELP");
     if (result.outcome === "wait") await this.jobs.checkAgain(comment.id);
     return comment;
+  }
+
+  async remove(authorId: string, commentId: string): Promise<void> {
+    await this.conn.transaction().execute(async (trx) => {
+      const own = await trx
+        .selectFrom("comments")
+        .select("id")
+        .where("id", "=", commentId)
+        .where("author_id", "=", authorId)
+        .forUpdate()
+        .executeTakeFirst();
+      if (!own) throw new NotFoundError("There is no such comment");
+      await trx
+        .updateTable("moderation_items")
+        .set({ comment_gone_at: new Date() })
+        .where("comment_id", "=", commentId)
+        .execute();
+      await trx.deleteFrom("comments").where("id", "=", commentId).execute();
+    });
   }
 
   async helpToShow(userId: string): Promise<string[]> {
@@ -138,16 +156,6 @@ export class CommentsService {
       .where("version", ">=", TERMS_VERSION)
       .executeTakeFirst();
     return agreement !== undefined;
-  }
-
-  private async keepPace(userId: string): Promise<void> {
-    try {
-      await paceLimit({ store: { cache: this.cache }, set: {}, userId });
-    } catch (error) {
-      if ((error as { status?: unknown }).status === 429)
-        throw new Refusal("TOO_MANY");
-      throw error;
-    }
   }
 }
 

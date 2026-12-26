@@ -13,6 +13,7 @@ export type CommentPlace = Omit<
   | "answer_seen_at"
   | "created_at"
   | "published_at"
+  | "approved_at"
 >;
 
 export interface CommentAudience {

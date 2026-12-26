@@ -1,4 +1,7 @@
 import { sql } from "database";
+import type { Comments } from "database/src/models/public/Comments";
+import type { Conn } from "../moderation.db";
+import { commentAudience } from "./comment-audience";
 
 export const visibleTo = (viewerId: string) => sql<boolean>`(
   case when comments.author_id = ${viewerId} then
@@ -19,3 +22,19 @@ export const visibleTo = (viewerId: string) => sql<boolean>`(
     )
   end
 )`;
+
+export async function seenComment(
+  conn: Conn,
+  viewerId: string,
+  commentId: string,
+): Promise<Comments | null> {
+  const comment = await conn
+    .selectFrom("comments")
+    .selectAll()
+    .where("id", "=", commentId)
+    .where(visibleTo(viewerId))
+    .executeTakeFirst();
+  return comment && (await commentAudience().canSee(viewerId, comment))
+    ? comment
+    : null;
+}

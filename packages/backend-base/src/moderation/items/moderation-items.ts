@@ -27,3 +27,26 @@ export async function openCheckedItem(
     .executeTakeFirstOrThrow();
   return id;
 }
+
+export async function lockItem(conn: Conn, itemId: string) {
+  const found = await conn
+    .selectFrom("moderation_items")
+    .select("comment_id")
+    .where("id", "=", itemId)
+    .executeTakeFirst();
+  const comment = found?.comment_id
+    ? await conn
+        .selectFrom("comments")
+        .selectAll()
+        .where("id", "=", found.comment_id)
+        .forUpdate()
+        .executeTakeFirst()
+    : undefined;
+  const item = await conn
+    .selectFrom("moderation_items")
+    .selectAll()
+    .where("id", "=", itemId)
+    .forUpdate()
+    .executeTakeFirst();
+  return { comment, item, open: item?.decided_at === null ? item : undefined };
+}

@@ -31,6 +31,12 @@ export default interface CommentsTable {
     Date | string | null,
     Date | string | null
   >;
+
+  approved_at: ColumnType<
+    Date | null,
+    Date | string | null,
+    Date | string | null
+  >;
 }
 
 export type Comments = Selectable<CommentsTable>;
