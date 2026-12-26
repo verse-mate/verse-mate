@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 
 const ADMIN = "packages/frontend-base/src/ui/admin";
 const STILL_TO_MOVE = [
-  "AutoHighlights",
   "BatchOperations",
   "Explanations",
   "Playground",

@@ -13,6 +13,12 @@ body:has([data-admin]) {
   --admin-gold-tint: #efebe2;
   --admin-on-gold: #121212;
   --admin-red: #c62828;
+  --admin-mark-yellow: #fef08a;
+  --admin-mark-blue: #bfdbfe;
+  --admin-mark-green: #bbf7d0;
+  --admin-mark-orange: #fed7aa;
+  --admin-mark-pink: #fbcfe8;
+  --admin-mark-purple: #e9d5ff;
   --admin-title: 1.5rem;
   --admin-title-line: 2rem;
   --admin-heading: 1.25rem;
