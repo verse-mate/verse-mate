@@ -211,6 +211,17 @@ button.button.button.button[aria-disabled="true"] {
   max-width: 720px;
 }
 
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form > button {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+
 .inline {
   display: flex;
   align-items: flex-start;

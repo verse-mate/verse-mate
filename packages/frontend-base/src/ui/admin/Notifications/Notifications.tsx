@@ -17,7 +17,6 @@ import { nothingHasFocus } from "../frame/focus";
 import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
 import { useTryAgain } from "../frame/useTryAgain";
-import styles from "./Notifications.module.css";
 import { getDeviceCount, sendBroadcast } from "./notificationsAdminApi";
 
 const CONFIRM_WORD = "SEND";
@@ -97,7 +96,7 @@ export const Notifications = () => {
 
   return (
     <SectionPage title={nameOf("notifications")}>
-      <form className={`${parts.narrow} ${styles.form}`} onSubmit={send}>
+      <form className={`${parts.narrow} ${parts.form}`} onSubmit={send}>
         <FollowedOutcome {...told} />
         {reached === null && (trying || count.isError) ? (
           <NotLoaded
@@ -134,12 +133,7 @@ export const Notifications = () => {
         >
           <input autoCapitalize="characters" {...field("word")} />
         </Field>
-        <AdminButton
-          type="submit"
-          kind="main"
-          className={styles.send}
-          off={!ready}
-        >
+        <AdminButton type="submit" kind="main" off={!ready}>
           {sending ? "Sending…" : "Send Broadcast"}
         </AdminButton>
       </form>

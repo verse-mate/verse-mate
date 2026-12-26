@@ -8,7 +8,6 @@ const STILL_TO_MOVE = [
   "AutoHighlights",
   "BatchOperations",
   "DailyVerses",
-  "ExplanationRegeneration",
   "Explanations",
   "Playground",
   "PromptManagement",
