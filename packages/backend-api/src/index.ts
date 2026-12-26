@@ -1,1 +1,1 @@
-export { api, authFetch, getAccessToken } from "./eden";
+export { api, authFetch, getAccessToken, whenSessionEnds } from "./eden";

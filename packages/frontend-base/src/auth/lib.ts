@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { takeReturnAddress } from "./return-address";
 
 export const ACCESS_TOKEN_COOKIE = "accessToken";
 export const REFRESH_TOKEN_COOKIE = "refreshToken";
@@ -197,16 +198,13 @@ export function clearAuthTokens(): void {
   }
 }
 
-/**
- * Get the redirect destination after successful SSO login.
- * Checks for saved redirect location and clears it.
- *
- * @returns The URL to redirect to (defaults to "/" if no saved redirect)
- */
-export function getSSORedirectDestination(): string {
+export function addressAfterSignIn(): string {
   if (typeof window === "undefined") {
     return "/";
   }
+
+  const adminAddress = takeReturnAddress();
+  if (adminAddress) return adminAddress;
 
   const redirectTo = localStorage.getItem("redirectTo");
   localStorage.removeItem("redirectTo");
@@ -354,7 +352,7 @@ export async function handleSSOCallback(
     if (accessToken) {
       storeSSOTokens(accessToken);
       setupPostLoginBehavior();
-      return { success: true, redirectUrl: getSSORedirectDestination() };
+      return { success: true, redirectUrl: addressAfterSignIn() };
     }
   }
 

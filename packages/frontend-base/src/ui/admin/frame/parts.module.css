@@ -1,0 +1,183 @@
+.button {
+  text-align: center;
+}
+
+.button[aria-disabled="true"] {
+  opacity: var(--admin-off);
+  cursor: default;
+}
+
+.quiet {
+  color: var(--admin-ink-2);
+  font-size: var(--admin-label);
+  line-height: var(--admin-label-line);
+}
+
+.main {
+  font-weight: 500;
+}
+
+.danger {
+  --admin-button-ink: var(--admin-red);
+}
+
+.link {
+  --admin-button-ink: var(--admin-gold-text);
+  --admin-control: transparent;
+  --admin-control-hover: var(--admin-gold-tint);
+
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  font-size: var(--admin-label);
+  font-weight: 600;
+}
+
+.pageAction svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.region:empty {
+  display: none;
+}
+
+.message {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--admin-radius);
+  background: var(--admin-card);
+}
+
+.message[data-kind="error"] {
+  color: var(--admin-red);
+}
+
+.message svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.said {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+}
+
+.loadingRow {
+  display: flex;
+  align-items: center;
+  height: 57px;
+  border-bottom: 1px solid var(--admin-line);
+}
+
+.loadingRow::before {
+  content: "";
+  width: 60%;
+  height: 1rem;
+  border-radius: 9999px;
+  background: var(--admin-card);
+}
+
+.loadingRow:nth-child(odd)::before {
+  width: 45%;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.field label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field label > span {
+  color: var(--admin-ink-2);
+  font-size: var(--admin-label);
+  line-height: var(--admin-label-line);
+  font-weight: 400;
+}
+
+.field :is(input, textarea, select) {
+  width: 100%;
+  min-height: var(--admin-target);
+  margin: 0;
+  padding: 11px 16px;
+  border: var(--admin-field-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-page);
+  color: var(--admin-ink);
+  font: inherit;
+  max-inline-size: none;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field :is(input, textarea, select):focus-visible {
+  outline-offset: -1px;
+}
+
+.field [aria-invalid="true"] {
+  border-color: var(--admin-red);
+}
+
+.fieldError {
+  color: var(--admin-red);
+  font-size: var(--admin-label);
+  line-height: var(--admin-label-line);
+}
+
+@media (max-width: 760px) {
+  .pageAction {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 9999px;
+
+    --admin-control: transparent;
+  }
+
+  .pageAction svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .pageAction span span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

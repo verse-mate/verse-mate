@@ -4,30 +4,30 @@
   flex-direction: column;
   justify-content: space-between;
   flex-grow: 1;
-  border-radius: var(--radius-2);
+  border-radius: var(--admin-table-radius, var(--radius-2));
   background-color: var(--background);
   overflow: auto;
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  box-shadow: var(--shadow-2);
-  border: 1px solid var(--border);
+  box-shadow: var(--admin-table-shadow, var(--shadow-2));
+  border: var(--admin-table-border, 1px solid var(--border));
 }
 
 .table th,
 .table td {
   white-space: nowrap;
-  padding: 1rem;
+  padding: var(--admin-cell-padding, 1rem);
   vertical-align: middle;
   flex-shrink: 0;
 }
 
 .table thead th,
 .table tfoot td {
-  background-color: var(--stone-0);
-  font-size: 0.75rem;
-  font-weight: bold;
-  text-transform: uppercase;
+  background-color: var(--admin-page, var(--stone-0));
+  font-size: var(--admin-label, 0.75rem);
+  font-weight: var(--admin-cell-weight, bold);
+  text-transform: var(--admin-cell-case, uppercase);
   border-radius: 0;
 }
 
@@ -50,27 +50,27 @@
 
   > tbody > tr > td {
     border-radius: 0;
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--admin-line, var(--border));
   }
 
   > thead > tr > th {
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid var(--admin-line, var(--border));
   }
 }
 
 .table tbody tr:hover td,
 .table tbody tr:focus-within td {
-  background-color: var(--violet-0);
+  background-color: var(--admin-page, var(--violet-0));
 }
 
 .table[data-zebra="true"] {
   > tbody tr:nth-child(even) td {
-    background-color: var(--stone-0);
+    background-color: var(--admin-page, var(--stone-0));
   }
 
   > tbody tr:nth-child(even):focus-within td,
   > tbody tr:nth-child(even):hover td {
-    background-color: var(--violet-0);
+    background-color: var(--admin-page, var(--violet-0));
   }
 }
 

@@ -11,7 +11,7 @@ import { AnalyticsEvent, analytics } from "../../analytics";
 import useMutation from "../../hooks/useMutation";
 import { decodeJwtPayload, setCookie } from "../../utils/auth-utils";
 import { type ErrorState, processError } from "../../utils/error-handling";
-import { ACCESS_TOKEN_COOKIE, zodEmail } from "../lib";
+import { ACCESS_TOKEN_COOKIE, addressAfterSignIn, zodEmail } from "../lib";
 
 export interface SignInData {
   email: string;
@@ -83,10 +83,7 @@ export function useSignInForm() {
         localStorage.setItem("postLoginRedirect", "mobile");
       }
 
-      // Redirect to the stored location or default to root
-      const redirectTo = localStorage.getItem("redirectTo");
-      localStorage.removeItem("redirectTo");
-      window.location.href = redirectTo || "/";
+      window.location.href = addressAfterSignIn();
     },
     onError: (error) => {
       console.error({ error });

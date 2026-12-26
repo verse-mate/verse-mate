@@ -8,7 +8,8 @@
  *
  * **VERA-18 / VERA-20 carve-out in progress.**
  *
- * Admin consumers must migrate to `frontend-base/admin` (or `frontend-base/admin/*`).
+ * Admin pages import each piece by its own path (`frontend-base/src/ui/admin/*`),
+ * so that opening one section loads only that section.
  * The end-user surfaces below remain re-exported only so `apps/frontend-next`
  * end-user routes continue to build until VERA-21 (T4) strips them. They are
  * marked `@deprecated` and will be removed once `apps/frontend-next` is
@@ -47,18 +48,6 @@ export { safePromise } from "./src/utils/safe-promise";
 export { Accordion } from "./src/ui/Accordion";
 export { Popover } from "./src/ui/Popover";
 export { NotFound } from "./src/not-found";
-
-// -------- Admin surfaces (use `frontend-base/admin` going forward) --------
-
-export { AdminDashboard } from "./src/ui/admin/AdminDashboard/AdminDashboard";
-export { AdminGuard } from "./src/ui/AdminGuard/AdminGuard";
-export { BatchOperations } from "./src/ui/admin/BatchOperations/BatchOperations";
-export { ExplanationRegeneration } from "./src/ui/admin/ExplanationRegeneration/ExplanationRegeneration";
-export { UserManagement } from "./src/ui/admin/UserManagement/UserManagement";
-export {
-  AudioManagement,
-  AudioStatusBadge,
-} from "./src/ui/admin/AudioManagement";
 
 // -------- End-user surfaces (deprecated — see VERA-18) --------
 //

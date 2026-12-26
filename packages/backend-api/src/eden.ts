@@ -171,6 +171,17 @@ const fetcher = async (
 export const authFetch = (url: string, init?: RequestInit) =>
   fetcher(url, init);
 
+type SessionListener = () => void;
+
+let sessionListener: SessionListener | null = null;
+
+export const whenSessionEnds = (listener: SessionListener) => {
+  sessionListener = listener;
+  return () => {
+    if (sessionListener === listener) sessionListener = null;
+  };
+};
+
 export const api = treaty<App>($env.get().apiUrl, {
   fetcher: fetcher as typeof fetch,
   onResponse(response) {
@@ -183,8 +194,14 @@ export const api = treaty<App>($env.get().apiUrl, {
       url.includes("/auth/forgot-password") ||
       url.includes("/auth/sso/exchange");
 
-    // Only redirect to logout if refresh also failed (fetcher already tried refresh)
-    if (response.status === 401 && !getRefreshToken() && !isAuthEndpoint) {
+    if (response.status !== 401 || isAuthEndpoint) return;
+
+    if (sessionListener) {
+      sessionListener();
+      return;
+    }
+
+    if (!getRefreshToken()) {
       const currentPath =
         typeof window !== "undefined" ? window.location.pathname : "";
       if (currentPath !== "/logout") {
