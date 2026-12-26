@@ -1,4 +1,5 @@
 import { Elysia } from "elysia";
+import { adminGuard } from "../auth/admin.utils";
 import { authDerive, authGuard } from "../auth/auth.utils";
 import { createErrorHandler } from "../common/error-handler";
 import { UnauthorizedError } from "../common/errors";
@@ -11,20 +12,32 @@ import {
 } from "../common/response-schemas";
 import shared from "../shared/shared.plugin";
 import { CommentsService } from "./comments/comments.service";
+import { DecisionsService } from "./items/decisions.service";
 import {
   BlockedResponse,
   CommentParams,
   CommentReportBody,
+  CountResponse,
+  DecidedBody,
+  DecidedResponse,
+  DecisionBody,
+  DecisionResponse,
+  Item,
+  ItemParams,
   LateHelpResponse,
   PersonParams,
   PersonReportBody,
+  QueueResponse,
+  RestrictedResponse,
   TermsBody,
 } from "./moderation.schemas";
 import { BlocksService } from "./people/blocks.service";
+import { RestrictedService } from "./people/restricted.service";
 import { ReportsService } from "./reports/reports.service";
 
 const TAGS = ["Comments"];
 const PEOPLE_TAGS = ["People"];
+const ADMIN_TAGS = ["Admin Moderation"];
 
 const signedIn = (currentUserId: string | null) => {
   if (!currentUserId) throw new UnauthorizedError("Authentication required");
@@ -37,6 +50,8 @@ const Errors = { ...GuardedUnauthorizedResponse, ...StandardErrorResponses };
 
 const Done = { 200: SuccessResponse, ...Errors };
 
+const StaffErrors = { ...Errors, ...ForbiddenResponse };
+
 const plugin = new Elysia()
   .use(shared)
   .onError(createErrorHandler("moderation plugin"))
@@ -45,6 +60,8 @@ const plugin = new Elysia()
     commentsService: new CommentsService(state.db, state.cache),
     reportsService: new ReportsService(state.db, state.cache),
     blocksService: new BlocksService(state.db),
+    decisionsService: new DecisionsService(state.db),
+    restrictedService: new RestrictedService(state.db),
   }))
   .guard(authGuard, (app) =>
     app
@@ -220,6 +237,138 @@ const plugin = new Elysia()
                 summary: "Report a person",
                 description:
                   "For their name, picture or behavior. Nothing changes on screen. TOO_MANY (429) past 20 reports in a day.",
+              },
+            },
+          ),
+      ),
+  )
+  .guard(authGuard, (app) =>
+    app
+      .resolve({ as: "scoped" }, authDerive)
+      .guard(adminGuard)
+      .group("/admin/moderation", (app) =>
+        app
+          .get(
+            "/count",
+            ({ store: { decisionsService } }) => decisionsService.count(),
+            {
+              response: { 200: CountResponse, ...StaffErrors },
+              detail: { tags: ADMIN_TAGS, summary: "How many items wait" },
+            },
+          )
+          .get(
+            "/items",
+            async ({ store: { decisionsService } }) => ({
+              items: await decisionsService.waiting(),
+            }),
+            {
+              response: { 200: QueueResponse, ...StaffErrors },
+              detail: {
+                tags: ADMIN_TAGS,
+                summary: "The items waiting for a decision",
+                description:
+                  "Urgent first, then the oldest, at most 500. Without the words of a comment or a note.",
+              },
+            },
+          )
+          .get(
+            "/items/:itemId",
+            ({ params, store: { decisionsService } }) =>
+              decisionsService.show(params.itemId),
+            {
+              params: ItemParams,
+              response: { 200: Item, ...StaffErrors, ...NotFoundResponse },
+              detail: {
+                tags: ADMIN_TAGS,
+                summary: "An item",
+                description:
+                  "The words, the person, the reports without who made them, and what can be decided. state names what was shown, and goes back with the decision.",
+              },
+            },
+          )
+          .post(
+            "/items/:itemId/decisions",
+            ({ params, body, currentUserId, store: { decisionsService } }) =>
+              decisionsService.decide(
+                params.itemId,
+                signedIn(currentUserId),
+                body,
+              ),
+            {
+              params: ItemParams,
+              body: DecisionBody,
+              response: {
+                200: DecisionResponse,
+                ...StaffErrors,
+                ...NotFoundResponse,
+              },
+              detail: {
+                tags: ADMIN_TAGS,
+                summary: "Decide an item, or decide it again",
+                description:
+                  "When the item is no longer in the state sent, nothing is applied and the answer carries the item as it is now. wrote is required when the item asks for it. stop_reason also stops the person from commenting.",
+              },
+            },
+          )
+          .post(
+            "/decided",
+            ({ body, store: { decisionsService } }) =>
+              decisionsService.decided(body),
+            {
+              body: DecidedBody,
+              response: { 200: DecidedResponse, ...StaffErrors },
+              detail: {
+                tags: ADMIN_TAGS,
+                summary: "The decided items",
+                description:
+                  "Last decided first, 50 at a time: next goes back as before. search matches part of the person's name or email, and is in the body so that no name is written to an access log.",
+              },
+            },
+          )
+          .get(
+            "/people",
+            ({ store: { restrictedService } }) => restrictedService.list(),
+            {
+              response: { 200: RestrictedResponse, ...StaffErrors },
+              detail: {
+                tags: ADMIN_TAGS,
+                summary: "People stopped from commenting or hidden",
+              },
+            },
+          )
+          .post(
+            "/people/:personId/allow",
+            async ({ params, currentUserId, store: { restrictedService } }) => {
+              await restrictedService.allow(
+                params.personId,
+                signedIn(currentUserId),
+              );
+              return DONE;
+            },
+            {
+              params: PersonParams,
+              response: { ...Done, ...ForbiddenResponse },
+              detail: {
+                tags: ADMIN_TAGS,
+                summary: "Let a person comment again",
+              },
+            },
+          )
+          .post(
+            "/people/:personId/show",
+            async ({ params, currentUserId, store: { restrictedService } }) => {
+              await restrictedService.showAgain(
+                params.personId,
+                signedIn(currentUserId),
+              );
+              return DONE;
+            },
+            {
+              params: PersonParams,
+              response: { ...Done, ...ForbiddenResponse },
+              detail: {
+                tags: ADMIN_TAGS,
+                summary: "Show a person's name and picture again",
               },
             },
           ),
