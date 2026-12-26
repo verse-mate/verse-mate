@@ -10,6 +10,10 @@ export interface Prompt {
   isDefault: boolean;
 }
 
+export const PROMPTS_KEY = ["admin-prompts"];
+
+export const EXPLANATIONS = ["summary", "byline", "detailed"];
+
 export type NewPrompt = Pick<Prompt, "kind" | "name" | "type" | "text">;
 
 const promptsApi = () => (api.admin as any).prompts;

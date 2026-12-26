@@ -15,6 +15,7 @@ import {
 import { Part } from "../frame/Part";
 import { Question } from "../frame/Question";
 import { SectionPage } from "../frame/SectionPage";
+import { chaptersOf } from "../frame/chapters";
 import { when } from "../frame/dates";
 import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
@@ -36,12 +37,6 @@ const LANGUAGES_KEY = ["admin-explanation-languages"];
 const FIRST_LANGUAGE = "en-US";
 const WHOLE_BIBLE = "The whole Bible";
 const ALL = "all";
-
-const chaptersOf = (book: string) =>
-  Array.from(
-    { length: testaments.find(({ n }) => n === book)?.c ?? 0 },
-    (_, before) => before + 1,
-  );
 
 const statusOf = ({ is_active, created_by_admin }: Explanation) =>
   [is_active ? "Active" : "Inactive", created_by_admin ? "Default" : null]

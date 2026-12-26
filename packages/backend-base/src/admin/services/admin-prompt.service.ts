@@ -72,7 +72,8 @@ export class AdminPromptService {
     if (isDefault(id)) {
       throw new ForbiddenError("This is a default prompt and cannot be edited");
     }
-    await this.promptRepository.update(id, prompt);
+    const { numUpdatedRows } = await this.promptRepository.update(id, prompt);
+    if (!numUpdatedRows) throw new NotFoundError(`Prompt ${id} not found`);
     return { success: true, message: `System prompt ${id} updated` };
   }
 
@@ -181,8 +182,6 @@ export class AdminPromptService {
 
   async testPrompts(request: PlaygroundRequest) {
     const {
-      system_prompt,
-      user_prompt,
       prompt_type,
       book_name,
       chapter_number,
@@ -205,6 +204,17 @@ export class AdminPromptService {
     }
 
     const language = this.getLanguageName(version.language_code);
+    const system_prompt = request.system_prompt.replaceAll(
+      "{language}",
+      language,
+    );
+    const user_prompt =
+      prompt_type === "translate"
+        ? request.user_prompt
+        : request.user_prompt
+            .replaceAll("{bookName}", book_name)
+            .replaceAll("{chapterNumber}", chapter_number.toString())
+            .replaceAll("{language}", language);
 
     let finalUserPrompt = "";
     let contextText = "";
@@ -216,8 +226,6 @@ export class AdminPromptService {
     } else {
       finalUserPrompt = this.getUserPrompt({
         explanationPrompt: user_prompt
-          .replaceAll("{bookName}", book_name)
-          .replaceAll("{chapterNumber}", chapter_number.toString())
           .replaceAll("{verseRange}", "all verses")
           .replaceAll("{verseRangeContext}", ""),
         language,
@@ -300,9 +308,7 @@ export class AdminPromptService {
               verses: verseRows,
               bookName: book_name,
               chapterNumber: chapter_number,
-              bylineTemplate: user_prompt
-                .replaceAll("{bookName}", book_name)
-                .replaceAll("{chapterNumber}", chapter_number.toString()),
+              bylineTemplate: user_prompt,
               logPrefix: "[PLAYGROUND_BYLINE]",
               enforceSummaryMinimum: false,
               generateChunk: async ({ prompt }) =>
@@ -419,6 +425,7 @@ export class AdminPromptService {
       .where("chapter_id", "=", chapter.chapter_id)
       .where("language_code", "=", version.language_code)
       .where("type", "=", explanationType as ExplanationTypeEnum)
+      .where("is_active", "=", true)
       .select("explanation")
       .executeTakeFirst();
 

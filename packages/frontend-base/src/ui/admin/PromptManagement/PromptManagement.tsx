@@ -20,7 +20,9 @@ import { nameOf } from "../frame/sections";
 import { useChange } from "../frame/useChange";
 import styles from "./PromptManagement.module.css";
 import {
+  EXPLANATIONS,
   type NewPrompt,
+  PROMPTS_KEY,
   type Prompt,
   createPrompt,
   deletePrompt,
@@ -30,9 +32,6 @@ import {
   setPromptAsActive,
 } from "./promptsAdminApi";
 
-const PROMPTS_KEY = ["admin-prompts"];
-
-const EXPLANATIONS = ["summary", "byline", "detailed"];
 const TOPICS = ["topic-discovery", "topic-references", "topic-explanations"];
 
 const GROUPS = [

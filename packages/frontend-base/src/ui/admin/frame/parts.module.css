@@ -53,6 +53,10 @@ button.button.button.button[aria-disabled="true"] {
   background: var(--admin-page);
 }
 
+html:has(.followed .message) {
+  scroll-padding-top: 96px;
+}
+
 .message {
   display: flex;
   align-items: flex-start;
@@ -459,6 +463,10 @@ button.button.button.button[aria-disabled="true"] {
 
   .followed:has(.message) {
     top: 56px;
+  }
+
+  html:has(.followed .message) {
+    scroll-padding-top: 176px;
   }
 
   .pageAction {

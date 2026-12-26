@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 const ADMIN = "packages/frontend-base/src/ui/admin";
-const STILL_TO_MOVE = ["BatchOperations", "Playground"];
+const STILL_TO_MOVE = ["BatchOperations"];
 
 const HEX = /#(?:[\da-f]{8}|[\da-f]{6}|[\da-f]{3,4})\b/gi;
 const COLOR_FUNCTION =

@@ -12,7 +12,7 @@ import PromptStatusEnum from "database/src/models/public/PromptStatusEnum";
 import { Elysia } from "elysia";
 
 import authPlugin from "../auth/auth.plugin";
-import { resetAiProviderCache } from "../shared/ai";
+import { getAiProvider, resetAiProviderCache } from "../shared/ai";
 import { getTestClient } from "../shared/test-client";
 import { createTestUser } from "../shared/test-helpers";
 import Backend from "./admin.plugin";
@@ -175,7 +175,7 @@ describe("Admin Plugin", () => {
   });
 
   describe("The explanation readers see", () => {
-    const LANGUAGE = "zz-Shown";
+    const LANGUAGE = "zz-Sh";
     const { summary, byline } = ExplanationTypeEnum;
     const db = () => Backend.store.db.getOrCreateConnection();
     let chapters: number[];
@@ -195,7 +195,7 @@ describe("Admin Plugin", () => {
           rows.map(({ chapter, type, version, active, byDefault }) => ({
             chapter_id: chapters[chapter - 1],
             type: type ?? summary,
-            explanation: "which one is shown",
+            explanation: `version ${version}`,
             version,
             is_active: active ?? false,
             created_by_admin: byDefault ?? false,
@@ -250,6 +250,48 @@ describe("Admin Plugin", () => {
 
     beforeEach(clear);
     afterAll(clear);
+
+    it("is the one the playground compares with, whatever was written later", async () => {
+      const version = "ZZ-SHOWN";
+      await db()
+        .insertInto("bible_versions")
+        .values({
+          version_key: version,
+          version_name: version,
+          language_code: LANGUAGE,
+        })
+        .execute();
+      const compared = async (chapter: number) => {
+        const { data } =
+          await testClient.admin.prompts.explanation.existing.get({
+            query: {
+              book_name: "Ruth",
+              chapter_number: String(chapter),
+              bible_version: version,
+              explanation_type: summary,
+            },
+            headers: { authorization: `Bearer ${adminUser.accessToken}` },
+          });
+        return data || null;
+      };
+
+      try {
+        await write([
+          { chapter: 1, version: 1 },
+          { chapter: 1, version: 2, active: true },
+          { chapter: 1, version: 3 },
+          { chapter: 2, version: 1 },
+        ]);
+
+        expect(await compared(1)).toBe("version 2");
+        expect(await compared(2)).toBeNull();
+      } finally {
+        await db()
+          .deleteFrom("bible_versions")
+          .where("version_key", "=", version)
+          .execute();
+      }
+    });
 
     it("becomes the version chosen, in every chapter chosen", async () => {
       await write([
@@ -402,6 +444,14 @@ describe("Admin Plugin", () => {
       expect(error).toBeFalsy();
       expect(await statusOf("system")).toBe(PromptStatusEnum.active);
       expect(await statusOf(OTHER)).toBe(PromptStatusEnum.active);
+    });
+
+    it("saves nothing, and says so, when the one to change is not there", async () => {
+      const { status } = await prompts()
+        .system({ id: "2147483647" })
+        .put({ prompt: "Explain it better." }, { headers: headers() });
+
+      expect(status).toBe(404);
     });
 
     it("switches nothing off when the one to set as active is not there", async () => {
@@ -756,6 +806,51 @@ describe("Admin Plugin", () => {
 
       expect(error).toBeTruthy();
       expect(status).toBe(403);
+    });
+  });
+
+  describe("Playground", () => {
+    it("fills the language in both prompts, as the batches do, and leaves a text to translate as it is", async () => {
+      const aiProvider = process.env.AI_PROVIDER;
+      process.env.AI_PROVIDER = "stub";
+      resetAiProviderCache();
+      const asked = spyOn(getAiProvider(), "responsesCreate");
+      const run = (prompt_type: string) =>
+        testClient.admin.prompts.playground.post(
+          {
+            system_prompt: "Always write in {language}.",
+            user_prompt: "{bookName} {chapterNumber}, in {language}",
+            prompt_type,
+            book_name: "Ruth",
+            chapter_number: 2,
+            bible_version: "NASB1995",
+            model: "gpt-6-luna",
+            effort: "low",
+            send_chapter_context: false,
+          },
+          { headers: { authorization: `Bearer ${adminUser.accessToken}` } },
+        );
+
+      try {
+        await run("summary");
+        await run("translate");
+
+        const [[summary], [translation]] = asked.mock.calls;
+        expect(summary.instructions).toMatch(/^Always write in .*English\.$/);
+        expect(summary.input).toMatch(/^Ruth 2, in .*English\r\n/);
+        expect(translation.instructions).toMatch(
+          /^Always write in .*English\.$/,
+        );
+        expect(translation.input).toBe(
+          "{bookName} {chapterNumber}, in {language}",
+        );
+      } finally {
+        asked.mockRestore();
+        if (aiProvider === undefined)
+          Reflect.deleteProperty(process.env, "AI_PROVIDER");
+        else process.env.AI_PROVIDER = aiProvider;
+        resetAiProviderCache();
+      }
     });
   });
 

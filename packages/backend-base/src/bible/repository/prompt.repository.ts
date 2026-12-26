@@ -149,7 +149,7 @@ export class PromptRepository {
       .updateTable("prompts")
       .set({ prompt })
       .where("prompt_id", "=", id)
-      .execute();
+      .executeTakeFirst();
   }
 
   async delete(id: number) {
