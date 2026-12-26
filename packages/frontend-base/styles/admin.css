@@ -30,7 +30,7 @@ body:has([data-admin]) {
   --admin-field-border: 1px solid var(--admin-stroke);
   --admin-field-padding: 0 1rem;
   --admin-field-ring: 2px solid var(--admin-gold-text);
-  --admin-button-border: transparent;
+  --admin-button-border: 0;
   --admin-button-ink: var(--admin-ink);
   --admin-button-padding: 0.75rem 1.25rem;
   --admin-switch-width: 51px;
@@ -50,6 +50,11 @@ body:has([data-admin]) {
   --admin-dialog-border: 1px solid var(--admin-line);
   --admin-dialog-shadow: 0 8px 24px rgb(0 0 0 / 16%);
   --admin-dialog-edge: 1rem;
+  --admin-dialog-tallest: calc(100dvh - 2rem);
+  --admin-dialog-top: 50%;
+  --admin-dialog-bottom: auto;
+  --admin-dialog-left: 50%;
+  --admin-dialog-shift: translate(-50%, -50%);
   --admin-dialog-padding: 0.75rem 1.5rem;
   --admin-dialog-rule: 0;
   --admin-title-weight: 600;

@@ -168,12 +168,15 @@ const fetcher = async (
   return response;
 };
 
-export const authFetch = (url: string, init?: RequestInit) =>
-  fetcher(url, init);
-
 type SessionListener = () => void;
 
 let sessionListener: SessionListener | null = null;
+
+export const authFetch = async (url: string, init?: RequestInit) => {
+  const response = await fetcher(url, init);
+  if (response.status === 401) sessionListener?.();
+  return response;
+};
 
 export const whenSessionEnds = (listener: SessionListener) => {
   sessionListener = listener;

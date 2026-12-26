@@ -52,7 +52,7 @@
   }
 
   &.outlined {
-    border: 1px solid var(--admin-button-border, var(--color));
+    border: var(--admin-button-border, 1px solid var(--color));
     color: var(--admin-button-ink, var(--color));
     background: var(--admin-control, transparent);
 

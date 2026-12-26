@@ -17,11 +17,13 @@
   color: var(--admin-ink, var(--foreground));
   position: fixed;
   z-index: 1010;
-  bottom: var(--admin-dialog-edge, 0);
-  left: var(--admin-dialog-edge, auto);
+  top: var(--admin-dialog-top, auto);
+  bottom: var(--admin-dialog-bottom, 0);
+  left: var(--admin-dialog-left, auto);
   width: calc(100% - 2 * var(--admin-dialog-edge, 0px));
   max-width: 800px;
-  max-height: 85vh;
+  max-height: var(--admin-dialog-tallest, 85vh);
+  transform: var(--admin-dialog-shift, none);
   animation: content 150ms cubic-bezier(0.16, 1, 0.3, 1);
 
   /* stylelint-disable-next-line media-feature-range-notation */

@@ -2,6 +2,7 @@
 
 import {
   Content,
+  type DialogContentProps,
   Overlay,
   Portal,
   Root,
@@ -14,14 +15,24 @@ import styles from "./Dialog.module.css";
 export interface DialogProps extends RootProps {
   children: ReactNode;
   maxWidth?: CSSProperties["maxWidth"];
+  contentProps?: DialogContentProps;
 }
 
-export function DialogRoot({ children, maxWidth, ...rootProps }: DialogProps) {
+export function DialogRoot({
+  children,
+  maxWidth,
+  contentProps,
+  ...rootProps
+}: DialogProps) {
   return (
     <Root {...rootProps}>
       <Portal>
         <Overlay className={styles.overlay}>
-          <Content className={styles.content} style={{ maxWidth }}>
+          <Content
+            className={styles.content}
+            style={{ maxWidth }}
+            {...contentProps}
+          >
             {children}
           </Content>
         </Overlay>
