@@ -31,11 +31,13 @@ const DAY = 24 * HOUR;
 
 let posts: { channel: string; text: string }[] = [];
 let slackIsUp = true;
+let whilePosting = async () => {};
 
 const slack = Bun.serve({
   port: 0,
   async fetch(request) {
     if (!slackIsUp) return new Response("down", { status: 503 });
+    await whilePosting();
     const sent = new URLSearchParams(await request.text());
     posts.push({
       channel: sent.get("channel") ?? "",
@@ -58,6 +60,7 @@ const since = new Date(0);
 beforeEach(async () => {
   posts = [];
   slackIsUp = true;
+  whilePosting = async () => {};
   await conn()
     .updateTable("moderation_items")
     .set({ reminded_at: since })
@@ -206,6 +209,26 @@ describe("the notice to the team", () => {
 
     await notices().remind(new Date(Date.now() + 2 * HOUR));
     expect(posts.map(({ text }) => text)).toEqual([
+      expect.stringContaining("Urgent, waiting for more than 2 hours"),
+    ]);
+  });
+
+  it("still comes after two hours when the item becomes urgent during a reminder", async () => {
+    const waiting = await item({ opened: 21 * HOUR });
+    whilePosting = async () => {
+      await conn()
+        .updateTable("moderation_items")
+        .set({ urgent: true, urgent_at: new Date(), reminded_at: null })
+        .where("id", "=", waiting.id)
+        .execute();
+    };
+    await notices().remind();
+    whilePosting = async () => {};
+
+    await notices().remind(new Date(Date.now() + 2 * HOUR));
+
+    expect(posts.map(({ text }) => text)).toEqual([
+      expect.stringContaining("Waiting for more than 20 hours"),
       expect.stringContaining("Urgent, waiting for more than 2 hours"),
     ]);
   });
