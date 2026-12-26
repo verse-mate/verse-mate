@@ -22,14 +22,14 @@ class RolledBack extends Error {}
 afterEach(forgetPeople);
 
 const comment = (author_id: string) =>
-  conn
+  conn()
     .insertInto("comments")
     .values({ author_id, body: "words", state: "published" })
     .returning("id")
     .executeTakeFirstOrThrow();
 
 const item = (subject_id: string, comment_id: string | null) =>
-  conn
+  conn()
     .insertInto("moderation_items")
     .values({
       kind: comment_id ? "reported_comment" : "reported_person",
@@ -41,7 +41,7 @@ const item = (subject_id: string, comment_id: string | null) =>
     .executeTakeFirstOrThrow();
 
 const report = (reporter_id: string, target: Record<string, string>) =>
-  conn
+  conn()
     .insertInto("moderation_reports")
     .values({
       reporter_id,
@@ -63,13 +63,13 @@ const countOf = async (table: string, column: string, value: string) => {
   const { rows } = await sql<{ n: number }>`
     select count(*)::int as n from ${sql.table(table)}
     where ${sql.ref(column)} = ${value}
-  `.execute(conn);
+  `.execute(conn());
   return rows[0].n;
 };
 
 describe("the comment moderation tables", () => {
   it("go away with down and come back with up", async () => {
-    const present = async (db: typeof conn) => {
+    const present = async (db: ReturnType<typeof conn>) => {
       const { rows } = await sql<{ name: string }>`
         select table_name as name from information_schema.tables
         where table_schema = current_schema()
@@ -79,7 +79,7 @@ describe("the comment moderation tables", () => {
       return rows.map(({ name }) => name);
     };
     const seen: string[][] = [];
-    const outcome = await conn
+    const outcome = await conn()
       .transaction()
       .execute(async (trx) => {
         await down(trx as never);
@@ -103,7 +103,7 @@ describe("the comment moderation tables", () => {
       "moderation_items_one_open_per_comment",
     );
 
-    await conn
+    await conn()
       .updateTable("moderation_items")
       .set({ decided_at: new Date() })
       .where("id", "=", first.id)
@@ -139,7 +139,7 @@ describe("the comment moderation tables", () => {
     const [writer, staff] = [await person(), await person()];
     const { id } = await item(writer.id, (await comment(writer.id)).id);
     for (const decision of ["remove", "keep"])
-      await conn
+      await conn()
         .insertInto("moderation_decisions")
         .values({ item_id: id, decision, decided_by: staff.id })
         .execute();
@@ -150,12 +150,12 @@ describe("the comment moderation tables", () => {
   it("allow one stop and one hidden profile in force per person", async () => {
     const reader = await person();
     const stop = () =>
-      conn
+      conn()
         .insertInto("comment_stops")
         .values({ user_id: reader.id, reason: "insults" })
         .execute();
     const hide = () =>
-      conn
+      conn()
         .insertInto("hidden_profiles")
         .values({ user_id: reader.id })
         .execute();
@@ -165,7 +165,7 @@ describe("the comment moderation tables", () => {
     expect(await failure(stop())).toBe("comment_stops_one_in_force");
     expect(await failure(hide())).toBe("hidden_profiles_one_in_force");
 
-    await conn
+    await conn()
       .updateTable("comment_stops")
       .set({ ended_at: new Date() })
       .where("user_id", "=", reader.id)
@@ -178,7 +178,7 @@ describe("the comment moderation tables", () => {
 
     expect(
       await failure(
-        conn
+        conn()
           .insertInto("user_blocks")
           .values({ blocker_id: reader.id, blocked_id: reader.id })
           .execute(),
@@ -197,31 +197,31 @@ describe("the comment moderation tables", () => {
       comment: theirs,
       subject: other.id,
     });
-    await conn
+    await conn()
       .insertInto("moderation_decisions")
       .values({ item_id: own.id, decision: "keep", decided_by: other.id })
       .execute();
-    await conn
+    await conn()
       .insertInto("user_blocks")
       .values([
         { blocker_id: writer.id, blocked_id: other.id },
         { blocker_id: other.id, blocked_id: writer.id },
       ])
       .execute();
-    await conn
+    await conn()
       .insertInto("terms_agreements")
       .values({ user_id: writer.id, version: 1 })
       .execute();
-    await conn
+    await conn()
       .insertInto("comment_stops")
       .values({ user_id: writer.id, reason: "insults", stopped_by: other.id })
       .execute();
-    await conn
+    await conn()
       .insertInto("hidden_profiles")
       .values({ user_id: writer.id, hidden_by: other.id })
       .execute();
 
-    await conn.deleteFrom("user").where("id", "=", writer.id).execute();
+    await conn().deleteFrom("user").where("id", "=", writer.id).execute();
 
     const left = await Promise.all(
       [
@@ -242,14 +242,14 @@ describe("the comment moderation tables", () => {
 
   it("keep a stop and its reason when the staff member leaves", async () => {
     const [reader, staff] = [await person(), await person()];
-    await conn
+    await conn()
       .insertInto("comment_stops")
       .values({ user_id: reader.id, reason: "insults", stopped_by: staff.id })
       .execute();
 
-    await conn.deleteFrom("user").where("id", "=", staff.id).execute();
+    await conn().deleteFrom("user").where("id", "=", staff.id).execute();
 
-    const stop = await conn
+    const stop = await conn()
       .selectFrom("comment_stops")
       .select(["reason", "stopped_by"])
       .where("user_id", "=", reader.id)

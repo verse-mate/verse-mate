@@ -135,7 +135,7 @@ describe("the queue", () => {
   it("puts safety and minors first, then the oldest, without any words", async () => {
     const { grace, ana, bruno, clara } = await group();
     const old = await sends(ana, "refuse", "You idiot");
-    await conn
+    await conn()
       .updateTable("moderation_items")
       .set({ opened_at: new Date(Date.now() - 24 * HOUR) })
       .where("id", "=", old.item)
@@ -331,7 +331,7 @@ describe("an item", () => {
     const { grace, ana } = await group();
     const { item } = await sends(ana, "refuse");
     const { state } = await open(grace, item);
-    await conn.deleteFrom("user").where("id", "=", ana.id).execute();
+    await conn().deleteFrom("user").where("id", "=", ana.id).execute();
 
     expect((await grace.call("GET", `${items}/${item}`)).status).toBe(404);
     expect((await decideOn(grace, item, state, "publish")).status).toBe(404);
@@ -342,7 +342,7 @@ describe("deciding", () => {
   it("publishes a refused comment, dated now, and records who did it", async () => {
     const { grace, ana, bruno } = await group();
     const { comment, item } = await sends(ana, "refuse");
-    await conn
+    await conn()
       .updateTable("comments")
       .set({ created_at: new Date(Date.now() - HOUR) })
       .where("id", "=", comment)
@@ -466,7 +466,7 @@ describe("deciding", () => {
     });
 
     await decide(grace, item, "hide");
-    await conn
+    await conn()
       .updateTable("user")
       .set({ imageSrc: "https://example.test/new.png" })
       .where("id", "=", bruno.id)
@@ -632,7 +632,7 @@ describe("stopping a person", () => {
   it("asks for a reason, holds waiting comments back, and lists who did it and why", async () => {
     const { grace, ana, bruno } = await group();
     const item = await reports(ana, await published(bruno));
-    const { id: waiting } = await conn
+    const { id: waiting } = await conn()
       .insertInto("comments")
       .values({ author_id: bruno.id, body: "words", state: "waiting" })
       .returning("id")
@@ -791,7 +791,7 @@ describe("the decided items", () => {
   it("come newest first, 50 at a time", async () => {
     const { grace, ana } = await group();
     const at = (i: number) => new Date(Date.now() - i * 1000);
-    await conn
+    await conn()
       .insertInto("moderation_items")
       .values(
         Array.from({ length: 53 }, (_, i) => ({

@@ -10,7 +10,7 @@ import { visibleTo } from "./comments/comment-visibility";
 import type { ModerationJobs } from "./moderation.jobs";
 import { TERMS_VERSION } from "./moderation.rules";
 
-export const conn = shared.store.db.getOrCreateConnection();
+export const conn = () => shared.store.db.getOrCreateConnection();
 
 let people: string[] = [];
 
@@ -23,7 +23,7 @@ export async function person(
     password?: string;
   } = {},
 ) {
-  const row = await conn
+  const row = await conn()
     .insertInto("user")
     .values({
       email: `moderation-${faker.string.uuid()}@example.test`,
@@ -40,7 +40,7 @@ export async function person(
 
 export async function forgetPeople() {
   if (people.length === 0) return;
-  await conn
+  await conn()
     .deleteFrom("moderation_items")
     .where((eb) =>
       eb.or([
@@ -49,7 +49,7 @@ export async function forgetPeople() {
       ]),
     )
     .execute();
-  await conn.deleteFrom("user").where("id", "in", people).execute();
+  await conn().deleteFrom("user").where("id", "in", people).execute();
   people = [];
 }
 
@@ -103,7 +103,7 @@ export async function published(
   fields: { agoMs?: number } = {},
 ) {
   const at = new Date(Date.now() - (fields.agoMs ?? 0));
-  const { id } = await conn
+  const { id } = await conn()
     .insertInto("comments")
     .values({
       author_id: author.id,
@@ -118,7 +118,7 @@ export async function published(
 }
 
 export const seenBy = async (viewer: { id: string }) => {
-  const rows = await conn
+  const rows = await conn()
     .selectFrom("comments")
     .select("id")
     .where(visibleTo(viewer.id))
@@ -129,14 +129,14 @@ export const seenBy = async (viewer: { id: string }) => {
 };
 
 export async function agree(userId: string, version = TERMS_VERSION) {
-  await conn
+  await conn()
     .insertInto("terms_agreements")
     .values({ user_id: userId, version })
     .execute();
 }
 
 export async function stop(userId: string, reason = "insults") {
-  await conn
+  await conn()
     .insertInto("comment_stops")
     .values({ user_id: userId, reason })
     .execute();
@@ -157,7 +157,7 @@ export function conversationOf(...members: { id: string }[]) {
     canSeePerson: async (viewerId, personId) =>
       inside.has(viewerId) && inside.has(personId),
     before: async ({ id, created_at }, limit) => {
-      const rows = await conn
+      const rows = await conn()
         .selectFrom("comments")
         .select("id")
         .where("author_id", "in", [...members.map((member) => member.id)])
@@ -170,7 +170,7 @@ export function conversationOf(...members: { id: string }[]) {
       return rows.map((row) => row.id).reverse();
     },
     publishedSince: async ({ author_id, created_at }) => {
-      const later = await conn
+      const later = await conn()
         .selectFrom("comments")
         .select("created_at")
         .where("author_id", "=", author_id)
@@ -218,14 +218,14 @@ export function recordedJobs() {
 }
 
 export const commentRow = (id: string) =>
-  conn
+  conn()
     .selectFrom("comments")
     .selectAll()
     .where("id", "=", id)
     .executeTakeFirst();
 
 export const commentsBy = (userId: string) =>
-  conn
+  conn()
     .selectFrom("comments")
     .selectAll()
     .where("author_id", "=", userId)
@@ -233,7 +233,7 @@ export const commentsBy = (userId: string) =>
     .execute();
 
 export const itemsAbout = (userId: string) =>
-  conn
+  conn()
     .selectFrom("moderation_items")
     .selectAll()
     .where("subject_id", "=", userId)

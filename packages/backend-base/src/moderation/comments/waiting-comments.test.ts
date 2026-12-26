@@ -33,7 +33,7 @@ function waiting(...results: (CheckResult | CheckResult["outcome"])[]) {
 }
 
 async function held(authorId: string, body = "words", agoMs = 0) {
-  const { id } = await conn
+  const { id } = await conn()
     .insertInto("comments")
     .values({
       author_id: authorId,
@@ -47,7 +47,7 @@ async function held(authorId: string, body = "words", agoMs = 0) {
 }
 
 const seenBy = async (viewerId: string, id: string) =>
-  (await conn
+  (await conn()
     .selectFrom("comments")
     .select("state")
     .where("id", "=", id)
@@ -118,9 +118,9 @@ describe("a comment the check could not answer", () => {
         if (what === "was stopped") await stop(ana.id);
         if (what === "left") leave(ana);
         if (what === "deleted it")
-          await conn.deleteFrom("comments").where("id", "=", id).execute();
+          await conn().deleteFrom("comments").where("id", "=", id).execute();
         if (what === "had it settled already")
-          await conn
+          await conn()
             .updateTable("comments")
             .set({ state: "refused" })
             .where("id", "=", id)

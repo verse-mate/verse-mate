@@ -83,7 +83,7 @@ async function leftOf(who: { id: string }) {
       const { rows } = await sql<{ left: number }>`
         select count(*)::int as left from ${sql.table(table)}
         where ${sql.ref(column)} = ${who.id}
-      `.execute(conn);
+      `.execute(conn());
       return rows[0].left;
     }),
   );
@@ -101,11 +101,11 @@ describe("deleting an account", () => {
       note: "unkind",
     });
     await ana.call("PUT", `/people/${bruno.id}/block`);
-    await conn
+    await conn()
       .insertInto("comment_stops")
       .values({ user_id: ana.id, stopped_by: grace.id, reason: "insults" })
       .execute();
-    await conn
+    await conn()
       .insertInto("hidden_profiles")
       .values({ user_id: ana.id, hidden_by: grace.id })
       .execute();
