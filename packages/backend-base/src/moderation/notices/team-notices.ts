@@ -102,6 +102,7 @@ export class TeamNotices {
         .updateTable("moderation_items")
         .set({ reminded_at: now })
         .where("id", "=", item.id)
+        .where("urgent", "=", item.urgent)
         .execute();
     }
   }
