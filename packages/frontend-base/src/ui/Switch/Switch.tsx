@@ -23,6 +23,8 @@ export function Switch({
         <input
           onChange={onChange}
           type="checkbox"
+          role="switch"
+          aria-checked={Boolean(checked)}
           className={styles.checkbox}
           disabled={disabled}
           checked={checked}

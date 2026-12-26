@@ -51,6 +51,11 @@ export function Listing<T>({
 }: ListingProps<T>) {
   if (failed) return <NotLoaded what={what} onRetry={onRetry} />;
   if (loading || !items) return <LoadingRows what={what} />;
-  if (!items.length) return <p className={styles.quiet}>{empty}</p>;
+  if (!items.length)
+    return typeof empty === "string" ? (
+      <p className={styles.note}>{empty}</p>
+    ) : (
+      <>{empty}</>
+    );
   return <>{children(items)}</>;
 }

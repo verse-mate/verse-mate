@@ -31,7 +31,7 @@ export function Field({
         })}
       </label>
       {hintId ? (
-        <p id={hintId} className={styles.quiet}>
+        <p id={hintId} className={styles.note}>
           {hint}
         </p>
       ) : null}

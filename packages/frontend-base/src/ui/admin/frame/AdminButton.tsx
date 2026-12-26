@@ -28,7 +28,7 @@ export function AdminButton({
     <Button
       {...props}
       variant={kind === "main" ? "contained" : "outlined"}
-      className={`${styles.button} ${styles[kind]} ${className}`}
+      className={`${styles.button} ${styles[kind] ?? ""} ${className}`}
       aria-disabled={off || undefined}
       onClick={act}
     />
