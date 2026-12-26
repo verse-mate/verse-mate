@@ -116,7 +116,7 @@ export function Confirm({ item, choice, onClose, onAnswer }: ConfirmProps) {
     }
   };
 
-  const whatStops = `${name} can’t send comments. Everything else keeps working, and earlier comments stay.`;
+  const stops = `${name} can’t send comments.`;
 
   const confirm = (
     <AdminButton
@@ -161,7 +161,7 @@ export function Confirm({ item, choice, onClose, onAnswer }: ConfirmProps) {
           <div className={styles.stop}>
             <AdminSwitch
               label={`Stop ${name} from commenting`}
-              effect={whatStops}
+              effect={`While this is on, ${stops}`}
               on={stop}
               onChange={(on) => {
                 setStop(on);
@@ -170,7 +170,10 @@ export function Confirm({ item, choice, onClose, onAnswer }: ConfirmProps) {
             />
             {stop ? (
               <>
-                <p className={styles.note}>{whatStops}</p>
+                <p className={styles.note}>
+                  {stops} Everything else keeps working, and earlier comments
+                  stay.
+                </p>
                 <Field
                   label="Reason, for the team"
                   error={missing ? `Write a reason to stop ${name}.` : null}
