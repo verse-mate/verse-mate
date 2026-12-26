@@ -20,6 +20,7 @@ import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
 import { useChange } from "../frame/useChange";
 import {
+  CATEGORIES,
   type Topic,
   type TopicInput,
   createTopic,
@@ -30,18 +31,6 @@ import {
 } from "./topicsAdminApi";
 
 const TOPICS_KEY = ["admin-topics"];
-
-const CATEGORIES = [
-  { id: "EVENT", one: "Event", many: "Events", order: "Chronologically" },
-  {
-    id: "PROPHECY",
-    one: "Prophecy",
-    many: "Prophecies",
-    order: "Chronologically",
-  },
-  { id: "PARABLE", one: "Parable", many: "Parables", order: "Chronologically" },
-  { id: "THEME", one: "Theme", many: "Themes", order: "Alphabetically" },
-];
 
 type Category = (typeof CATEGORIES)[number];
 

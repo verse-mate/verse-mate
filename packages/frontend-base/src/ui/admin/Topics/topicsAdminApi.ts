@@ -17,6 +17,18 @@ export interface TopicInput {
   is_active: boolean;
 }
 
+export const CATEGORIES = [
+  { id: "EVENT", one: "Event", many: "Events", order: "Chronologically" },
+  {
+    id: "PROPHECY",
+    one: "Prophecy",
+    many: "Prophecies",
+    order: "Chronologically",
+  },
+  { id: "PARABLE", one: "Parable", many: "Parables", order: "Chronologically" },
+  { id: "THEME", one: "Theme", many: "Themes", order: "Alphabetically" },
+];
+
 const topicsApi = () => (api.admin as any).topics;
 
 export const getTopics = async (): Promise<Topic[]> => {

@@ -15,6 +15,7 @@ import { AdminButton } from "../frame/AdminButton";
 import { Check } from "../frame/Check";
 import { Field } from "../frame/Field";
 import { Listing, LoadingRows, NotLoaded } from "../frame/Listing";
+import { Options } from "../frame/Options";
 import {
   type Attempt,
   FollowedOutcome,
@@ -66,32 +67,6 @@ const useActiveExplanation = (shown: Shown | null) =>
     queryFn: () => getActiveExplanation(shown as Shown),
     enabled: shown !== null,
   });
-
-interface OptionsProps {
-  label: string;
-  className?: string;
-  options: { key: string; value: string }[];
-  value: string;
-  onChange: (key: string) => void;
-}
-
-const Options = ({
-  label,
-  className,
-  options,
-  value,
-  onChange,
-}: OptionsProps) => (
-  <Field label={label} className={className}>
-    <select value={value} onChange={({ target }) => onChange(target.value)}>
-      {options.map((option) => (
-        <option key={option.key} value={option.key}>
-          {option.value}
-        </option>
-      ))}
-    </select>
-  </Field>
-);
 
 interface PromptFieldsProps {
   kind: "System" | "User";
