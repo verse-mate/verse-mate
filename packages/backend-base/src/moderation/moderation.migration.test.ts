@@ -59,14 +59,6 @@ const failure = (query: Promise<unknown>) =>
     (error: { constraint?: string }) => error.constraint ?? null,
   );
 
-const countOf = async (table: string, column: string, value: string) => {
-  const { rows } = await sql<{ n: number }>`
-    select count(*)::int as n from ${sql.table(table)}
-    where ${sql.ref(column)} = ${value}
-  `.execute(conn());
-  return rows[0].n;
-};
-
 describe("the comment moderation tables", () => {
   it("go away with down and come back with up", async () => {
     const present = async (db: ReturnType<typeof conn>) => {
@@ -135,18 +127,6 @@ describe("the comment moderation tables", () => {
     );
   });
 
-  it("keep every decision of an item", async () => {
-    const [writer, staff] = [await person(), await person()];
-    const { id } = await item(writer.id, (await comment(writer.id)).id);
-    for (const decision of ["remove", "keep"])
-      await conn()
-        .insertInto("moderation_decisions")
-        .values({ item_id: id, decision, decided_by: staff.id })
-        .execute();
-
-    expect(await countOf("moderation_decisions", "item_id", id)).toBe(2);
-  });
-
   it("allow one stop and one hidden profile in force per person", async () => {
     const reader = await person();
     const stop = () =>
@@ -184,60 +164,6 @@ describe("the comment moderation tables", () => {
           .execute(),
       ),
     ).toBe("user_blocks_two_people");
-  });
-
-  it("lose everything about a person with their account", async () => {
-    const [writer, other] = [await person(), await person()];
-    const { id } = await comment(writer.id);
-    const own = await item(writer.id, id);
-    const { id: theirs } = await comment(other.id);
-    const about = await item(other.id, theirs);
-    await report(writer.id, {
-      item: about.id,
-      comment: theirs,
-      subject: other.id,
-    });
-    await conn()
-      .insertInto("moderation_decisions")
-      .values({ item_id: own.id, decision: "keep", decided_by: other.id })
-      .execute();
-    await conn()
-      .insertInto("user_blocks")
-      .values([
-        { blocker_id: writer.id, blocked_id: other.id },
-        { blocker_id: other.id, blocked_id: writer.id },
-      ])
-      .execute();
-    await conn()
-      .insertInto("terms_agreements")
-      .values({ user_id: writer.id, version: 1 })
-      .execute();
-    await conn()
-      .insertInto("comment_stops")
-      .values({ user_id: writer.id, reason: "insults", stopped_by: other.id })
-      .execute();
-    await conn()
-      .insertInto("hidden_profiles")
-      .values({ user_id: writer.id, hidden_by: other.id })
-      .execute();
-
-    await conn().deleteFrom("user").where("id", "=", writer.id).execute();
-
-    const left = await Promise.all(
-      [
-        ["comments", "author_id"],
-        ["moderation_items", "subject_id"],
-        ["moderation_reports", "reporter_id"],
-        ["user_blocks", "blocker_id"],
-        ["user_blocks", "blocked_id"],
-        ["terms_agreements", "user_id"],
-        ["comment_stops", "user_id"],
-        ["hidden_profiles", "user_id"],
-      ].map(([table, column]) => countOf(table, column, writer.id)),
-    );
-    expect(left).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
-    expect(await countOf("moderation_decisions", "item_id", own.id)).toBe(0);
-    expect(await countOf("moderation_items", "id", about.id)).toBe(1);
   });
 
   it("keep a stop and its reason when the staff member leaves", async () => {

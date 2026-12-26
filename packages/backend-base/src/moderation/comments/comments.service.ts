@@ -1,10 +1,10 @@
 import type { Comments } from "database/src/models/public/Comments";
-import { NotFoundError, ValidationError } from "../../common/errors";
+import { NotFoundError } from "../../common/errors";
 import type { cache, db } from "../../shared/shared.plugin";
 import { type CheckResult, CommentCheck } from "../check/comment-check";
 import { openCheckedItem } from "../items/moderation-items";
-import type { Conn } from "../moderation.db";
-import { Refusal } from "../moderation.errors";
+import { type Conn, holdPeople } from "../moderation.db";
+import { InvalidRequest, Refusal } from "../moderation.errors";
 import { type ModerationJobs, moderationJobs } from "../moderation.jobs";
 import { paceOf } from "../moderation.pace";
 import { COMMENT_MAX_LENGTH, TERMS_VERSION } from "../moderation.rules";
@@ -19,6 +19,9 @@ export const STATE_AFTER = {
 } as const;
 
 const keepPace = paceOf("comments", { max: 10, windowSeconds: 10 * 60 });
+
+const noSuchConversation = () =>
+  new NotFoundError("There is no such conversation");
 
 const termsRequired = () =>
   new Refusal("TERMS_REQUIRED", { version: TERMS_VERSION });
@@ -58,11 +61,11 @@ export class CommentsService {
   ): Promise<Comments> {
     const body = tidy(text);
     if (!body || lengthOf(body) > COMMENT_MAX_LENGTH)
-      throw new ValidationError(
+      throw new InvalidRequest(
         `A comment has 1 to ${COMMENT_MAX_LENGTH} characters`,
       );
-    if (!(await commentAudience().canWrite(authorId, place)))
-      throw new NotFoundError("There is no such conversation");
+    if (!(await commentAudience().canWrite(this.conn, authorId, place)))
+      throw noSuchConversation();
     if (!(await this.hasAgreed(authorId))) throw termsRequired();
     if (await isStopped(this.conn, authorId))
       throw new Refusal("COMMENTING_STOPPED");
@@ -126,9 +129,14 @@ export class CommentsService {
     result: CheckResult,
   ) {
     return this.conn.transaction().execute(async (trx) => {
+      if (!(await holdPeople(trx, authorId))) throw noSuchConversation();
       const published = result.outcome === "publish";
-      if (published && (await isStopped(trx, authorId)))
-        throw new Refusal("COMMENTING_STOPPED");
+      if (published) {
+        if (!(await commentAudience().canWrite(trx, authorId, place)))
+          throw noSuchConversation();
+        if (await isStopped(trx, authorId))
+          throw new Refusal("COMMENTING_STOPPED");
+      }
       const comment = await trx
         .insertInto("comments")
         .values({

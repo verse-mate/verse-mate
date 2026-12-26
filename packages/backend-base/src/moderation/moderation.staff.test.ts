@@ -268,6 +268,20 @@ describe("an item", () => {
     );
   });
 
+  it("counts the people who reported, not their reports", async () => {
+    const { grace, ana, bruno, clara } = await group();
+    await reportsPerson(ana, bruno, "name");
+    const item = await reportsPerson(ana, bruno, "picture");
+    expect(await open(grace, item)).toMatchObject({
+      reporters: 1,
+      reports: [{ reason: "name" }, { reason: "picture" }],
+    });
+
+    await reportsPerson(clara, bruno, "name");
+
+    expect((await open(grace, item)).reporters).toBe(2);
+  });
+
   it("offers no Publish once the comment was deleted or its writer left", async () => {
     const { grace, ana, bruno, leave } = await group();
     const deleted = await sends(ana, "refuse", "You idiot");
@@ -448,14 +462,10 @@ describe("deciding", () => {
     });
 
     await decide(grace, item, "hide");
-    await conn()
-      .updateTable("user")
-      .set({ imageSrc: "https://example.test/new.png" })
-      .where("id", "=", bruno.id)
-      .execute();
     expect((await open(grace, item)).person.hidden).toEqual({
       by: "Grace Lee",
       at: expect.any(String),
+      from_this_item: true,
     });
 
     await decide(grace, item, "no_action");
@@ -470,7 +480,36 @@ describe("deciding", () => {
 
     await decide(grace, second, "no_action");
 
-    expect((await open(grace, second)).person.hidden).not.toBeNull();
+    expect((await open(grace, first)).person.hidden.from_this_item).toBe(true);
+    expect((await open(grace, second)).person.hidden.from_this_item).toBe(
+      false,
+    );
+  });
+
+  it("leaves an item about a member of the team to someone else", async () => {
+    const { grace, sam, ana, bruno, clara } = await group();
+    conversationOf(ana, bruno, clara, sam);
+    const item = await reportsPerson(ana, sam);
+    const { state } = await open(sam, item);
+
+    expect(await open(sam, item)).toMatchObject({
+      about_you: true,
+      choices: [],
+      can_stop: false,
+    });
+    expect((await decideOn(sam, item, state, "no_action")).status).toBe(400);
+
+    expect(await open(grace, item)).toMatchObject({ about_you: false });
+    await decide(grace, item, { decision: "hide", stop_reason: "insults" });
+    for (const what of ["allow", "show"])
+      expect(
+        (await sam.call("POST", `/admin/moderation/people/${sam.id}/${what}`))
+          .status,
+      ).toBe(403);
+    expect((await open(grace, item)).person).toMatchObject({
+      stopped: { by: "Grace Lee" },
+      hidden: { by: "Grace Lee" },
+    });
   });
 
   it("takes only the decisions of its kind", async () => {
@@ -579,6 +618,23 @@ describe("a decision made on an item that has changed", () => {
     expect(body.item).toEqual(await open(grace, item));
   });
 
+  it("does not undo what was decided on another item of the same comment", async () => {
+    const { grace, sam, ana, bruno, clara } = await group();
+    const comment = await published(bruno);
+    const first = await reports(ana, comment);
+    await decide(grace, first, "keep");
+    const { state } = await open(sam, first);
+    await decide(grace, await reports(clara, comment), "remove");
+
+    const { body } = await decideOn(sam, first, state, "keep");
+
+    expect(body).toMatchObject({
+      applied: false,
+      item: { seen_by_others: false },
+    });
+    expect((await commentRow(comment))?.state).toBe("removed");
+  });
+
   it("publishes nothing after the writer left", async () => {
     const { grace, ana, leave } = await group();
     const { comment, item } = await sends(ana, "refuse");
@@ -648,6 +704,21 @@ describe("stopping a person", () => {
         reason: "Insults, twice",
       },
     ]);
+  });
+
+  it("goes together with hiding the name and picture", async () => {
+    const { grace, ana, bruno } = await group();
+    const item = await reportsPerson(ana, bruno);
+
+    const { body } = await decide(grace, item, {
+      decision: "hide",
+      stop_reason: "insults",
+    });
+
+    expect(body.item).toMatchObject({
+      decisions: [{ decision: "hide", stopped: true }],
+      person: { stopped: { by: "Grace Lee" }, hidden: { by: "Grace Lee" } },
+    });
   });
 
   it.each([
@@ -800,6 +871,13 @@ describe("the decided items", () => {
     expect(new Set(all.map(({ id }) => id)).size).toBe(53);
     const dates = all.map(({ decided_at }) => decided_at);
     expect(dates).toEqual([...dates].sort().reverse());
+  });
+
+  it("refuse a page that starts at a date that does not exist", async () => {
+    const { grace } = await group();
+    const before = `2026-13-45T99:99:99.999Z_${crypto.randomUUID()}`;
+
+    expect((await grace.call("POST", decidedBy, { before })).status).toBe(400);
   });
 });
 

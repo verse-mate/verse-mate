@@ -128,6 +128,21 @@ describe("the notice to the team", () => {
       expect(posts[0].text).not.toContain(secret);
   });
 
+  it("links to the queue whatever the address of the admin ends with", async () => {
+    const { id } = await item();
+
+    await new TeamNotices(db, {
+      token: "test",
+      apiUrl: `http://127.0.0.1:${slack.port}/api/`,
+      channel: "C-MODERATION",
+      adminUrl: "https://admin.example.test/",
+    }).tell(id);
+
+    expect(posts[0].text).toContain(
+      "<https://admin.example.test/admin/moderation|",
+    );
+  });
+
   it("is tried again while Slack is down, and arrives once it is back", async () => {
     const { id } = await item();
     const job = {
@@ -135,6 +150,7 @@ describe("the notice to the team", () => {
       data: { id },
       timestamp: Date.now(),
       moveToDelayed: async () => {},
+      updateData: async () => {},
     };
     slackIsUp = false;
 
@@ -278,7 +294,7 @@ describe("the regular upkeep", () => {
     await upkeep().keeping.run();
 
     const service = new DecisionsService(db);
-    const erased = await service.show(id);
+    const erased = await service.show(id, grace.id);
     expect(erased).toMatchObject({
       kind: "reported_comment",
       body: null,
@@ -294,7 +310,7 @@ describe("the regular upkeep", () => {
     });
     const { items } = await service.decided({ search: bruno.email });
     expect(items.map((row) => row.id)).toEqual([recent.id]);
-    const later = await service.show(open.id);
+    const later = await service.show(open.id, grace.id);
     expect(later.body).toBe("You idiot");
     expect(later.earlier).toEqual([]);
     expect(later.person?.hidden).not.toBeNull();
@@ -317,11 +333,45 @@ describe("the regular upkeep", () => {
     ).toEqual({ item_id: null });
   });
 
+  it.each([
+    ["help was offered", { state: "help" }, "gone"],
+    ["was refused at once", { state: "refused" }, "gone"],
+    ["was refused late", { state: "refused", answered_late: true }, "kept"],
+  ])(
+    "takes the words of a comment %s with the copy: %3$s",
+    async (_name, fields, left) => {
+      const ana = await writer();
+      const { id: comment } = await conn()
+        .insertInto("comments")
+        .values({ author_id: ana.id, body: "words", ...fields })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      const kind = fields.state;
+      await item({
+        subject: ana,
+        comment_id: comment,
+        kind,
+        decided: 91 * DAY,
+      });
+      const recent = await conn()
+        .insertInto("comments")
+        .values({ author_id: ana.id, body: "words", ...fields })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+      await item({ subject: ana, comment_id: recent.id, kind, decided: DAY });
+
+      await upkeep().keeping.run();
+
+      expect((await commentRow(comment)) ? "kept" : "gone").toBe(left);
+      expect(await commentRow(recent.id)).toBeDefined();
+    },
+  );
+
   it("starts the 90 days again when an item is decided again", async () => {
     const grace = await person({ is_admin: true });
     const { id, about } = await item({ decided: 89.9 * DAY });
     const service = new DecisionsService(db);
-    const { state } = await service.show(id);
+    const { state } = await service.show(id, grace.id);
     await service.decide(id, grace.id, { state, decision: "keep_refused" });
 
     await upkeep().keeping.run(new Date(Date.now() + DAY));

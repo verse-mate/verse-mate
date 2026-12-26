@@ -1,7 +1,8 @@
 import type { Comments } from "database/src/models/public/Comments";
-import { NotFoundError, ValidationError } from "../../common/errors";
+import { NotFoundError } from "../../common/errors";
 import type { db } from "../../shared/shared.plugin";
 import type { Conn } from "../moderation.db";
+import { InvalidRequest } from "../moderation.errors";
 import { type Decision, STOP_REASON_MAX_LENGTH } from "../moderation.rules";
 import { lengthOf, tidy } from "../moderation.text";
 import { countWaiting, decidedItems, waitingItems } from "./item-list";
@@ -33,8 +34,8 @@ export class DecisionsService {
   decided = (query: { search?: string; before?: string }) =>
     decidedItems(this.conn, query);
 
-  async show(itemId: string): Promise<ItemView> {
-    const item = await viewItem(this.conn, itemId);
+  async show(itemId: string, staffId: string): Promise<ItemView> {
+    const item = await viewItem(this.conn, itemId, staffId);
     if (!item) throw gone();
     return item;
   }
@@ -46,7 +47,7 @@ export class DecisionsService {
   ): Promise<{ applied: boolean; item: ItemView }> {
     return this.conn.transaction().execute(async (trx) => {
       const { comment } = await lockItem(trx, itemId);
-      const item = await viewItem(trx, itemId);
+      const item = await viewItem(trx, itemId, staffId);
       if (!item) throw gone();
       if (item.state !== request.state) return { applied: false, item };
       const { decision } = request;
@@ -71,7 +72,8 @@ export class DecisionsService {
         .set({ decided_at: at })
         .where("id", "=", itemId)
         .execute();
-      return { applied: true, item: (await viewItem(trx, itemId)) ?? item };
+      const decided = await viewItem(trx, itemId, staffId);
+      return { applied: true, item: decided ?? item };
     });
   }
 }
@@ -81,17 +83,17 @@ function checked(
   { decision, wrote, stop_reason }: DecisionRequest,
 ): string | null {
   if (!item.choices.includes(decision))
-    throw new ValidationError("This decision cannot be made on this item");
+    throw new InvalidRequest("This decision cannot be made on this item");
   if (item.asks_wrote && wrote === undefined)
-    throw new ValidationError("Say whether someone wrote to the person");
+    throw new InvalidRequest("Say whether someone wrote to the person");
   if (stop_reason === undefined) return null;
   if (!item.can_stop || !STOPPING.includes(decision))
-    throw new ValidationError(
+    throw new InvalidRequest(
       "The person cannot be stopped from commenting here",
     );
   const reason = tidy(stop_reason);
   if (!reason || lengthOf(reason) > STOP_REASON_MAX_LENGTH)
-    throw new ValidationError(
+    throw new InvalidRequest(
       `A reason to stop someone has 1 to ${STOP_REASON_MAX_LENGTH} characters`,
     );
   return reason;

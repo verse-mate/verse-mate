@@ -95,12 +95,17 @@ async function maybeCurrentUserId({
 
 const answeredErrors = new Elysia({ name: "answered-errors" }).onError(
   { as: "global" },
-  ({ code, error, path, set }) => answerError(path, code, error, set),
+  ({ code, error, path, set }) =>
+    answerError(withoutIds(path), code, error, set),
 );
 
 const BEARER_PREFIX = "Bearer ";
 
 const ANSWERED_REFUSALS = new Set([401, 403, 429]);
+
+const UUIDS = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+
+const withoutIds = (path: string) => path.replace(UUIDS, ":id");
 
 const setup = new Elysia({ name: "shared" })
   .derive({ as: "global" }, ({ headers: { authorization } }) => ({
@@ -151,7 +156,7 @@ const setup = new Elysia({ name: "shared" })
           : error;
       posthogService.captureException(reported, distinctId ?? "anonymous", {
         code,
-        $current_url: path,
+        $current_url: withoutIds(path),
       });
     },
   )

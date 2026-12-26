@@ -29,7 +29,7 @@ export class BlocksService {
   async block(blockerId: string, personId: string): Promise<void> {
     if (
       blockerId === personId ||
-      !(await commentAudience().canSeePerson(blockerId, personId))
+      !(await commentAudience().canSeePerson(this.conn, blockerId, personId))
     )
       throw new NotFoundError("There is no such person");
     await this.conn

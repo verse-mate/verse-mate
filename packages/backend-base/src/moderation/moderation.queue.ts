@@ -9,7 +9,7 @@ export type ModerationJobName =
   | "notice"
   | "upkeep";
 
-export type ModerationJobData = { id?: string };
+export type ModerationJobData = { id?: string; told?: boolean };
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;

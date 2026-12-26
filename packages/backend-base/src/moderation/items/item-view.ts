@@ -31,7 +31,7 @@ export interface ItemPerson {
   picture: string | null;
   since: string | null;
   stopped: ByStaff | null;
-  hidden: ByStaff | null;
+  hidden: (ByStaff & { from_this_item: boolean }) | null;
 }
 
 export interface ItemView {
@@ -43,6 +43,7 @@ export interface ItemView {
   opened_at: string;
   sent_at: string | null;
   person: ItemPerson | null;
+  about_you: boolean;
   body: string | null;
   language: string | null;
   rule: string | null;
@@ -52,6 +53,7 @@ export interface ItemView {
   seen_by_others: boolean;
   hidden_by_check: boolean;
   erased_at: string | null;
+  reporters: number;
   reports: { reason: string; note: string | null; at: string }[];
   before: { name: string; body: string }[];
   earlier: Earlier[];
@@ -87,6 +89,7 @@ function choicesOf(kind: ItemKind, canPublish: boolean): Decision[] {
 export async function viewItem(
   conn: Conn,
   itemId: string,
+  staffId: string,
 ): Promise<ItemView | null> {
   const item = await conn
     .selectFrom("moderation_items")
@@ -104,12 +107,14 @@ export async function viewItem(
     : undefined;
   const writerLeft =
     comment !== undefined &&
-    !(await commentAudience().canWrite(comment.author_id, comment));
+    !(await commentAudience().canWrite(conn, comment.author_id, comment));
   const { person, stopId, hiddenId } = await personOf(conn, item);
   const decisions = await decisionsOn(conn, itemId);
   const reports = await reportsOn(conn, itemId);
   const inDanger = item.safety || (await mayBeInDanger(conn, item.subject_id));
   const erased = item.erased_at !== null;
+  const aboutYou = item.subject_id === staffId;
+  const canDecide = !erased && !aboutYou;
 
   return {
     id: item.id,
@@ -120,6 +125,7 @@ export async function viewItem(
       item.rule,
       item.hidden_by_check,
       comment?.id,
+      comment?.state,
       writerLeft,
       stopId,
       hiddenId,
@@ -134,15 +140,17 @@ export async function viewItem(
     opened_at: item.opened_at.toISOString(),
     sent_at: iso(item.comment_at),
     person,
+    about_you: aboutYou,
     body: item.body,
     language: item.language,
     rule: item.rule,
     comment_gone_at: iso(item.comment_gone_at),
     writer_left: writerLeft,
-    published_since: await publishedSince(kind, comment),
+    published_since: await publishedSince(conn, kind, comment),
     seen_by_others: comment?.state === "published",
     hidden_by_check: item.hidden_by_check,
     erased_at: iso(item.erased_at),
+    reporters: new Set(reports.map(({ reporter_id }) => reporter_id)).size,
     reports: reports.map(({ reason, note, created_at }) => ({
       reason,
       note,
@@ -151,20 +159,24 @@ export async function viewItem(
     before: await conversationBefore(conn, item),
     earlier: await earlierAbout(conn, item),
     decisions: decisions.map(({ id: _id, ...made }) => made),
-    choices: erased
-      ? []
-      : choicesOf(kind, comment !== undefined && !writerLeft),
+    choices: canDecide
+      ? choicesOf(kind, comment !== undefined && !writerLeft)
+      : [],
     asks_wrote: item.safety,
-    can_stop: !erased && person?.id != null && !inDanger && stopId === null,
+    can_stop: canDecide && person?.id != null && !inDanger && stopId === null,
   };
 }
 
 const fingerprint = (seen: unknown[]) =>
   createHash("sha256").update(JSON.stringify(seen)).digest("base64url");
 
-const publishedSince = async (kind: ItemKind, comment?: Comments) =>
+const publishedSince = async (
+  conn: Conn,
+  kind: ItemKind,
+  comment?: Comments,
+) =>
   kind === "refused" && comment
-    ? iso(await commentAudience().publishedSince(comment))
+    ? iso(await commentAudience().publishedSince(conn, comment))
     : null;
 
 async function personOf(conn: Conn, item: ModerationItems) {
@@ -199,12 +211,14 @@ async function personOf(conn: Conn, item: ModerationItems) {
   const hidden = await conn
     .selectFrom("hidden_profiles as h")
     .leftJoin("user as staff", "staff.id", "h.hidden_by")
-    .select(["h.id", "h.created_at", STAFF_NAME.as("by")])
+    .select(["h.id", "h.item_id", "h.created_at", STAFF_NAME.as("by")])
     .where("h.user_id", "=", subject_id)
     .where("h.ended_at", "is", null)
     .executeTakeFirst();
-  const byStaff = (row?: { by: string | null; created_at: Date }) =>
-    row ? { by: row.by, at: row.created_at.toISOString() } : null;
+  const byStaff = (row: { by: string | null; created_at: Date }) => ({
+    by: row.by,
+    at: row.created_at.toISOString(),
+  });
   return {
     person: {
       id: user.id,
@@ -212,8 +226,10 @@ async function personOf(conn: Conn, item: ModerationItems) {
       email: user.email,
       picture: user.imageSrc,
       since: user.createdAt.toISOString(),
-      stopped: byStaff(stop),
-      hidden: byStaff(hidden),
+      stopped: stop ? byStaff(stop) : null,
+      hidden: hidden
+        ? { ...byStaff(hidden), from_this_item: hidden.item_id === item.id }
+        : null,
     },
     stopId: stop?.id ?? null,
     hiddenId: hidden?.id ?? null,
@@ -242,7 +258,7 @@ async function decisionsOn(conn: Conn, itemId: string) {
 const reportsOn = (conn: Conn, itemId: string) =>
   conn
     .selectFrom("moderation_reports")
-    .select(["id", "reason", "note", "created_at"])
+    .select(["id", "reporter_id", "reason", "note", "created_at"])
     .where("item_id", "=", itemId)
     .orderBy("created_at")
     .orderBy("id")

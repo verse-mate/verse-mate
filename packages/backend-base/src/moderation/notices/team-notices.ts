@@ -108,11 +108,11 @@ export class TeamNotices {
   }
 
   private async post(words: string): Promise<void> {
-    const { channel, adminUrl } = this.settings;
+    const { channel, adminUrl = "" } = this.settings;
     if (!channel) return;
     await this.slack.chat.postMessage({
       channel,
-      text: `${words}. <${adminUrl}/admin/moderation|Open the queue>`,
+      text: `${words}. <${adminUrl.replace(/\/+$/, "")}/admin/moderation|Open the queue>`,
       unfurl_links: false,
     });
   }

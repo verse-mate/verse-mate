@@ -39,9 +39,12 @@ export class StubAiProvider implements AiProvider {
       .reverse()
       .find((m) => m.role === "user");
     const echo = lastUserMessage?.content ?? "";
+    const asksForJson = opts.responseFormat?.type === "json_object";
 
     return {
-      content: `[stub:${opts.model}] ${echo.slice(0, 80)}`,
+      content: asksForJson
+        ? JSON.stringify({ verdict: "allow", rule: null, language: null })
+        : `[stub:${opts.model}] ${echo.slice(0, 80)}`,
       model: `stub-${opts.model}`,
       usage: {
         promptTokens: opts.messages.reduce(

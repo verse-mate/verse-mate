@@ -2,14 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import shared from "../shared/shared.plugin";
 import type { CheckResult } from "./check/comment-check";
 import { setCommentAudience } from "./comments/comment-audience";
+import { CommentsService } from "./comments/comments.service";
+import { DecisionsService } from "./items/decisions.service";
 import { moderationJobs } from "./moderation.jobs";
 import {
+  agree,
   answering,
   commentRow,
   conn,
   conversationOf,
   forgetPeople,
   itemsAbout,
+  person,
   published,
   recordedJobs,
   seenBy,
@@ -69,23 +73,25 @@ const reportsOn = (subject: { id: string }) =>
     .orderBy("created_at")
     .execute();
 
-const decided = async (comment: string, decision: "keep" | "publish") => {
-  await conn()
-    .updateTable("comments")
-    .set({ approved_at: new Date() })
-    .where("id", "=", comment)
-    .execute();
-  const item = await conn()
-    .updateTable("moderation_items")
-    .set({ decided_at: new Date() })
-    .where("comment_id", "=", comment)
-    .returning("id")
-    .executeTakeFirstOrThrow();
-  await conn()
-    .insertInto("moderation_decisions")
-    .values({ item_id: item.id, decision })
-    .execute();
+const decided = async (
+  subject: { id: string },
+  decision: "keep" | "publish" | "hide" | "no_action",
+) => {
+  const staff = await person({ is_admin: true });
+  const service = new DecisionsService(db);
+  const [item] = (await itemsAbout(subject.id)).slice(-1);
+  const { state } = await service.show(item.id, staff.id);
+  await service.decide(item.id, staff.id, { state, decision });
 };
+
+async function refusedAtFirst(who: { id: string }) {
+  await agree(who.id);
+  await new CommentsService(db, cache, { check: answering("refuse").check })
+    .send(who.id, "words")
+    .catch(() => {});
+  const [{ comment_id }] = await itemsAbout(who.id);
+  return comment_id as string;
+}
 
 describe("reporting a comment", () => {
   it("hides it from the reporter at once, and from everyone but its writer when the second check agrees", async () => {
@@ -192,9 +198,12 @@ describe("reporting a comment", () => {
     "never hides from the others a comment staff chose to %s",
     async (decision) => {
       const { ana, bruno, clara } = await three();
-      const comment = await published(bruno);
-      await report(ana, comment);
-      await decided(comment, decision);
+      const comment =
+        decision === "keep"
+          ? await published(bruno)
+          : await refusedAtFirst(bruno);
+      if (decision === "keep") await report(ana, comment);
+      await decided(bruno, decision);
 
       expect((await report(clara, comment)).status).toBe(200);
       await secondCheck(bruno, "refuse");
@@ -229,7 +238,42 @@ describe("reporting a comment", () => {
       [ana.id, "insult"],
       [clara.id, "worried"],
     ]);
-    expect(queued).toEqual([["checkReport", item.id]]);
+    expect(queued).toEqual([
+      ["checkReport", item.id],
+      ["tellTeam", item.id],
+    ]);
+  });
+
+  it("tells the team again when a worry joins an item it was already reminded of", async () => {
+    const { ana, bruno, clara } = await three();
+    const daniel = await signedIn();
+    conversationOf(ana, bruno, clara, daniel);
+    const comment = await published(bruno);
+    await report(ana, comment, "spam");
+    const [{ id }] = await itemsAbout(bruno.id);
+    await conn()
+      .updateTable("moderation_items")
+      .set({ reminded_at: new Date() })
+      .where("id", "=", id)
+      .execute();
+
+    await report(clara, comment, "worried");
+    await report(daniel, comment, "worried");
+
+    expect(await itemsAbout(bruno.id)).toMatchObject([{ reminded_at: null }]);
+    expect(queued.filter(([name]) => name === "tellTeam").length).toBe(1);
+  });
+
+  it("still says the check hid a comment when the check runs twice", async () => {
+    const { ana, bruno } = await three();
+    await report(ana, await published(bruno));
+
+    await secondCheck(bruno, "refuse");
+    await secondCheck(bruno, "refuse");
+
+    expect(await itemsAbout(bruno.id)).toMatchObject([
+      { hidden_by_check: true },
+    ]);
   });
 
   it("makes one item of two reports sent at the same moment", async () => {
@@ -255,7 +299,7 @@ describe("reporting a comment", () => {
     const service = new ReportsService(db, cache, {
       check: {
         read: async () => {
-          await decided(comment, "keep");
+          await decided(bruno, "keep");
           return { outcome: "refuse", rule: "insult", language: "en" };
         },
       },
@@ -424,25 +468,44 @@ describe("blocking a person", () => {
     });
   });
 
-  it("does not give back the name or picture staff hid", async () => {
+  it("does not give back the name or picture staff hid, until staff show them again", async () => {
     const { ana, bruno } = await three();
+    const grace = await signedIn({ is_admin: true });
+    const picture = "https://example.test/new.png";
+    const seen = async () =>
+      (await ana.call("GET", "/people/blocked")).body.people;
+    const hidden = {
+      id: bruno.id,
+      first_name: null,
+      full_name: null,
+      picture: null,
+      hidden: true,
+    };
+    const shown = {
+      id: bruno.id,
+      first_name: "Bruno",
+      full_name: "Bruno Costa",
+      picture,
+      hidden: false,
+    };
+    await ana.call("POST", `/people/${bruno.id}/reports`, { reason: "name" });
     await ana.call("PUT", `/people/${bruno.id}/block`);
-    await conn()
-      .insertInto("hidden_profiles")
-      .values({ user_id: bruno.id })
-      .execute();
 
-    expect((await ana.call("GET", "/people/blocked")).body).toEqual({
-      people: [
-        {
-          id: bruno.id,
-          first_name: null,
-          full_name: null,
-          picture: null,
-          hidden: true,
-        },
-      ],
-    });
+    await decided(bruno, "hide");
+    await conn()
+      .updateTable("user")
+      .set({ imageSrc: picture })
+      .where("id", "=", bruno.id)
+      .execute();
+    expect(await seen()).toEqual([hidden]);
+
+    await decided(bruno, "no_action");
+    expect(await seen()).toEqual([shown]);
+
+    await decided(bruno, "hide");
+    expect(await seen()).toEqual([hidden]);
+    await grace.call("POST", `/admin/moderation/people/${bruno.id}/show`);
+    expect(await seen()).toEqual([shown]);
   });
 
   it("answers 404 for someone the caller does not read with, and for themselves", async () => {

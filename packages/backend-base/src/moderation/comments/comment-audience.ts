@@ -2,6 +2,7 @@ import type {
   Comments,
   NewComments,
 } from "database/src/models/public/Comments";
+import type { Conn } from "../moderation.db";
 
 export type CommentPlace = Omit<
   NewComments,
@@ -17,11 +18,15 @@ export type CommentPlace = Omit<
 >;
 
 export interface CommentAudience {
-  canWrite(authorId: string, place: CommentPlace): Promise<boolean>;
-  canSee(viewerId: string, comment: Comments): Promise<boolean>;
-  canSeePerson(viewerId: string, personId: string): Promise<boolean>;
-  before(comment: Comments, limit: number): Promise<string[]>;
-  publishedSince(comment: Comments): Promise<Date | null>;
+  canWrite(conn: Conn, authorId: string, place: CommentPlace): Promise<boolean>;
+  canSee(conn: Conn, viewerId: string, comment: Comments): Promise<boolean>;
+  canSeePerson(
+    conn: Conn,
+    viewerId: string,
+    personId: string,
+  ): Promise<boolean>;
+  before(conn: Conn, comment: Comments, limit: number): Promise<string[]>;
+  publishedSince(conn: Conn, comment: Comments): Promise<Date | null>;
 }
 
 const nobody: CommentAudience = {

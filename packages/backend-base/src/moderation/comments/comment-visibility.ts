@@ -34,7 +34,7 @@ export async function seenComment(
     .where("id", "=", commentId)
     .where(visibleTo(viewerId))
     .executeTakeFirst();
-  return comment && (await commentAudience().canSee(viewerId, comment))
+  return comment && (await commentAudience().canSee(conn, viewerId, comment))
     ? comment
     : null;
 }

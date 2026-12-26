@@ -151,13 +151,13 @@ export async function writer() {
 export function conversationOf(...members: { id: string }[]) {
   const inside = new Set(members.map(({ id }) => id));
   const audience: CommentAudience = {
-    canWrite: async (authorId) => inside.has(authorId),
-    canSee: async (viewerId, { author_id }) =>
+    canWrite: async (_conn, authorId) => inside.has(authorId),
+    canSee: async (_conn, viewerId, { author_id }) =>
       inside.has(viewerId) && members.some(({ id }) => id === author_id),
-    canSeePerson: async (viewerId, personId) =>
+    canSeePerson: async (_conn, viewerId, personId) =>
       inside.has(viewerId) && inside.has(personId),
-    before: async ({ id, created_at }, limit) => {
-      const rows = await conn()
+    before: async (held, { id, created_at }, limit) => {
+      const rows = await held
         .selectFrom("comments")
         .select("id")
         .where("author_id", "in", [...members.map((member) => member.id)])
@@ -169,8 +169,8 @@ export function conversationOf(...members: { id: string }[]) {
         .execute();
       return rows.map((row) => row.id).reverse();
     },
-    publishedSince: async ({ author_id, created_at }) => {
-      const later = await conn()
+    publishedSince: async (held, { author_id, created_at }) => {
+      const later = await held
         .selectFrom("comments")
         .select("created_at")
         .where("author_id", "=", author_id)

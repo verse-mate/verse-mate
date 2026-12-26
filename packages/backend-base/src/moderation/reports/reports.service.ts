@@ -1,11 +1,12 @@
 import type { Comments } from "database/src/models/public/Comments";
-import { NotFoundError, ValidationError } from "../../common/errors";
+import { NotFoundError } from "../../common/errors";
 import type { cache, db } from "../../shared/shared.plugin";
 import { type CheckResult, CommentCheck } from "../check/comment-check";
 import { commentAudience } from "../comments/comment-audience";
 import { seenComment } from "../comments/comment-visibility";
 import { lockItem } from "../items/moderation-items";
-import type { Conn } from "../moderation.db";
+import { type Conn, holdPeople } from "../moderation.db";
+import { InvalidRequest } from "../moderation.errors";
 import { type ModerationJobs, moderationJobs } from "../moderation.jobs";
 import { paceOf } from "../moderation.pace";
 import {
@@ -13,6 +14,7 @@ import {
   type CommentReportReason,
   NOTE_MAX_LENGTH,
   type PersonReportReason,
+  WAIT_LIMIT_MS,
 } from "../moderation.rules";
 import { lengthOf, tidy } from "../moderation.text";
 
@@ -21,7 +23,7 @@ const keepPace = paceOf("reports", { max: 20, windowSeconds: 24 * 60 * 60 });
 const noteOf = (text = "") => {
   const note = tidy(text);
   if (lengthOf(note) > NOTE_MAX_LENGTH)
-    throw new ValidationError(
+    throw new InvalidRequest(
       `A note has at most ${NOTE_MAX_LENGTH} characters`,
     );
   return note || null;
@@ -54,9 +56,15 @@ export class ReportsService {
     const comment = await seenComment(this.conn, reporterId, commentId);
     if (!comment || comment.author_id === reporterId) throw noSuchComment();
     await keepPace(this.cache, reporterId);
-    const before = await commentAudience().before(comment, CONTEXT_COMMENTS);
+    const before = await commentAudience().before(
+      this.conn,
+      comment,
+      CONTEXT_COMMENTS,
+    );
 
-    const opened = await this.conn.transaction().execute(async (trx) => {
+    const next = await this.conn.transaction().execute(async (trx) => {
+      if (!(await holdPeople(trx, comment.author_id, reporterId)))
+        throw noSuchComment();
       const held = await trx
         .selectFrom("comments")
         .select("id")
@@ -66,7 +74,7 @@ export class ReportsService {
         .executeTakeFirst();
       if (!held) throw noSuchComment();
       if (await alreadyReported(trx, reporterId, commentId)) return null;
-      const { id, isNew } = await itemOn(trx, comment, before);
+      const { id, isNew, safety } = await itemOn(trx, comment, before);
       await trx
         .insertInto("moderation_reports")
         .values({
@@ -81,12 +89,18 @@ export class ReportsService {
       if (reason === "worried")
         await trx
           .updateTable("moderation_items")
-          .set({ safety: true, urgent: true })
+          .set({
+            safety: true,
+            urgent: true,
+            ...(safety ? {} : { reminded_at: null }),
+          })
           .where("id", "=", id)
           .execute();
-      return isNew ? id : null;
+      if (isNew) return () => this.jobs.checkReport(id);
+      if (reason === "worried" && !safety) return () => this.jobs.tellTeam(id);
+      return null;
     });
-    if (opened) await this.jobs.checkReport(opened);
+    await next?.();
   }
 
   async reportPerson(
@@ -97,7 +111,7 @@ export class ReportsService {
     const note = noteOf(text);
     if (
       reporterId === personId ||
-      !(await commentAudience().canSeePerson(reporterId, personId))
+      !(await commentAudience().canSeePerson(this.conn, reporterId, personId))
     )
       throw noSuchPerson();
     await keepPace(this.cache, reporterId);
@@ -127,19 +141,29 @@ export class ReportsService {
     if (opened) await this.jobs.tellTeam(opened);
   }
 
-  async checkReported(itemId: string): Promise<void> {
+  async checkReported(
+    itemId: string,
+    told = false,
+  ): Promise<"settled" | "still waiting"> {
     const item = await this.conn
       .selectFrom("moderation_items")
-      .select(["body", "context_ids"])
+      .select(["body", "context_ids", "urgent", "opened_at"])
       .where("id", "=", itemId)
       .where("decided_at", "is", null)
       .executeTakeFirst();
-    if (!item) return;
+    if (!item) return "settled";
     const answer = await this.check.read(
       item.body ?? "",
       await this.wordsOf(item.context_ids),
     );
-    if (await this.apply(itemId, answer)) await this.jobs.tellTeam(itemId);
+    const open = await this.apply(itemId, answer);
+    if (!open) return "settled";
+    if (!told || (open.urgent && !item.urgent))
+      await this.jobs.tellTeam(itemId);
+    const waited = Date.now() - item.opened_at.getTime();
+    return answer.outcome === "wait" && waited < WAIT_LIMIT_MS
+      ? "still waiting"
+      : "settled";
   }
 
   private async wordsOf(ids: string[]): Promise<string[]> {
@@ -153,13 +177,17 @@ export class ReportsService {
     return ids.flatMap((id) => words.get(id) ?? []);
   }
 
-  private apply(itemId: string, answer: CheckResult): Promise<boolean> {
+  private apply(
+    itemId: string,
+    answer: CheckResult,
+  ): Promise<{ urgent: boolean } | null> {
     return this.conn.transaction().execute(async (trx) => {
       const { comment, open } = await lockItem(trx, itemId);
-      if (!open) return false;
-      if (answer.outcome === "wait") return true;
+      if (!open) return null;
+      if (answer.outcome === "wait") return { urgent: open.urgent };
       const rule = answer.outcome === "publish" ? null : answer.rule;
       const safety = open.safety || answer.outcome === "help";
+      const urgent = safety || rule === "minors";
       const hide =
         answer.outcome === "refuse" &&
         comment?.state === "published" &&
@@ -169,9 +197,10 @@ export class ReportsService {
         .set({
           rule,
           safety,
-          urgent: safety || rule === "minors",
+          urgent,
           language: answer.language,
-          hidden_by_check: hide,
+          hidden_by_check: hide || open.hidden_by_check,
+          ...(urgent && !open.urgent ? { reminded_at: null } : {}),
         })
         .where("id", "=", itemId)
         .execute();
@@ -181,7 +210,7 @@ export class ReportsService {
           .set({ state: "removed" })
           .where("id", "=", comment.id)
           .execute();
-      return true;
+      return { urgent };
     });
   }
 }
@@ -206,11 +235,11 @@ async function alreadyReported(
 async function itemOn(conn: Conn, comment: Comments, before: string[]) {
   const open = await conn
     .selectFrom("moderation_items")
-    .select("id")
+    .select(["id", "safety"])
     .where("comment_id", "=", comment.id)
     .where("decided_at", "is", null)
     .executeTakeFirst();
-  if (open) return { id: open.id, isNew: false };
+  if (open) return { ...open, isNew: false };
   const { id } = await conn
     .insertInto("moderation_items")
     .values({
@@ -223,7 +252,7 @@ async function itemOn(conn: Conn, comment: Comments, before: string[]) {
     })
     .returning("id")
     .executeTakeFirstOrThrow();
-  return { id, isNew: true };
+  return { id, safety: false, isNew: true };
 }
 
 async function itemAbout(conn: Conn, personId: string) {

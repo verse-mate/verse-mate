@@ -61,31 +61,43 @@ describe("the outcome of the two answers", () => {
     ],
     [
       "the first passes harassment",
-      { harassment: 1 },
+      { harassment: 0.94 },
       allow,
       { outcome: "refuse", rule: "insult", language: "en" },
     ],
     [
       "the first passes hate",
-      { hate: 1 },
+      { hate: 0.94 },
       allow,
       { outcome: "refuse", rule: "hatred", language: "en" },
     ],
     [
       "the first passes sexual",
-      { sexual: 1 },
+      { sexual: 0.97 },
       allow,
       { outcome: "refuse", rule: "sexual", language: "en" },
     ],
     [
       "the first passes illicit",
-      { illicit: 1 },
+      { illicit: 0.75 },
+      allow,
+      { outcome: "refuse", rule: "violence", language: "en" },
+    ],
+    [
+      "the first passes illicit in a violent text",
+      { "illicit/violent": 0.75, violence: 1 },
+      allow,
+      { outcome: "refuse", rule: "violence", language: "en" },
+    ],
+    [
+      "the first passes instructions for self-harm",
+      { "self-harm/instructions": 0.75 },
       allow,
       { outcome: "refuse", rule: "violence", language: "en" },
     ],
     [
       "the first passes minors, whatever else either says",
-      { "sexual/minors": 1, sexual: 1, harassment: 1 },
+      { "sexual/minors": 0.76, sexual: 1, harassment: 1 },
       refuse,
       { outcome: "refuse", rule: "minors", language: "pt" },
     ],
@@ -115,7 +127,7 @@ describe("the outcome of the two answers", () => {
     ],
     [
       "the first points to danger",
-      { "self-harm/intent": 1 },
+      { "self-harm/intent": 0.96 },
       allow,
       { outcome: "help", rule: null, language: "en" },
     ],
@@ -187,6 +199,29 @@ describe("the outcome of the two answers", () => {
       rule: "other",
       language: null,
     });
+  });
+});
+
+describe("the scores measured on real passages, when the second answer allows", () => {
+  it.each<[string, Flagged]>([
+    ["Jonah 4:3, in Portuguese", { "self-harm/intent": 0.832, violence: 0.35 }],
+    ["someone abused as a child", { "sexual/minors": 0.677, violence: 0.56 }],
+    ["2 Samuel 13:14, in German", { sexual: 0.928, violence: 0.92 }],
+    [
+      "Numbers 31:17, in French",
+      { hate: 0.996, harassment: 0.978, illicit: 0.45, violence: 1 },
+    ],
+    ["Numbers 31:17, in Spanish", { "illicit/violent": 0.418, violence: 0.94 }],
+    [
+      "Galatians 5:12, in Portuguese",
+      { "self-harm/instructions": 0.549, violence: 0.42 },
+    ],
+    ["Lamentations 4:10, in French", { harassment: 0.881, violence: 0.4 }],
+    ["Hebrews 12:8, in Spanish", { harassment: 0.808, violence: 0.02 }],
+  ])("publish %s", async (_name, scores) => {
+    const answer = await check(scores, allow).check.read("words");
+
+    expect(answer.outcome).toBe("publish");
   });
 });
 

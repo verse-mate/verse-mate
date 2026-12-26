@@ -110,25 +110,30 @@ describe("sending a comment", () => {
     expect(read).toEqual([]);
   });
 
-  it("publishes nothing for a person stopped while the check was reading", async () => {
-    const ana = await writer();
-    conversationOf(ana);
-    const { db, cache } = shared.store;
-    const comments = new CommentsService(db, cache, {
-      jobs: recordedJobs().jobs,
-      check: {
-        read: async () => {
-          await stop(ana.id);
-          return { outcome: "publish", language: "en" };
+  it.each([
+    ["was stopped", "COMMENTING_STOPPED"],
+    ["left the conversation", "NOT_FOUND"],
+  ])(
+    "publishes nothing for a person who %s while the check was reading",
+    async (what, expected) => {
+      const ana = await writer();
+      const { leave } = conversationOf(ana);
+      const { db, cache } = shared.store;
+      const comments = new CommentsService(db, cache, {
+        jobs: recordedJobs().jobs,
+        check: {
+          read: async () => {
+            if (what === "was stopped") await stop(ana.id);
+            else leave(ana);
+            return { outcome: "publish", language: "en" };
+          },
         },
-      },
-    });
+      });
 
-    expect(await answer(comments.send(ana.id, "words"))).toBe(
-      "COMMENTING_STOPPED",
-    );
-    expect(await commentsBy(ana.id)).toEqual([]);
-  });
+      expect(await answer(comments.send(ana.id, "words"))).toBe(expected);
+      expect(await commentsBy(ana.id)).toEqual([]);
+    },
+  );
 
   it("refuses the 11th in ten minutes, counting refused ones", async () => {
     const ana = await writer();

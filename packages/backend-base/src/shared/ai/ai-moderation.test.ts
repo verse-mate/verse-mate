@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { CommentCheck } from "../../moderation/check/comment-check";
 import { AI_MODERATION_CATEGORIES } from "./ai-provider.interface";
 import { OpenAiProvider } from "./openai.provider";
 import { StubAiProvider } from "./stub.provider";
@@ -99,22 +100,14 @@ describe("OpenAiProvider chatComplete with a caller's limit", () => {
   });
 });
 
-describe("StubAiProvider moderate", () => {
-  it.each([...AI_MODERATION_CATEGORIES])(
-    "scores %s when the text names it, and nothing else",
-    async (category) => {
-      const answer = await new StubAiProvider().moderate({
-        text: `a comment with [${category}]`,
-      });
+it("lets a whole comment check run on the stub", async () => {
+  const check = new CommentCheck(() => new StubAiProvider());
 
-      expect(answer).toEqual(
-        Object.fromEntries(
-          AI_MODERATION_CATEGORIES.map((name) => [
-            name,
-            name === category ? 1 : 0,
-          ]),
-        ) as typeof answer,
-      );
-    },
-  );
+  expect(await check.read("This verse carried me")).toMatchObject({
+    outcome: "publish",
+  });
+  expect(await check.read("words [harassment]")).toMatchObject({
+    outcome: "refuse",
+    rule: "insult",
+  });
 });
