@@ -18,10 +18,10 @@ import {
   REFRESH_TOKEN_COOKIE,
   SSO_ERROR_MESSAGES,
   SSO_VERIFIER_KEY,
+  addressAfterSignIn,
   clearAuthTokens,
   completeSSOCallback,
   getSSOErrorMessage,
-  getSSORedirectDestination,
   handleSSOCallback,
   parseSSOCallbackParams,
   setupPostLoginBehavior,
@@ -313,18 +313,18 @@ describe("SSO Callback Utilities", () => {
     });
   });
 
-  describe("getSSORedirectDestination", () => {
+  describe("addressAfterSignIn", () => {
     it("should return saved redirect location and clear it", () => {
       mockLocalStorage.redirectTo = "/bible?bookId=1&verseId=1";
 
-      const destination = getSSORedirectDestination();
+      const destination = addressAfterSignIn();
 
       expect(destination).toBe("/bible?bookId=1&verseId=1");
       expect(mockLocalStorage.redirectTo).toBeUndefined();
     });
 
     it("should return root when no saved redirect", () => {
-      const destination = getSSORedirectDestination();
+      const destination = addressAfterSignIn();
       expect(destination).toBe("/");
     });
   });

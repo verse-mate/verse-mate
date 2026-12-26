@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useEffect } from "react";
+import { signInAddressFromHere } from "../../auth/return-address";
 import { userSession } from "../../hooks/userSession";
 
 interface AdminGuardProps {
@@ -14,7 +15,7 @@ export const AdminGuard = ({ children }: AdminGuardProps) => {
 
   useEffect(() => {
     if (!loading && (!session || !session.is_admin)) {
-      router.push("/");
+      router.replace(signInAddressFromHere());
     }
   }, [session, loading, router]);
 

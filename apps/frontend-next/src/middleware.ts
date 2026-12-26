@@ -1,9 +1,13 @@
+import {
+  ADMIN_HOME,
+  LOGIN_PATH,
+  RETURN_ADDRESS_PARAM,
+  returnAddress,
+  signInAddress,
+} from "frontend-base/src/auth/return-address";
 import { type NextRequest, NextResponse } from "next/server";
 import { ACCESS_TOKEN_COOKIE } from "./lib/utils";
 
-const LOGIN_PATH = "/login";
-const ADMIN_HOME = "/admin";
-const _ADMIN_REQUIRED_REDIRECT = `${LOGIN_PATH}?error=admin_required`;
 // Admin app — never cache HTML at the CDN. Overrides the default
 // s-maxage=31536000 that OpenNext applies to statically prerendered routes.
 const NO_STORE = "private, no-store";
@@ -23,20 +27,29 @@ function isPublicPath(pathname: string): boolean {
   return pathname === LOGIN_PATH || isCallbackPath(pathname);
 }
 
+function redirectTo(request: NextRequest, address: string): NextResponse {
+  return withNoStore(
+    NextResponse.redirect(new URL(address, request.nextUrl.href)),
+  );
+}
+
+function openedAddress({ nextUrl }: NextRequest): string {
+  return nextUrl.pathname === LOGIN_PATH
+    ? returnAddress(nextUrl.searchParams.get(RETURN_ADDRESS_PARAM))
+    : `${nextUrl.pathname}${nextUrl.search}`;
+}
+
 function redirectToLogin(request: NextRequest): NextResponse {
-  const url = request.nextUrl.clone();
-  url.pathname = LOGIN_PATH;
-  url.search = "";
-  return withNoStore(NextResponse.redirect(url));
+  return redirectTo(request, signInAddress(openedAddress(request)));
 }
 
 function redirectAdminRequired(request: NextRequest): NextResponse {
-  const url = request.nextUrl.clone();
-  url.pathname = LOGIN_PATH;
-  url.search = "?error=admin_required";
-  const response = NextResponse.redirect(url);
+  const response = redirectTo(
+    request,
+    signInAddress(openedAddress(request), { error: "admin_required" }),
+  );
   response.cookies.delete(ACCESS_TOKEN_COOKIE);
-  return withNoStore(response);
+  return response;
 }
 
 async function fetchIsAdmin(accessToken: string): Promise<boolean | null> {
@@ -66,10 +79,7 @@ export async function middleware(request: NextRequest) {
     if (path === LOGIN_PATH && accessToken) {
       const isAdmin = await fetchIsAdmin(accessToken);
       if (isAdmin === true) {
-        const url = request.nextUrl.clone();
-        url.pathname = ADMIN_HOME;
-        url.search = "";
-        return withNoStore(NextResponse.redirect(url));
+        return redirectTo(request, openedAddress(request));
       }
       if (isAdmin === false) {
         return redirectAdminRequired(request);
@@ -97,10 +107,7 @@ export async function middleware(request: NextRequest) {
   }
 
   if (path === "/") {
-    const url = request.nextUrl.clone();
-    url.pathname = ADMIN_HOME;
-    url.search = "";
-    return withNoStore(NextResponse.redirect(url));
+    return redirectTo(request, ADMIN_HOME);
   }
 
   return withNoStore(NextResponse.next());

@@ -14,6 +14,7 @@ import {
 import { useStore } from "../../utils/use-store";
 import { OrDivider, SSOButtons } from "../SSOButtons";
 import { startSSOSignIn } from "../lib";
+import { RETURN_ADDRESS_PARAM, keepReturnAddress } from "../return-address";
 import sharedStyles from "../sharedStyles.module.css";
 import { useSignInForm } from "./useSignInForm";
 
@@ -46,6 +47,12 @@ export function SignIn({ onSwitch, mode = "end_user" }: SignInProps) {
   useEffect(() => {
     emailInputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const query = new URLSearchParams(window.location.search);
+    keepReturnAddress(query.get(RETURN_ADDRESS_PARAM));
+  }, [isAdmin]);
 
   // Capture URL parameters on mount and store them for post-login redirect
   useEffect(() => {

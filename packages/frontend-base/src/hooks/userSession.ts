@@ -2,6 +2,7 @@ import { api } from "backend-api";
 import { parseCookies } from "nookies";
 import { useCallback, useEffect, useState } from "react";
 import { ACCESS_TOKEN_COOKIE } from "../auth/lib";
+import { signInAddressFromHere } from "../auth/return-address";
 import { deleteCookie } from "../utils/auth-utils";
 import type { UserSession } from "./session";
 
@@ -49,7 +50,9 @@ export const userSession = () => {
               // Only redirect if we REALLY failed (meaning refresh also failed/didn't happen)
               // But wait, if refresh succeeded inside api.auth.session.get (via eden),
               // we wouldn't be in this catch block unless the *retried* request also failed.
-              Promise.resolve().then(() => window.location.replace("/login"));
+              Promise.resolve().then(() =>
+                window.location.replace(signInAddressFromHere()),
+              );
             }
           } catch {}
           setSession(null);
