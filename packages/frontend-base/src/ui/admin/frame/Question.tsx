@@ -9,6 +9,7 @@ export interface QuestionProps {
   onClose: () => void;
   answers: ReactNode;
   stacked?: boolean;
+  saving?: boolean;
   children: ReactNode;
 }
 
@@ -20,6 +21,7 @@ export function Question({
   onClose,
   answers,
   stacked,
+  saving,
   children,
 }: QuestionProps) {
   const opener = useRef(document.activeElement);
@@ -29,7 +31,7 @@ export function Question({
     <Dialog
       open
       maxWidth="400px"
-      onOpenChange={onClose}
+      onOpenChange={() => saving || onClose()}
       contentProps={{
         "aria-describedby": undefined,
         onOpenAutoFocus: (event) => {

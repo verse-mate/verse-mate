@@ -1,108 +1,88 @@
-.container {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  max-width: 960px;
-}
-
-.message {
-  padding: 0.625rem 0.75rem;
-  border-radius: 6px;
-  font-size: 0.875rem;
-}
-
-.messageSuccess {
-  background: #e6f4ea;
-  color: #1e7e34;
-}
-
-.messageError {
-  background: #fdecea;
-  color: #b71c1c;
-}
-
 .flag {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  padding: 1rem;
-  border: 1px solid var(--color-border, #ccc);
-  border-radius: 8px;
+  gap: 16px;
+  padding: 24px 0 32px;
 }
 
-.flagHeader {
+.flag:first-child {
+  padding-top: 0;
+}
+
+.flag + .flag {
+  border-top: 1px solid var(--admin-line);
+}
+
+.flag h2 {
+  color: var(--admin-ink);
+  font-size: var(--admin-heading);
+  line-height: var(--admin-heading-line);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.flag > h2 + p {
+  margin-top: -12px;
+}
+
+.flag h3 {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: center;
-  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 8px;
+  color: var(--admin-ink);
+  font-size: var(--admin-body);
+  line-height: var(--admin-body-line);
+  font-weight: 600;
 }
 
-.key {
-  font-weight: 700;
-  font-family: monospace;
+.flag h3 span {
+  color: var(--admin-ink-2);
+  font-size: var(--admin-label);
+  font-weight: 400;
 }
 
 .unused {
-  font-size: 0.75rem;
-  padding: 0.125rem 0.5rem;
-  border-radius: 999px;
-  background: #fff3cd;
-  color: #7a5b00;
-}
-
-.row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.input {
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--color-border, #ccc);
-  border-radius: 6px;
-  font: inherit;
-  box-sizing: border-box;
+.rollout {
+  flex: 0 0 120px;
 }
 
-.wide {
-  flex: 1;
-  min-width: 14rem;
-}
-
-.rolloutInput {
-  width: 5rem;
-}
-
-.meta {
-  font-size: 0.8125rem;
-  color: var(--color-text-secondary, #777);
+.rollout p {
+  width: max-content;
 }
 
 .pins {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
 }
 
-.pin {
+.pins li {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
   align-items: center;
-  justify-content: space-between;
-  padding: 0.5rem 0.625rem;
-  border: 1px solid var(--color-border, #eee);
-  border-radius: 6px;
+  gap: 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--admin-line);
 }
 
-.pinOn {
-  color: #1e7e34;
-  font-weight: 600;
+.pins button {
+  align-self: center;
 }
 
-.pinOff {
-  color: #b71c1c;
-  font-weight: 600;
+.facts {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .rollout p {
+    width: auto;
+  }
 }

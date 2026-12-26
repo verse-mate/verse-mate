@@ -10,7 +10,6 @@ const STILL_TO_MOVE = [
   "DailyVerses",
   "ExplanationRegeneration",
   "Explanations",
-  "FeatureFlags",
   "Notifications",
   "Playground",
   "PromptManagement",

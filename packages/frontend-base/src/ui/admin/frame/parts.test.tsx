@@ -5,6 +5,7 @@ const { AdminButton } = await import("./AdminButton");
 const { Field } = await import("./Field");
 const { Listing } = await import("./Listing");
 const { Outcome, useOutcome } = await import("./Outcome");
+const { Question } = await import("./Question");
 
 const announced = (role: "alert" | "status") =>
   screen
@@ -224,5 +225,30 @@ describe("a field", () => {
       "That is not a link to the app.",
     ]);
     expect(field.getAttribute("aria-invalid")).toBe("true");
+  });
+});
+
+describe("a question", () => {
+  it("can be left with Escape, but not while its answer is being saved", async () => {
+    newTab().open("/admin/feature-flags");
+    const close = mock(() => {});
+    const question = (saving: boolean) => (
+      <Question
+        title="Lower it?"
+        saving={saving}
+        onClose={close}
+        answers={null}
+      >
+        <p>Some accounts lose it.</p>
+      </Question>
+    );
+    const { rerender } = render(question(true));
+
+    await userEvent.keyboard("{Escape}");
+    expect(close).not.toHaveBeenCalled();
+
+    rerender(question(false));
+    await userEvent.keyboard("{Escape}");
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

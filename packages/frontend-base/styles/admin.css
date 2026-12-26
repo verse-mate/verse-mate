@@ -76,6 +76,10 @@ body:has([data-admin]) {
   outline-offset: 2px;
 }
 
+:where(body:has([data-admin])) [tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 :where(body:has([data-admin])) :where(p, ul, ol, dl, li, dt, dd, blockquote) {
   margin: 0;
   max-inline-size: none;
