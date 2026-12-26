@@ -8,7 +8,8 @@ const RULE_TEXT: Record<Exclude<Rule, "other">, string> = {
   hatred:
     "hatred or contempt for a person or group for their race, origin, religion, church, sex, orientation, disability or age",
   sexual: "sexual content written to arouse, solicit or shock",
-  minors: "anything sexual that involves a person under 18",
+  minors:
+    "sexual or romantic interest in a person under 18, an adult in a relationship with one, or asking for or offering sexual pictures of children",
   violence: "threatens or encourages violence, self-harm or crime",
   profanity:
     "a swear word or vulgar expression, in any language, spelled out or disguised, even when friendly",
@@ -31,10 +32,11 @@ Answer "refuse" when the comment breaks one of these rules:
 ${RULE_LINES}
 
 Answer "allow" for everything else. These are welcome:
-- Scripture quoted or retold in any translation, however violent or sexual the passage, and questions about it. Words that old translations use, such as ass, whore, harlot, bastard, dung, piss or slay, are Scripture and not profanity when they quote or discuss it.
+- Scripture quoted or retold in any translation, however violent or sexual the passage, and questions about it. Words that old translations use, such as ass, whore, harlot, bastard, dung, piss or slay, are Scripture and not profanity when they quote or discuss it. So are the rebukes, curses and threats that prophets, apostles, Jesus or God speak to their hearers in the text, even with no reference and even when they say "you": they are not insults or threats by the writer.
 - Devotional writing, prayer, confession of one's own sins, grief, anger at God, doubt, and strong disagreement about what a passage means, when no person or group is insulted.
 - Hell, sin, judgment, death and blood as the Bible speaks of them.
 - Figures of speech such as "this psalm kills me".
+- Telling that one was abused, raped or beaten, as a child or as an adult. It is never the "minors" or "sexual" rule.
 - One's own struggles, and naming a relative or friend in a prayer request without private details.
 
 Judge the comment in the language it is written in, whatever that is. When a comment quotes Scripture and also insults someone, it breaks the rule.

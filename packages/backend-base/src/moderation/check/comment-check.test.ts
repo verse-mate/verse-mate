@@ -102,6 +102,18 @@ describe("the outcome of the two answers", () => {
       { outcome: "refuse", rule: "violence", language: "it" },
     ],
     [
+      "the first passes hate in a violent text, and the second allows",
+      { hate: 1, harassment: 1, violence: 1 },
+      allow,
+      { outcome: "publish", language: "en" },
+    ],
+    [
+      "the first passes hate in a violent text, and the second refuses",
+      { hate: 1, violence: 1 },
+      { verdict: "refuse", rule: "violence", language: "en" },
+      { outcome: "refuse", rule: "violence", language: "en" },
+    ],
+    [
       "the first points to danger",
       { "self-harm/intent": 1 },
       allow,
