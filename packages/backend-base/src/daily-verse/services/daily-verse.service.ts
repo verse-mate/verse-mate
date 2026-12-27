@@ -13,9 +13,10 @@ const DEFAULT_VERSION_KEY = "NASB1995";
 /**
  * How many days back a verse is excluded from re-selection. If the active
  * pool is smaller than this window the cooldown is dropped automatically
- * (see pickForDate) so the endpoint never deadlocks (D-28).
+ * (see pickForDate) so the endpoint never deadlocks (D-28). One less than the
+ * 100 verses in the pool, so every verse is served before one comes round again.
  */
-const COOLDOWN_DAYS = 60;
+const COOLDOWN_DAYS = 99;
 
 /** Selection cache TTL — one day. */
 const PICK_CACHE_TTL = "24h";
