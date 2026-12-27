@@ -30,7 +30,11 @@ export interface SSOConfig {
   backendUrl: string;
   frontendUrl: string;
   googleClientId: string;
-  appleClientId: string;
+  appleWebClientId: string;
+}
+
+export function appleWebClientId(): string {
+  return process.env.APPLE_WEB_CLIENT_ID || process.env.APPLE_CLIENT_ID || "";
 }
 
 /**
@@ -42,8 +46,12 @@ export function getSSOConfig(): SSOConfig {
     backendUrl: process.env.BACKEND_URL ?? "http://localhost:3001",
     frontendUrl: process.env.FRONTEND_URL ?? "http://localhost:3000",
     googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
-    appleClientId: process.env.APPLE_CLIENT_ID ?? "",
+    appleWebClientId: appleWebClientId(),
   };
+}
+
+export function appleRedirectUri(): string {
+  return `${getSSOConfig().backendUrl}/auth/sso/apple/callback`;
 }
 
 /**
@@ -75,8 +83,8 @@ export function buildGoogleOAuthUrl(state: string): string {
 export function buildAppleOAuthUrl(state: string): string {
   const config = getSSOConfig();
   const params = new URLSearchParams({
-    client_id: config.appleClientId,
-    redirect_uri: `${config.backendUrl}/auth/sso/apple/callback`,
+    client_id: config.appleWebClientId,
+    redirect_uri: appleRedirectUri(),
     response_type: "code",
     scope: "name email",
     response_mode: "form_post", // Apple uses form_post by default
