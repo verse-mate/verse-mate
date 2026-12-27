@@ -92,7 +92,7 @@ export const topicsIn = ({ id, text, problem }: Answer): Answer[] => {
   const found = jsonIn(text);
   return Array.isArray(found)
     ? found.map((topic) => ({
-        id: topic?.name || "A topic",
+        id: String(topic?.name || "A topic"),
         text: JSON.stringify(topic),
       }))
     : [{ id, problem: "what was written is not a list of topics." }];

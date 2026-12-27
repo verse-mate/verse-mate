@@ -1579,9 +1579,15 @@ export class BatchOperationService {
 
     const batchJob = await this.storeStatus(batchId, batchStatus);
     const { outputFileId, errorFileId } = batchStatus;
+    if (!batchJob || batchJob.explanations_processed) return batchStatus;
     if (
-      batchJob &&
-      !batchJob.explanations_processed &&
+      batchJob.status === "cancelled" ||
+      (batchJob.status === "failed" && !outputFileId && !errorFileId)
+    ) {
+      await this.setByOpenaiId(batchId, { explanations_processed: true });
+      return batchStatus;
+    }
+    if (
       WORTH_SAVING.includes(batchJob.status) &&
       (outputFileId || errorFileId)
     ) {

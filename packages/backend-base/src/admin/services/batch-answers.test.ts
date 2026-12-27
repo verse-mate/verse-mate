@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { joinParts, readAnswers } from "./batch-answers";
+import { joinParts, readAnswers, topicsIn } from "./batch-answers";
 import { readBookOutput } from "./book-output";
 
 const line = (custom_id: string, body: object) =>
@@ -53,6 +53,19 @@ describe("reading what a batch wrote", () => {
         id: "translate|John|1|byline|pt|9",
         problem: "only 1 of 2 parts were written.",
       },
+    ]);
+  });
+
+  it("names a found topic even when its name is not a text", () => {
+    const topics = topicsIn({
+      id: "discover",
+      text: JSON.stringify([{ name: 7 }, { name: { en: "Hope" } }, "Grace"]),
+    });
+
+    expect(topics.map(({ id }) => typeof id)).toEqual([
+      "string",
+      "string",
+      "string",
     ]);
   });
 });

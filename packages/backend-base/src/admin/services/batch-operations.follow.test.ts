@@ -552,6 +552,26 @@ describe("saving what a finished batch wrote", () => {
     expect(asked).toEqual(["follow-one"]);
   });
 
+  it("is not asked about again once it ended with nothing to save", async () => {
+    const parent = await aWholeBible("follow-one", "follow-two");
+    const asked: string[] = [];
+    const service = serviceWith({
+      batchesRetrieve: async (id) => {
+        asked.push(id);
+        return {
+          id,
+          status: id === "follow-one" ? "cancelled" : "failed",
+        } as any;
+      },
+    });
+
+    await service.monitorBibleBatch(parent);
+    await service.monitorBibleBatch(parent);
+
+    expect(asked.sort()).toEqual(["follow-one", "follow-two"]);
+    expect(await statusesIn(parent)).toEqual(["cancelled", "failed"]);
+  });
+
   it("is not followed again when it holds others and all of them are saved", async () => {
     const over = await aBatch({
       batch_type: "bible",
