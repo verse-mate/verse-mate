@@ -1,6 +1,7 @@
 import { bibleVersions } from "../../../utils/bible-versions";
 import { testaments } from "../../../utils/testaments";
 import { EXPLANATIONS, type Prompt } from "../PromptManagement/promptsAdminApi";
+import { languageOf } from "../frame/CodeField";
 import { chaptersOf } from "../frame/chapters";
 import type { Shown, Trial } from "./playgroundAdminApi";
 
@@ -28,6 +29,7 @@ export interface Setup {
   effort: string;
   maxOutputTokens: string;
   sendChapterContext: boolean;
+  translateTo: string;
   drafts: Record<string, string>;
 }
 
@@ -46,13 +48,27 @@ const readKept = () => {
 
 const draftsBeforeEachPromptHadItsOwn = (kept: any) => ({
   [`system ${kept.selectedSystemPrompt}`]: kept.editableSystemPrompt ?? "",
-  [`user ${kept.selectedUserPrompt}`]: kept.editableUserPrompt ?? "",
+  [`user ${kept.selectedUserPrompt}`]:
+    kept.selectedPromptType === "translate"
+      ? ""
+      : kept.editableUserPrompt ?? "",
 });
 
-const writtenIn = (drafts: Record<string, string>) =>
-  Object.fromEntries(Object.entries(drafts).filter(([, text]) => text));
+const lines = (text: string) => text.replace(/\r\n/g, "\n");
 
-export function keptSetup(): Setup {
+const isSame = (one: string, other: string) =>
+  lines(one).trim() === lines(other).trim();
+
+const changedIn = (drafts: Record<string, string>, prompts: Prompt[]) => {
+  const saved = new Map(prompts.map((prompt) => [idOf(prompt), prompt.text]));
+  return Object.fromEntries(
+    Object.entries(drafts).filter(
+      ([key, text]) => text && !isSame(text, saved.get(key) ?? ""),
+    ),
+  );
+};
+
+export function keptSetup(prompts: Prompt[]): Setup {
   const kept = readKept();
   const bookName =
     testaments.find(({ n }) => n === kept.bookName)?.n ?? "Hebrews";
@@ -67,7 +83,11 @@ export function keptSetup(): Setup {
     effort: oneOf(EFFORTS, kept.effort, "medium"),
     maxOutputTokens: String(kept.maxOutputTokens || 50000),
     sendChapterContext: kept.sendChapterContext === true,
-    drafts: writtenIn(kept.drafts ?? draftsBeforeEachPromptHadItsOwn(kept)),
+    translateTo: String(kept.translateTo ?? ""),
+    drafts: changedIn(
+      kept.drafts ?? draftsBeforeEachPromptHadItsOwn(kept),
+      prompts,
+    ),
   };
 }
 
@@ -76,8 +96,6 @@ export function keep(setup: Setup) {
     localStorage.setItem(KEPT_AT, JSON.stringify(setup));
   } catch {}
 }
-
-const lines = (text: string) => text.replace(/\r\n/g, "\n");
 
 export interface Written {
   key: string;
@@ -96,7 +114,7 @@ const writtenOver = (
     key,
     saved,
     text,
-    changed: lines(text).trim() !== lines(saved).trim(),
+    changed: !isSame(text, saved),
   };
 };
 
@@ -168,7 +186,11 @@ export const isWholeNumber = (text: string) => /^0*[1-9]\d*$/.test(text.trim());
 
 export const trialOf = (
   setup: Setup,
-  { system, template }: Pick<ReturnType<typeof benchOf>, "system" | "template">,
+  {
+    system,
+    template,
+    translates,
+  }: Pick<ReturnType<typeof benchOf>, "system" | "template" | "translates">,
   systemText: string,
   userText: string,
 ): Trial => ({
@@ -182,4 +204,10 @@ export const trialOf = (
   effort: setup.effort,
   send_chapter_context: setup.sendChapterContext,
   max_output_tokens: Number(setup.maxOutputTokens),
+  ...(translates
+    ? {
+        target_language_code: languageOf(setup.translateTo)?.code,
+        explanation_type: template.type,
+      }
+    : {}),
 });

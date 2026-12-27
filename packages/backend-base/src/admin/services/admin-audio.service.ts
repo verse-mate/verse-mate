@@ -25,6 +25,7 @@ export interface AdminAudioRow {
   chapter_number: number;
   explanation_type: string;
   language_code: string;
+  audio_language: string | null;
   voice: string | null;
   duration_seconds: number | null;
   generated_at: string | null;
@@ -54,10 +55,13 @@ export interface BulkRegenerateInput {
     type?: ExplanationTypeEnum;
     versionKey?: string;
     languageCode?: string;
+    isStale?: boolean;
   };
   voice?: string;
   language?: string;
 }
+
+const AT_ONCE = 100;
 
 /**
  * TASK-006 admin surface for the audio feature. Lives inside the admin
@@ -77,62 +81,138 @@ export class AdminAudioService {
   async bulkRegenerate(
     input: BulkRegenerateInput,
   ): Promise<{ batch_id: string; job_count: number }> {
-    const ids = await this.resolveExplanationIds(input);
     const batch_id = `audio-regen-${randomUUID()}`;
-
-    if (ids.length === 0) {
-      return { batch_id, job_count: 0 };
-    }
-
-    // Resolve the target voice + language per explanation. If the caller
-    // specified voice/language, use those for every job. Otherwise each
-    // explanation's language_code wins and voice defaults to the env.
-    const explanations = await this.db
-      .getOrCreateConnection()
-      .selectFrom("explanations")
-      .select(["explanation_id", "language_code", "is_active"])
-      .where("explanation_id", "in", ids)
-      .execute();
-
-    const jobs = explanations.map((explanation) => {
-      if (!explanation.is_active) {
-        throw new ValidationError(
-          `Explanation ${explanation.explanation_id} was replaced by a newer version`,
-        );
-      }
-      const data: AudioGenerationJobData = {
-        explanation_id: explanation.explanation_id,
-        voice: input.voice ?? DEFAULT_VOICE_EN,
-        language_code: input.language ?? explanation.language_code,
-      };
-      if (!isProductVariant(explanation.language_code, data)) {
-        throw new ValidationError(
-          `Explanation ${explanation.explanation_id} has no audio in this voice and language`,
-        );
-      }
-      return data;
-    });
+    const jobs = await this.jobsFor(input);
 
     let queued = 0;
-    for (const data of jobs) {
-      const jobId = audioGenerationJobId(data);
-      const existing = await this.queue.getJob(jobId);
-      const finished =
-        existing &&
-        ((await existing.isCompleted()) || (await existing.isFailed()));
-      if (finished) {
-        await existing.remove();
-      }
-      if (!existing || finished) {
-        await this.queue.add(AUDIO_GENERATION_QUEUE, data, {
-          jobId,
-          removeOnComplete: { count: 100 },
-          removeOnFail: 50,
-        });
-        queued += 1;
-      }
+    for (let i = 0; i < jobs.length; i += AT_ONCE) {
+      const fresh = await this.withoutTheOnesOnTheirWay(
+        jobs.slice(i, i + AT_ONCE),
+      );
+      await this.queue.addBulk(
+        fresh.map((data) => ({
+          name: AUDIO_GENERATION_QUEUE,
+          data,
+          opts: {
+            jobId: audioGenerationJobId(data),
+            removeOnComplete: { count: 100 },
+            removeOnFail: 50,
+          },
+        })),
+      );
+      queued += fresh.length;
     }
     return { batch_id, job_count: queued };
+  }
+
+  private async withoutTheOnesOnTheirWay(jobs: AudioGenerationJobData[]) {
+    const waiting = await Promise.all(
+      jobs.map(async (data) => {
+        const existing = await this.queue.getJob(audioGenerationJobId(data));
+        if (!existing) return false;
+        const finished =
+          (await existing.isCompleted()) || (await existing.isFailed());
+        if (finished) await existing.remove();
+        return !finished;
+      }),
+    );
+    return jobs.filter((_, index) => !waiting[index]);
+  }
+
+  private async jobsFor({
+    explanationIds,
+    filters = {},
+    voice,
+    language,
+  }: BulkRegenerateInput) {
+    const chosen = explanationIds?.length ? explanationIds : undefined;
+    const selected = await this.selection({
+      ids: chosen,
+      language: filters.languageCode,
+      bookId: filters.bookId,
+      chapterNumber: filters.chapterNumber,
+      type: filters.type,
+      isStale: filters.isStale,
+    })
+      .select([
+        "e.explanation_id",
+        "e.language_code",
+        "e.is_active",
+        "a.voice",
+        "a.language_code as audio_language",
+      ])
+      .execute();
+
+    const jobs = new Map<string, AudioGenerationJobData>();
+    for (const row of selected) {
+      if (!row.is_active)
+        throw new ValidationError(
+          `Explanation ${row.explanation_id} was replaced by a newer version`,
+        );
+      const made = row.voice &&
+        row.audio_language && {
+          voice: row.voice,
+          language_code: row.audio_language,
+        };
+      const variant =
+        made && isProductVariant(row.language_code, made)
+          ? made
+          : { voice: DEFAULT_VOICE_EN, language_code: row.language_code };
+      const data: AudioGenerationJobData = {
+        explanation_id: row.explanation_id,
+        voice: voice ?? variant.voice,
+        language_code: language ?? variant.language_code,
+      };
+      if (!isProductVariant(row.language_code, data))
+        throw new ValidationError(
+          `Explanation ${row.explanation_id} has no audio in this voice and language`,
+        );
+      jobs.set(audioGenerationJobId(data), data);
+    }
+    return [...jobs.values()];
+  }
+
+  private selection({
+    ids,
+    language,
+    voice,
+    isStale,
+    bookId,
+    chapterId,
+    chapterNumber,
+    type,
+  }: {
+    ids?: number[];
+    language?: string;
+    voice?: string;
+    isStale?: boolean;
+    bookId?: number;
+    chapterId?: number;
+    chapterNumber?: number;
+    type?: ExplanationTypeEnum;
+  }) {
+    let query = this.db
+      .getOrCreateConnection()
+      .selectFrom("explanations as e")
+      .innerJoin("chapters as c", "e.chapter_id", "c.chapter_id")
+      .leftJoin(
+        "explanation_audios as a",
+        "a.explanation_id",
+        "e.explanation_id",
+      );
+
+    query = ids
+      ? query.where("e.explanation_id", "in", [...new Set(ids)])
+      : query.where("e.is_active", "=", true);
+    if (language) query = query.where("e.language_code", "=", language);
+    if (type) query = query.where("e.type", "=", type);
+    if (bookId) query = query.where("c.book_id", "=", bookId);
+    if (chapterId) query = query.where("c.chapter_id", "=", chapterId);
+    if (chapterNumber !== undefined)
+      query = query.where("c.chapter_number", "=", chapterNumber);
+    if (voice) query = query.where("a.voice", "=", voice);
+    if (isStale !== undefined) query = query.where("a.is_stale", "=", isStale);
+    return query;
   }
 
   async listAudios(
@@ -141,25 +221,7 @@ export class AdminAudioService {
     const limit = Math.max(1, Math.min(filters.limit ?? 50, 200));
     const offset = Math.max(0, filters.offset ?? 0);
 
-    let query = this.db
-      .getOrCreateConnection()
-      .selectFrom("explanations as e")
-      .innerJoin("chapters as c", "e.chapter_id", "c.chapter_id")
-      .leftJoin(
-        (eb) => eb.selectFrom("explanation_audios").selectAll().as("a"),
-        (join) => join.onRef("a.explanation_id", "=", "e.explanation_id"),
-      )
-      .where("e.is_active", "=", true);
-
-    if (filters.language)
-      query = query.where("e.language_code", "=", filters.language);
-    if (filters.type) query = query.where("e.type", "=", filters.type);
-    if (filters.chapterId)
-      query = query.where("c.chapter_id", "=", filters.chapterId);
-    if (filters.voice) query = query.where("a.voice", "=", filters.voice);
-    if (filters.isStale !== undefined) {
-      query = query.where("a.is_stale", "=", filters.isStale);
-    }
+    const query = this.selection(filters);
 
     const total = Number(
       (
@@ -178,6 +240,7 @@ export class AdminAudioService {
         "c.chapter_number",
         "e.type as explanation_type",
         "e.language_code",
+        "a.language_code as audio_language",
         "a.voice",
         "a.duration_seconds",
         "a.generated_at",
@@ -191,6 +254,8 @@ export class AdminAudioService {
       .orderBy("c.chapter_number")
       .orderBy("e.type")
       .orderBy("e.language_code")
+      .orderBy("e.explanation_id")
+      .orderBy("a.audio_id")
       .limit(limit)
       .offset(offset)
       .execute();
@@ -204,6 +269,7 @@ export class AdminAudioService {
         chapter_number: r.chapter_number,
         explanation_type: String(r.explanation_type),
         language_code: r.language_code,
+        audio_language: r.audio_language,
         voice: r.voice,
         duration_seconds:
           r.duration_seconds === null ? null : Number(r.duration_seconds),
@@ -234,6 +300,7 @@ export class AdminAudioService {
         "c.chapter_number",
         "e.type as explanation_type",
         "e.language_code",
+        "a.language_code as audio_language",
         "a.voice",
         "a.duration_seconds",
         "a.generated_at",
@@ -258,6 +325,7 @@ export class AdminAudioService {
       chapter_number: row.chapter_number,
       explanation_type: String(row.explanation_type),
       language_code: row.language_code,
+      audio_language: row.audio_language,
       voice: row.voice,
       duration_seconds:
         row.duration_seconds === null ? null : Number(row.duration_seconds),
@@ -297,31 +365,5 @@ export class AdminAudioService {
     return "current";
     // "failed" is reserved for a future state emitted by the worker when
     // the job's failed state is surfaced to the admin table.
-  }
-
-  private async resolveExplanationIds(
-    input: BulkRegenerateInput,
-  ): Promise<number[]> {
-    if (input.explanationIds && input.explanationIds.length > 0) {
-      return [...new Set(input.explanationIds)];
-    }
-
-    const filters = input.filters ?? {};
-    let query = this.db
-      .getOrCreateConnection()
-      .selectFrom("explanations as e")
-      .innerJoin("chapters as c", "e.chapter_id", "c.chapter_id")
-      .where("e.is_active", "=", true)
-      .select("e.explanation_id");
-
-    if (filters.bookId) query = query.where("c.book_id", "=", filters.bookId);
-    if (filters.chapterNumber !== undefined)
-      query = query.where("c.chapter_number", "=", filters.chapterNumber);
-    if (filters.type) query = query.where("e.type", "=", filters.type);
-    if (filters.languageCode)
-      query = query.where("e.language_code", "=", filters.languageCode);
-
-    const rows = await query.execute();
-    return rows.map((r) => r.explanation_id);
   }
 }

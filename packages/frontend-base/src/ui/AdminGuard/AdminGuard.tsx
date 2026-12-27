@@ -1,4 +1,5 @@
 "use client";
+import { whenAccessIsLost } from "backend-api";
 import type { ReactNode } from "react";
 import { createContext, useContext, useEffect } from "react";
 import { signInAddressFromHere } from "../../auth/return-address";
@@ -9,12 +10,18 @@ const StaffContext = createContext<UserSession | null>(null);
 
 export const useStaff = () => useContext(StaffContext);
 
+const theGuardSendsThemToSignIn = () => {};
+
 interface AdminGuardProps {
   children: ReactNode;
 }
 
 export const AdminGuard = ({ children }: AdminGuardProps) => {
   const { session, loading } = userSession();
+
+  useEffect(() => {
+    if (loading) return whenAccessIsLost(theGuardSendsThemToSignIn);
+  }, [loading]);
 
   useEffect(() => {
     if (!loading && (!session || !session.is_admin)) {

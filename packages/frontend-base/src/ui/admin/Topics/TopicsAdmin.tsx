@@ -6,6 +6,7 @@ import { AdminButton } from "../frame/AdminButton";
 import { AdminSwitch } from "../frame/AdminSwitch";
 import { Field } from "../frame/Field";
 import { Listing } from "../frame/Listing";
+import { Options } from "../frame/Options";
 import {
   type Attempt,
   FollowedOutcome,
@@ -20,8 +21,10 @@ import { whileFocusStays } from "../frame/focus";
 import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
 import { useChange } from "../frame/useChange";
+import { useWriting } from "../frame/useWriting";
 import {
   CATEGORIES,
+  type Sorted,
   type Topic,
   type TopicInput,
   createTopic,
@@ -55,7 +58,7 @@ const writtenFrom = (topic: Topic): WrittenTopic => ({
 
 const inputFrom = (written: WrittenTopic): TopicInput => ({
   name: written.name.trim(),
-  description: written.description,
+  description: written.description.trim() || null,
   category: written.category,
   sort_order: written.order === "" ? null : Number(written.order),
   is_active: written.active,
@@ -71,19 +74,25 @@ interface TopicFormProps {
 }
 
 const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
-  const [written, setWritten] = useState(
-    editing ? writtenFrom(editing) : NEW_TOPIC,
-  );
+  const {
+    written,
+    write: setWritten,
+    stillShows,
+  } = useWriting(editing ? writtenFrom(editing) : NEW_TOPIC);
   const { saving, change } = useChange(attempt, TOPICS_KEY);
+  const creating = saving && !editing;
   const ready = !saving && written.name.trim() !== "";
 
-  const field = (name: "name" | "description" | "category" | "order") => ({
+  const write = (more: Partial<typeof written>) =>
+    creating || setWritten((before) => ({ ...before, ...more }));
+
+  const field = (name: "name" | "description" | "order") => ({
     value: written[name],
+    readOnly: creating,
     onChange: ({
       target,
-    }: ChangeEvent<
-      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-    >) => setWritten((before) => ({ ...before, [name]: target.value })),
+    }: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      write({ [name]: target.value }),
   });
 
   const save = async (event: FormEvent) => {
@@ -102,7 +111,7 @@ const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
         ),
       },
     );
-    if (!saved) return;
+    if (!saved || !stillShows(written)) return;
     setWritten(NEW_TOPIC);
     onDone();
   };
@@ -115,15 +124,13 @@ const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
       <Field label="Description (optional)">
         <textarea rows={3} {...field("description")} />
       </Field>
-      <Field label="Category">
-        <select {...field("category")}>
-          {CATEGORIES.map(({ id, one }) => (
-            <option key={id} value={id}>
-              {one}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <Options
+        label="Category"
+        options={CATEGORIES.map(({ id, one }) => ({ key: id, value: one }))}
+        value={written.category}
+        off={creating}
+        onChange={(category) => write({ category })}
+      />
       <Field label="Sort Order (optional)">
         <input type="number" {...field("order")} />
       </Field>
@@ -131,7 +138,8 @@ const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
         label="Active"
         effect="Readers see only the topics that are active."
         on={written.active}
-        onChange={(active) => setWritten((before) => ({ ...before, active }))}
+        off={creating}
+        onChange={(active) => write({ active })}
       />
       <div className={parts.pair}>
         <AdminButton type="submit" kind="main" off={!ready}>
@@ -141,6 +149,12 @@ const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
       </div>
     </form>
   );
+};
+
+const sortedWords = (many: string, { sortedCount = 0, total = 0 }: Sorted) => {
+  if (total === 0) return `There are no active ${many.toLowerCase()} to sort.`;
+  if (sortedCount === total) return `${many} were sorted, ${total} in all.`;
+  return `The AI placed ${sortedCount} of ${total} ${many.toLowerCase()}. The others keep the number they had.`;
 };
 
 const Sorting = ({ attempt }: { attempt: Attempt }) => {
@@ -153,14 +167,11 @@ const Sorting = ({ attempt }: { attempt: Attempt }) => {
     setAsking(null);
     setSorted(category);
     change(() => sortTopics(id), {
-      done: (result) => {
-        const { sortedCount } = (
-          result as Awaited<ReturnType<typeof sortTopics>>
-        ).data;
-        return sortedCount
-          ? `${many} were sorted, ${sortedCount} in all.`
-          : `There are no active ${many.toLowerCase()} to sort.`;
-      },
+      done: (result) =>
+        sortedWords(
+          many,
+          (result as Awaited<ReturnType<typeof sortTopics>>).data,
+        ),
       failed: refusedOr(
         `${many} were not sorted. Try again.`,
         unsure(`the ${many.toLowerCase()} were sorted`),

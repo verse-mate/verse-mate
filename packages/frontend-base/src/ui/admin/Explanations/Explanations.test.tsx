@@ -33,13 +33,14 @@ function aBackend() {
   const backend = {
     languages: LANGUAGES as object[] | null,
     status: 200,
+    hold: Promise.resolve(),
     answer: {} as object,
     total: 1,
     pages: true,
     asked: [] as string[],
     sent: [] as [string, unknown][],
   };
-  apiAnswers((path, init) => {
+  apiAnswers(async (path, init) => {
     const { method = "GET", body } = init ?? {};
     if (path === "/admin/explanations/languages")
       return backend.languages
@@ -70,6 +71,7 @@ function aBackend() {
       `${method} ${path.replace("/admin/explanations/", "")}`,
       JSON.parse(String(body)),
     ]);
+    await backend.hold;
     return Response.json(backend.answer, { status: backend.status });
   });
   return backend;
@@ -244,7 +246,9 @@ describe("Explanations", () => {
     await answer("Delete");
 
     await waitFor(() =>
-      expect(told("status")).toEqual(["1 inactive explanation was deleted."]),
+      expect(told("status")).toEqual([
+        "All of Ruth, in English: 1 inactive explanation was deleted.",
+      ]),
     );
     expect(backend.sent).toEqual([["DELETE inactive", RUTH]]);
     await screen.findByText("Page 1 of 3");
@@ -262,7 +266,7 @@ describe("Explanations", () => {
     await answer("Set as Active");
     await waitFor(() =>
       expect(told("status")).toEqual([
-        "There is no default here, so nothing changed.",
+        "All of Ruth, in English: There is no default here, so nothing changed.",
       ]),
     );
 
@@ -273,7 +277,7 @@ describe("Explanations", () => {
     await answer("Set as Default");
     await waitFor(() =>
       expect(told("status")).toEqual([
-        "1,189 explanations are now the default.",
+        "The whole Bible, in English: 1,189 explanations are now the default.",
       ]),
     );
     expect(backend.sent).toEqual([
@@ -298,7 +302,7 @@ describe("Explanations", () => {
     await answer("Set as Active");
     await waitFor(() =>
       expect(told("status")).toEqual([
-        "Version 2 is now active, for 4 explanations.",
+        "Ruth 3, in English: Version 2 is now active, for 4 explanations.",
       ]),
     );
     expect(backend.sent).toEqual([
@@ -310,7 +314,7 @@ describe("Explanations", () => {
     await answer("Set as Active");
     await waitFor(() =>
       expect(told("alert")).toEqual([
-        "Not every explanation here has a version 2, so nothing changed.",
+        "Ruth 3, in English: Not every explanation here has a version 2, so nothing changed.",
       ]),
     );
   });
@@ -344,5 +348,34 @@ describe("Explanations", () => {
 
     await screen.findByRole("option", { name: "Spanish (Español)" });
     expect(told("status")).toEqual(["The language stats were refreshed."]);
+  });
+
+  it("deletes once, and says when nothing went and when that is not known", async () => {
+    const backend = aBackend();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await openRuth();
+    backend.hold = promise;
+    backend.status = 400;
+    await press("Delete Inactive");
+    await answer("Delete");
+    await press("Delete Inactive");
+    await press("Set Default as Active");
+    expectNone(screen.queryByRole("dialog"));
+    resolve();
+    await waitFor(() =>
+      expect(told("alert")).toEqual([
+        "All of Ruth, in English: Nothing was deleted. Try again.",
+      ]),
+    );
+    expect(backend.sent).toHaveLength(1);
+
+    backend.status = 504;
+    await press("Delete Inactive");
+    await answer("Delete");
+    await waitFor(() =>
+      expect(told("alert")).toEqual([
+        "All of Ruth, in English: We couldn’t confirm that the inactive ones were deleted. Look at the list before you try again.",
+      ]),
+    );
   });
 });

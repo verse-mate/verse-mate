@@ -1,20 +1,22 @@
 "use client";
 
-import { whenSessionEnds } from "backend-api";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef } from "react";
 import { Account } from "./Account";
 import { Logo } from "./Logo";
+import { NotStaff } from "./NotStaff";
 import { SectionList } from "./SectionList";
 import { FrameContext } from "./frame-context";
 import styles from "./frame.module.css";
+import { useLostAccess } from "./useLostAccess";
 
 export function AdminFrame({ children }: { children: ReactNode }) {
-  const [sessionEnded, setSessionEnded] = useState(false);
+  const lost = useLostAccess();
   const shownAddress = useRef(usePathname());
-  const frame = useMemo(() => ({ sessionEnded, shownAddress }), [sessionEnded]);
-
-  useEffect(() => whenSessionEnds(() => setSessionEnded(true)), []);
+  const frame = useMemo(
+    () => ({ sessionEnded: lost === "session", shownAddress }),
+    [lost],
+  );
 
   return (
     <FrameContext.Provider value={frame}>
@@ -27,7 +29,9 @@ export function AdminFrame({ children }: { children: ReactNode }) {
           <SectionList />
           <Account />
         </aside>
-        <div className={styles.page}>{children}</div>
+        <div className={styles.page}>
+          {lost === "staff" ? <NotStaff /> : children}
+        </div>
       </div>
     </FrameContext.Provider>
   );

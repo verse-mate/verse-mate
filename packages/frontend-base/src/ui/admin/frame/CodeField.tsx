@@ -1,24 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Field } from "../frame/Field";
-import { languageOf } from "./batches";
-import { type Language, getLanguages } from "./batchesAdminApi";
+import { Field } from "./Field";
 
-export const useLanguages = () => {
-  const languages = useQuery({
-    queryKey: ["admin-batch-languages"],
-    queryFn: getLanguages,
-  });
-  const english = languages.data?.find(({ language_code }) =>
-    /^en\b/.test(language_code),
-  );
-  return { ...languages, english: english?.language_code ?? "" };
+export const languageOf = (written: string) => {
+  try {
+    const [code] = Intl.getCanonicalLocales(written.trim());
+    const names = new Intl.DisplayNames(["en"], {
+      type: "language",
+      fallback: "none",
+    });
+    const name = code && names.of(code);
+    return name ? { code, name } : null;
+  } catch {
+    return null;
+  }
 };
-
-export const optionOf = ({ language_code, name, native_name }: Language) => ({
-  key: language_code,
-  value: `${name} (${native_name})`,
-});
 
 export interface CodeFieldProps {
   label: string;

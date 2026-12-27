@@ -3,15 +3,16 @@ import { Fragment, type ReactNode, useState } from "react";
 import { EFFORTS, MODELS } from "../Playground/setup";
 import { AdminButton } from "../frame/AdminButton";
 import { Check } from "../frame/Check";
+import { CodeField, languageOf } from "../frame/CodeField";
 import { Listing } from "../frame/Listing";
 import { Options } from "../frame/Options";
 import { Question } from "../frame/Question";
 import parts from "../frame/parts.module.css";
 import { counted } from "../frame/words";
 import styles from "./BatchOperations.module.css";
-import { bookIn, labelOf, languageOf, placeIn } from "./batches";
+import { bookIn, labelOf, placeIn } from "./batches";
 import { type Chosen, getAffected } from "./batchesAdminApi";
-import { CodeField, optionOf, useLanguages } from "./languages";
+import { optionOf, useLanguages } from "./languages";
 
 const named = (options: { key: string; value: string }[], one: string) =>
   options.find(({ key }) => key === one)?.value ?? one;

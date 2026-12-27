@@ -40,11 +40,13 @@ function aBackend() {
       template(7, "topic-references"),
       template(8, "summary", { template_name: "Shorter", status: "inactive" }),
       template(9, "jesus-topic-brief"),
+      template(10, "topic-summary"),
     ],
     status: 200,
+    hold: Promise.resolve(),
     sent: [] as [string, unknown][],
   };
-  apiAnswers((path, init) => {
+  apiAnswers(async (path, init) => {
     const { method = "GET", body } = init ?? {};
     if (method === "GET") {
       if (path === "/admin/prompts/user") return Response.json(backend.user);
@@ -58,6 +60,7 @@ function aBackend() {
       `${method} ${path.replace("/admin/prompts/", "")}`,
       body ? JSON.parse(String(body)) : null,
     ]);
+    await backend.hold;
     return Response.json({}, { status: backend.status });
   });
   return backend;
@@ -118,6 +121,7 @@ describe("Prompts", () => {
     ]);
     expect(rowsUnder("User Prompts for Topics")).toEqual([
       "7, topic-references_template, Active",
+      "10, topic-summary_template, Active",
     ]);
   });
 
@@ -152,7 +156,7 @@ describe("Prompts", () => {
 
   it("saves the text of a prompt, and keeps what was written when it is refused", async () => {
     const backend = aBackend();
-    backend.status = 500;
+    backend.status = 400;
     await open();
 
     await press("Edit system");
@@ -169,7 +173,7 @@ describe("Prompts", () => {
     await waitFor(() => expect(told("status")).toEqual(["system was saved."]));
     expect(backend.sent.at(-1)).toEqual([
       "PUT system/5",
-      { prompt: "Explain it well." },
+      { prompt: "Explain it well.", started_from: "What to do for system." },
     ]);
     screen.getByRole("heading", { name: "System Prompts" });
   });
@@ -184,7 +188,13 @@ describe("Prompts", () => {
 
     await waitFor(() => expect(told("status")).toEqual(["Shorter was saved."]));
     expect(backend.sent).toEqual([
-      ["PUT user/8", { prompt_template: "Shorter still." }],
+      [
+        "PUT user/8",
+        {
+          prompt_template: "Shorter still.",
+          started_from: "Write the summary of {bookName}.",
+        },
+      ],
     ]);
   });
 
@@ -193,14 +203,25 @@ describe("Prompts", () => {
     await open();
 
     await press("Create User Prompt");
-    expect(field("Explanation Type").value).toBe("summary");
+    expect(field("Explanation Type").value).toBe("detailed");
+    expect(field("Prompt").value).toBe("");
+    await userEvent.selectOptions(field("Explanation Type"), "summary");
     expect(field("Template Name").value).toBe("summary_template");
     expect(field("Prompt").value).toBe("Write the summary of {bookName}.");
     expect(
       within(field("Explanation Type"))
         .getAllByRole("option")
         .map(({ textContent }) => textContent),
-    ).toEqual(["summary", "byline", "topic-references"]);
+    ).toEqual([
+      "summary",
+      "byline",
+      "detailed",
+      "topic-discovery",
+      "topic-references",
+      "topic-summary",
+      "topic-byline",
+      "topic-detailed",
+    ]);
 
     await userEvent.selectOptions(field("Explanation Type"), "byline");
     expect(field("Template Name").value).toBe("byline_template");
@@ -249,15 +270,25 @@ describe("Prompts", () => {
     ]);
   });
 
-  it("starts a topic prompt with a type of topics", async () => {
-    aBackend();
+  it("starts a topic prompt with a type that has none, and creates that one", async () => {
+    const backend = aBackend();
     await open();
 
     await press("Create Topic Prompt");
-    expect(field("Explanation Type").value).toBe("topic-references");
-
-    await press("Cancel");
-    screen.getByRole("heading", { name: "User Prompts for Topics" });
+    expect(field("Explanation Type").value).toBe("topic-discovery");
+    await rewrite("Prompt", "Find the topics.");
+    await press("Create");
+    await waitFor(() => expect(told("status")).toHaveLength(1));
+    expect(backend.sent).toEqual([
+      [
+        "POST user",
+        {
+          template_name: "New User Prompt",
+          explanation_type: "topic-discovery",
+          prompt_template: "Find the topics.",
+        },
+      ],
+    ]);
   });
 
   it("asks before it deletes, and says when the one in use would go", async () => {
@@ -323,5 +354,62 @@ describe("Prompts", () => {
     backend.system = known;
     await press("Try Again");
     await screen.findByRole("button", { name: "View Shorter" });
+  });
+
+  it("saves once, and takes no text it would lose while it saves", async () => {
+    const backend = aBackend();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await open();
+    await press("Edit Shorter");
+    await rewrite("Prompt", "In one line.");
+    backend.hold = promise;
+    await press("Save");
+    await press("Save");
+
+    await userEvent.type(field("Prompt"), " Or two.");
+    expect(field("Prompt").value).toBe("In one line.");
+    resolve();
+
+    await waitFor(() => expect(told("status")).toEqual(["Shorter was saved."]));
+    expect(backend.sent).toHaveLength(1);
+  });
+
+  it("keeps the text when someone else changed the prompt meanwhile", async () => {
+    const backend = aBackend();
+    backend.status = 409;
+    await open();
+    await press("Edit Shorter");
+    await rewrite("Prompt", "In one line.");
+    await press("Save");
+
+    await waitFor(() =>
+      expect(told("alert")).toEqual([
+        "Someone else changed Shorter after you opened it, so it was not saved. Copy your text, cancel, and edit it again.",
+      ]),
+    );
+    expect(field("Prompt").value).toBe("In one line.");
+  });
+
+  it("says that nothing changed when a deletion, an activation or a restore is refused", async () => {
+    aBackend().status = 404;
+    await open();
+
+    for (const [button, confirm, sentence] of [
+      ["Delete Shorter", "Delete", "Shorter was not deleted. Try again."],
+      [
+        "Set Shorter as active",
+        "Set as Active",
+        "Shorter was not set as active. Try again.",
+      ],
+      [
+        "Restore Default Prompts",
+        "Restore",
+        "The default prompts were not restored. Try again.",
+      ],
+    ]) {
+      await press(button);
+      await answer(confirm);
+      await waitFor(() => expect(told("alert")).toEqual([sentence]));
+    }
   });
 });

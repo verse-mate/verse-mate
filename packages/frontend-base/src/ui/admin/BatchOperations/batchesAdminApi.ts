@@ -71,11 +71,19 @@ export interface TopicBatch {
 export interface Missed {
   name: string;
   reason: string;
+  unconfirmed?: boolean;
 }
 
 export interface Started {
   asked: number;
   missed: Missed[];
+  kept: number;
+  cancelled: boolean;
+}
+
+export interface Stopped {
+  stopped?: number;
+  refused?: number;
 }
 
 export class NoneStarted extends Error {
@@ -102,16 +110,20 @@ const dataOf = async (request: Promise<{ data: any; error: unknown }>) => {
 
 const startedFrom = (answer: any): Started => {
   if (!answer || answer.skipped) throw NOTHING_TO_WRITE;
-  const results: any[] = answer.results ?? [];
+  const { results, cancelled = false } = answer;
+  if (!results) return { asked: 1, missed: [], kept: 0, cancelled };
+  const kept = results.filter(({ skipped }: any) => skipped).length;
   const missed = results
-    .filter(({ success }) => !success)
-    .map(({ bookName, topicName, error }) => ({
-      name: bookName ?? topicName,
+    .filter(({ success, skipped }: any) => !success && !skipped)
+    .map(({ name, error, unconfirmed }: any) => ({
+      name,
       reason: error,
+      unconfirmed,
     }));
-  if (missed.length > 0 && missed.length === results.length)
-    throw new NoneStarted(missed);
-  return { asked: results.length, missed };
+  const asked = results.length - kept;
+  if (!cancelled && asked === 0) throw NOTHING_TO_WRITE;
+  if (!cancelled && asked === missed.length) throw new NoneStarted(missed);
+  return { asked, missed, kept, cancelled };
 };
 
 export const getBatches = (limit: number): Promise<Batch[]> =>
@@ -221,7 +233,6 @@ export const highlight = async (chosen: Chosen, skipExisting: boolean) => {
       skipExisting,
     }),
   );
-  if (type === "bible" && data.results.length === 0) throw NOTHING_TO_WRITE;
   return startedFrom(data);
 };
 
@@ -249,9 +260,7 @@ const translateTopics = async (batch: TopicBatch, chosen: Chosen) => {
         : { explanation_types: batch.types }),
     }),
   );
-  const { batchId, childBatches } = answer;
-  if (!batchId && !childBatches?.length) throw NOTHING_TO_WRITE;
-  return answer;
+  return answer.batchId || answer.results ? answer : null;
 };
 
 const TOPIC_BATCHES: Record<
@@ -294,14 +303,16 @@ export const check = async (batch: Batch): Promise<Now | Summary | null> => {
   const { success, summary } = await dataOf(
     admin()["monitor-bible-batch"][batch.id].post({}),
   );
-  if (!success) throw NOT_DONE;
+  if (!success && !summary) throw NOT_DONE;
   return summary ?? null;
 };
 
 export const checkAll = () => admin().batches["monitor-all"].post();
 
-export const cancel = async (batch: Batch) => {
-  const { success } = await dataOf(admin().batch[batch.id].delete());
+export const cancel = async (batch: Batch): Promise<Stopped> => {
+  const { success, ...stopped } = await dataOf(
+    admin().batch[batch.id].delete(),
+  );
   if (!success) throw NOT_DONE;
-  await check(batch).catch(() => null);
+  return stopped;
 };

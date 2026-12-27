@@ -7,6 +7,7 @@ export interface ExplanationAudio {
   chapter_number: number;
   explanation_type: string;
   language_code: string;
+  audio_language: string | null;
   voice: string | null;
   duration_seconds: number | null;
   generated_at: string | null;
@@ -27,8 +28,8 @@ export interface AudioFilters {
 }
 
 export type WhichAudios =
-  | { explanationIds: number[] }
-  | { filters: { languageCode?: string } };
+  | { explanationIds: number[]; language?: string }
+  | { filters: { languageCode?: string; isStale?: true } };
 
 const audioApi = () => (api.admin as any).explanations.audio;
 

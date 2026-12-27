@@ -11,7 +11,12 @@ import {
 import { AdminButton } from "../frame/AdminButton";
 import { Field } from "../frame/Field";
 import { NotLoaded } from "../frame/Listing";
-import { FollowedOutcome, Message, useOutcome } from "../frame/Outcome";
+import {
+  FollowedOutcome,
+  Message,
+  refusedOr,
+  useOutcome,
+} from "../frame/Outcome";
 import { SectionPage } from "../frame/SectionPage";
 import { nothingHasFocus } from "../frame/focus";
 import parts from "../frame/parts.module.css";
@@ -26,12 +31,10 @@ const NOTHING_WRITTEN = { title: "", body: "", link: "", word: "" };
 
 const devices = (count: number) => counted(count, "device");
 
-const notSent = (error: unknown) => {
-  const { status } = error as { status?: number };
-  return status && status < 500
-    ? "Nothing was sent. Try again."
-    : "This did not finish, and some devices may have it already. Check a phone before you send it again.";
-};
+const notSent = refusedOr(
+  "Nothing was sent. Try again.",
+  "This did not finish, and some devices may have it already. Check a phone before you send it again.",
+);
 
 export const Notifications = () => {
   const { attempt, ...told } = useOutcome();

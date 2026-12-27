@@ -2,18 +2,33 @@ import type ExplanationTypeEnum from "database/src/models/public/ExplanationType
 import PromptStatusEnum from "database/src/models/public/PromptStatusEnum";
 import { PromptRepository } from "../../bible/repository/prompt.repository";
 import { UserPromptRepository } from "../../bible/repository/user-prompt.repository";
-import { ForbiddenError, NotFoundError } from "../../common/errors";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from "../../common/errors";
 import { type AiProvider, getAiProvider } from "../../shared/ai";
 import {
   generateChunkedBylineParallel,
   shouldUseBylineChunking,
   toBylineVerses,
 } from "../../shared/byline-chunking";
+import { withTypeRequirements } from "../../shared/prompt-utils";
 import type { db } from "../../shared/shared.plugin";
+import { titlesIn } from "../../shared/translation-titles";
 
 const PROTECTED_PROMPT_IDS = [1, 2, 3];
 
 const isDefault = (id: number) => PROTECTED_PROMPT_IDS.includes(id);
+
+async function refuseToSave(
+  id: number,
+  prompts: { exists: (id: number) => Promise<boolean> },
+): Promise<never> {
+  if (await prompts.exists(id))
+    throw new ConflictError("Someone else has changed this prompt");
+  throw new NotFoundError(`Prompt ${id} not found`);
+}
 
 interface PlaygroundRequest {
   system_prompt: string;
@@ -26,18 +41,22 @@ interface PlaygroundRequest {
   effort: "low" | "medium" | "high";
   send_chapter_context: boolean;
   max_output_tokens?: number;
+  target_language_code?: string;
+  explanation_type?: string;
 }
 
 export class AdminPromptService {
   private promptRepository: PromptRepository;
   private userPromptRepository: UserPromptRepository;
-  private ai: AiProvider;
+  private _ai: AiProvider | null = null;
+  private get ai(): AiProvider {
+    if (!this._ai) this._ai = getAiProvider();
+    return this._ai;
+  }
 
   constructor(private readonly db: db) {
     this.promptRepository = new PromptRepository(this.db);
     this.userPromptRepository = new UserPromptRepository(this.db);
-    // Per spec feat-integrations br-int-001 (D-001): consume AI through abstraction.
-    this.ai = getAiProvider();
   }
 
   // --- System Prompt Methods ---
@@ -56,24 +75,22 @@ export class AdminPromptService {
   }
 
   async setSystemPromptStatus(id: number, status: PromptStatusEnum) {
-    if (status === PromptStatusEnum.active) {
-      const type = await this.promptRepository.getTypeById(id);
-      if (!type) throw new NotFoundError(`Prompt ${id} not found`);
-      await this.promptRepository.setInactiveByType(type);
-    }
-    await this.promptRepository.setStatus(id, status);
+    if (status !== PromptStatusEnum.active)
+      await this.promptRepository.setStatus(id, status);
+    else if (!(await this.promptRepository.setActive(id)))
+      throw new NotFoundError(`Prompt ${id} not found`);
     return {
       success: true,
       message: `System prompt ${id} status set to ${status}`,
     };
   }
 
-  async updateSystemPrompt(id: number, prompt: string) {
+  async updateSystemPrompt(id: number, prompt: string, startedFrom?: string) {
     if (isDefault(id)) {
       throw new ForbiddenError("This is a default prompt and cannot be edited");
     }
-    const { numUpdatedRows } = await this.promptRepository.update(id, prompt);
-    if (!numUpdatedRows) throw new NotFoundError(`Prompt ${id} not found`);
+    if (!(await this.promptRepository.update(id, prompt, startedFrom)))
+      await refuseToSave(id, this.promptRepository);
     return { success: true, message: `System prompt ${id} updated` };
   }
 
@@ -122,31 +139,28 @@ export class AdminPromptService {
   }
 
   async setUserPromptStatus(id: number, status: "active" | "inactive") {
-    if (status === "active") {
-      const type = await this.userPromptRepository.getTypeById(id);
-      if (!type) throw new NotFoundError(`Prompt ${id} not found`);
-      await this.userPromptRepository.setInactiveByType(type);
-    }
-    await this.userPromptRepository.setStatus(id, status);
+    if (status !== "active")
+      await this.userPromptRepository.setStatus(id, status);
+    else if (!(await this.userPromptRepository.setActive(id)))
+      throw new NotFoundError(`Prompt ${id} not found`);
     return {
       success: true,
       message: `User prompt ${id} status set to ${status}`,
     };
   }
 
-  async updateUserPrompt(id: number, promptTemplate: string) {
+  async updateUserPrompt(
+    id: number,
+    promptTemplate: string,
+    startedFrom?: string,
+  ) {
     if (isDefault(id)) {
       throw new ForbiddenError("This is a default prompt and cannot be edited");
     }
-    const result = await this.userPromptRepository.updatePromptTemplate(
-      id,
-      promptTemplate,
-    );
-    if (!result.success) {
-      throw new NotFoundError(
-        `User prompt template ${id} not found or failed to update`,
-      );
-    }
+    if (
+      !(await this.userPromptRepository.update(id, promptTemplate, startedFrom))
+    )
+      await refuseToSave(id, this.userPromptRepository);
     return {
       success: true,
       message: `User prompt template ${id} updated`,
@@ -167,10 +181,16 @@ export class AdminPromptService {
 
   async restoreDefaults() {
     const systemPrompt = await this.promptRepository.getFirstIdOfType("system");
-    if (systemPrompt)
-      await this.setSystemPromptStatus(systemPrompt, PromptStatusEnum.active);
-    for (const id of PROTECTED_PROMPT_IDS)
-      await this.setUserPromptStatus(id, "active");
+    await this.db
+      .getOrCreateConnection()
+      .transaction()
+      .execute(async (trx) => {
+        if (systemPrompt)
+          await this.promptRepository.setActive(systemPrompt, trx);
+        for (const id of PROTECTED_PROMPT_IDS)
+          if (!(await this.userPromptRepository.setActive(id, trx)))
+            throw new NotFoundError(`Prompt ${id} not found`);
+      });
 
     return {
       success: true,
@@ -203,23 +223,38 @@ export class AdminPromptService {
       throw new NotFoundError(`Bible version ${bible_version} not found`);
     }
 
-    const language = this.getLanguageName(version.language_code);
-    const system_prompt = request.system_prompt.replaceAll(
+    const translates = prompt_type === "translate";
+    const languageCode =
+      (translates && request.target_language_code) || version.language_code;
+    const language = this.getLanguageName(languageCode);
+    const instructions = request.system_prompt.replaceAll(
       "{language}",
       language,
     );
-    const user_prompt =
-      prompt_type === "translate"
-        ? request.user_prompt
-        : request.user_prompt
+    const system_prompt = translates
+      ? instructions.replaceAll(
+          "{localized_title}",
+          (await titlesIn(this.db, languageCode))(
+            request.explanation_type ?? "",
+            book_name,
+            chapter_number,
+          ),
+        )
+      : instructions;
+    const user_prompt = translates
+      ? request.user_prompt
+      : withTypeRequirements(
+          prompt_type,
+          request.user_prompt
             .replaceAll("{bookName}", book_name)
             .replaceAll("{chapterNumber}", chapter_number.toString())
-            .replaceAll("{language}", language);
+            .replaceAll("{language}", language),
+        );
 
     let finalUserPrompt = "";
     let contextText = "";
 
-    if (prompt_type === "translate") {
+    if (translates) {
       // For translation, the user_prompt IS the text to translate
       // and system_prompt handles the instructions
       finalUserPrompt = user_prompt;
@@ -427,6 +462,7 @@ export class AdminPromptService {
       .where("type", "=", explanationType as ExplanationTypeEnum)
       .where("is_active", "=", true)
       .select("explanation")
+      .orderBy("version", "desc")
       .executeTakeFirst();
 
     return explanation?.explanation || null;

@@ -5,6 +5,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { AdminButton } from "../frame/AdminButton";
 import { Field } from "../frame/Field";
 import { Listing } from "../frame/Listing";
+import { Options } from "../frame/Options";
 import {
   type Attempt,
   FollowedOutcome,
@@ -25,6 +26,7 @@ import {
   type NewPrompt,
   PROMPTS_KEY,
   type Prompt,
+  changedMeanwhile,
   createPrompt,
   deletePrompt,
   getPrompts,
@@ -33,7 +35,11 @@ import {
   setPromptAsActive,
 } from "./promptsAdminApi";
 
-const TOPICS = ["topic-discovery", "topic-references", "topic-explanations"];
+const TOPICS = [
+  "topic-discovery",
+  "topic-references",
+  ...EXPLANATIONS.map((type) => `topic-${type}`),
+];
 
 const GROUPS = [
   {
@@ -82,6 +88,16 @@ const startOf = (
 
 const ALREADY_ONE = 409;
 
+const notSaved =
+  ({ name }: Prompt) =>
+  (error: unknown) =>
+    changedMeanwhile(error)
+      ? `Someone else changed ${name} after you opened it, so it was not saved. Copy your text, cancel, and edit it again.`
+      : refusedOr(
+          `${name} was not saved. Try again.`,
+          unsure(`${name} was saved`),
+        )(error);
+
 const notCreated =
   ({ name, type }: NewPrompt) =>
   (error: unknown) =>
@@ -104,9 +120,6 @@ const Editor = ({ editing, start, prompts, attempt, onDone }: EditorProps) => {
   const heading = useRef<HTMLHeadingElement>(null);
   const [draft, setDraft] = useState(start);
   const { saving, change } = useChange(attempt, PROMPTS_KEY);
-  const types = [...EXPLANATIONS, ...TOPICS].filter((type) =>
-    prompts.some((prompt) => prompt.kind === "user" && prompt.type === type),
-  );
   const ready = !saving && draft.name.trim() !== "" && draft.text.trim() !== "";
 
   useEffect(() => heading.current?.focus(), []);
@@ -128,10 +141,7 @@ const Editor = ({ editing, start, prompts, attempt, onDone }: EditorProps) => {
     const saved = editing
       ? await change(() => savePrompt(editing, draft.text), {
           done: `${editing.name} was saved.`,
-          failed: refusedOr(
-            `${editing.name} was not saved. Try again.`,
-            unsure(`${editing.name} was saved`),
-          ),
+          failed: notSaved(editing),
         })
       : await change(() => createPrompt(draft), {
           done: `${draft.name} was created. It is not active yet.`,
@@ -148,19 +158,20 @@ const Editor = ({ editing, start, prompts, attempt, onDone }: EditorProps) => {
       <form className={parts.form} onSubmit={save}>
         {editing || draft.kind === "system" ? null : (
           <div className={`${parts.numbers} ${parts.narrow}`}>
-            <Field label="Explanation Type">
-              <select
-                value={draft.type}
-                onChange={({ target }) => changeType(target.value)}
-              >
-                {types.map((type) => (
-                  <option key={type}>{type}</option>
-                ))}
-              </select>
-            </Field>
+            <Options
+              label="Explanation Type"
+              options={[...EXPLANATIONS, ...TOPICS].map((type) => ({
+                key: type,
+                value: type,
+              }))}
+              value={draft.type}
+              off={saving}
+              onChange={changeType}
+            />
             <Field label="Template Name">
               <input
                 autoComplete="off"
+                readOnly={saving}
                 value={draft.name}
                 onChange={({ target }) =>
                   setDraft({ ...draft, name: target.value })
@@ -171,6 +182,7 @@ const Editor = ({ editing, start, prompts, attempt, onDone }: EditorProps) => {
         )}
         <Field label="Prompt" className={styles.prompt}>
           <textarea
+            readOnly={saving}
             value={draft.text}
             onChange={({ target }) =>
               setDraft({ ...draft, text: target.value })
@@ -384,7 +396,7 @@ export const PromptManagement = () => {
   const create = (types: string[], all: Prompt[]) => {
     const kind = types[0] === "system" ? "system" : "user";
     const type =
-      types.find((one) => all.some((prompt) => prompt.type === one)) ??
+      types.find((one) => !all.some((prompt) => prompt.type === one)) ??
       types[0];
     setWriting({ editing: null, start: startOf(kind, type, all) });
   };
