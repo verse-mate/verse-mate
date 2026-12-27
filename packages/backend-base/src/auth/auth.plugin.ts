@@ -763,9 +763,9 @@ const plugin = new Elysia()
         "/sso/apple/redirect",
         async ({ query, store: { cache } }) => {
           const config = getSSOConfig();
-          if (!config.appleClientId) {
+          if (!config.appleWebClientId) {
             throw new ValidationError(
-              "Apple Sign In is not configured. Missing APPLE_CLIENT_ID.",
+              "Apple Sign In is not configured. Missing APPLE_WEB_CLIENT_ID.",
             );
           }
 

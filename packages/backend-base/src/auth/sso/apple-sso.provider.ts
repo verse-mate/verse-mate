@@ -6,6 +6,7 @@ import type {
   SSOTokenPayload,
   SSOUserInfo,
 } from "./sso-provider.interface";
+import { appleWebClientId } from "./sso.utils";
 
 /**
  * Apple token response
@@ -64,7 +65,8 @@ interface AppleJWK {
  * - Mobile flow: Verifies ID token using Apple's public keys (JWKS)
  *
  * Required environment variables:
- * - APPLE_CLIENT_ID: Services ID (for web) or Bundle ID (for mobile)
+ * - APPLE_CLIENT_ID: Bundle ID of the app (mobile)
+ * - APPLE_WEB_CLIENT_ID: Services ID (web); APPLE_CLIENT_ID when not set
  * - APPLE_TEAM_ID: Apple Developer Team ID
  * - APPLE_KEY_ID: Key ID for the Sign in with Apple key
  * - APPLE_PRIVATE_KEY: Private key in PEM format (ES256)
@@ -73,6 +75,7 @@ export class AppleSSOProvider implements SSOProvider {
   readonly name = "apple" as const;
 
   private readonly clientId: string;
+  private readonly webClientId: string;
   private readonly teamId: string;
   private readonly keyId: string;
   private readonly privateKey: string;
@@ -88,6 +91,7 @@ export class AppleSSOProvider implements SSOProvider {
 
   constructor() {
     this.clientId = process.env.APPLE_CLIENT_ID ?? "";
+    this.webClientId = appleWebClientId();
     this.teamId = process.env.APPLE_TEAM_ID ?? "";
     this.keyId = process.env.APPLE_KEY_ID ?? "";
     // Handle newlines in the private key (may be escaped in env vars)
@@ -129,7 +133,7 @@ export class AppleSSOProvider implements SSOProvider {
   private async exchangeAuthorizationCode(
     code: string,
   ): Promise<SSOTokenPayload> {
-    if (!this.clientId || !this.teamId || !this.keyId || !this.privateKey) {
+    if (!this.webClientId || !this.teamId || !this.keyId || !this.privateKey) {
       throw new ValidationError(
         "Apple Sign In is not configured. Missing required credentials.",
       );
@@ -144,7 +148,7 @@ export class AppleSSOProvider implements SSOProvider {
           "Content-Type": "application/x-www-form-urlencoded",
         },
         body: new URLSearchParams({
-          client_id: this.clientId,
+          client_id: this.webClientId,
           client_secret: clientSecret,
           code,
           grant_type: "authorization_code",
@@ -163,7 +167,10 @@ export class AppleSSOProvider implements SSOProvider {
       const tokenResponse: AppleTokenResponse = await response.json();
 
       // Decode and verify the ID token
-      const claims = await this.decodeAndVerifyIdToken(tokenResponse.id_token);
+      const claims = await this.decodeAndVerifyIdToken(
+        tokenResponse.id_token,
+        this.webClientId,
+      );
 
       return {
         accessToken: tokenResponse.access_token,
@@ -188,7 +195,7 @@ export class AppleSSOProvider implements SSOProvider {
    */
   private async verifyIdToken(idToken: string): Promise<SSOTokenPayload> {
     try {
-      const claims = await this.decodeAndVerifyIdToken(idToken);
+      const claims = await this.decodeAndVerifyIdToken(idToken, this.clientId);
 
       return {
         idToken,
@@ -208,6 +215,7 @@ export class AppleSSOProvider implements SSOProvider {
    */
   private async decodeAndVerifyIdToken(
     idToken: string,
+    audience: string,
   ): Promise<AppleIdTokenClaims> {
     const parts = idToken.split(".");
     if (parts.length !== 3) {
@@ -268,23 +276,22 @@ export class AppleSSOProvider implements SSOProvider {
       Buffer.from(parts[1], "base64url").toString("utf-8"),
     ) as AppleIdTokenClaims;
 
-    this.verifyClaims(claims);
+    this.verifyClaims(claims, audience);
     return claims;
   }
 
   /**
    * Verify Apple ID token claims
    */
-  private verifyClaims(claims: AppleIdTokenClaims): void {
+  private verifyClaims(claims: AppleIdTokenClaims, audience: string): void {
     // Verify issuer
     if (claims.iss !== "https://appleid.apple.com") {
       throw new UnauthorizedError("Invalid Apple token issuer");
     }
 
-    // Verify audience (should match our client ID)
-    if (claims.aud !== this.clientId) {
+    if (claims.aud !== audience) {
       console.error(
-        `Apple token audience mismatch. Expected: ${this.clientId}, Got: ${claims.aud}`,
+        `Apple token audience mismatch. Expected: ${audience}, Got: ${claims.aud}`,
       );
       throw new UnauthorizedError("Invalid Apple token audience");
     }
@@ -347,7 +354,7 @@ export class AppleSSOProvider implements SSOProvider {
       iat: now,
       exp: expiry,
       aud: "https://appleid.apple.com",
-      sub: this.clientId,
+      sub: this.webClientId,
     };
 
     const headerBase64 = Buffer.from(JSON.stringify(header)).toString(

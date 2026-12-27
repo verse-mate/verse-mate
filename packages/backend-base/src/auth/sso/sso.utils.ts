@@ -30,7 +30,11 @@ export interface SSOConfig {
   backendUrl: string;
   frontendUrl: string;
   googleClientId: string;
-  appleClientId: string;
+  appleWebClientId: string;
+}
+
+export function appleWebClientId(): string {
+  return process.env.APPLE_WEB_CLIENT_ID || process.env.APPLE_CLIENT_ID || "";
 }
 
 /**
@@ -42,7 +46,7 @@ export function getSSOConfig(): SSOConfig {
     backendUrl: process.env.BACKEND_URL ?? "http://localhost:3001",
     frontendUrl: process.env.FRONTEND_URL ?? "http://localhost:3000",
     googleClientId: process.env.GOOGLE_CLIENT_ID ?? "",
-    appleClientId: process.env.APPLE_CLIENT_ID ?? "",
+    appleWebClientId: appleWebClientId(),
   };
 }
 
@@ -75,7 +79,7 @@ export function buildGoogleOAuthUrl(state: string): string {
 export function buildAppleOAuthUrl(state: string): string {
   const config = getSSOConfig();
   const params = new URLSearchParams({
-    client_id: config.appleClientId,
+    client_id: config.appleWebClientId,
     redirect_uri: `${config.backendUrl}/auth/sso/apple/callback`,
     response_type: "code",
     scope: "name email",
