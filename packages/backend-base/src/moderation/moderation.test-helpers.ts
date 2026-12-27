@@ -80,6 +80,22 @@ export async function forgetPeople() {
     .deleteFrom("plan_groups")
     .where("host_id", "in", people)
     .execute();
+  const runs = conn()
+    .selectFrom("user_reading_plans")
+    .select("subscription_id")
+    .where("user_id", "in", people);
+  await conn()
+    .deleteFrom("user_reading_plan_progress")
+    .where("subscription_id", "in", runs)
+    .execute();
+  await conn()
+    .deleteFrom("user_reading_days")
+    .where("user_id", "in", people)
+    .execute();
+  await conn()
+    .deleteFrom("user_reading_plans")
+    .where("user_id", "in", people)
+    .execute();
   await conn().deleteFrom("user").where("id", "in", people).execute();
   people = [];
   place = null;

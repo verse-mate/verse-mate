@@ -16,6 +16,7 @@ import lemmaPlugin from "../lemmas/lemma.plugin";
 import moderationPlugin from "../moderation/moderation.plugin";
 import notificationsPlugin from "../notifications/notifications.plugin";
 import offlinePlugin from "../offline/offline.plugin";
+import planGroupsPlugin from "../plan-groups/plan-groups.plugin";
 import readingPlansPlugin from "../reading-plans/reading-plans.plugin";
 import supportPlugin from "../support/support.plugin";
 import topicPlugin from "../topics/topic.plugin";
@@ -35,6 +36,7 @@ export function contractApp() {
     .use(notificationsPlugin)
     .use(moderationPlugin)
     .use(readingPlansPlugin)
+    .use(planGroupsPlugin)
     .use(featureFlagsPlugin)
     .use(audioPlugin)
     .use(bibleBrainPlugin)

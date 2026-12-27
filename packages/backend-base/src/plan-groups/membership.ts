@@ -1,0 +1,91 @@
+import { sql } from "database";
+import type { Conn } from "../moderation/moderation.db";
+import { newInviteCode } from "./invite-code";
+
+export const MOST_PEOPLE = 5;
+
+export interface Group {
+  id: string;
+  plan_id: number;
+  start_date: string;
+  host_id: string;
+  invite_code: string;
+}
+
+const groups = (conn: Conn) =>
+  conn
+    .selectFrom("plan_groups")
+    .select(["id", "plan_id", "host_id", "invite_code"])
+    .select(
+      sql<string>`to_char(plan_groups.start_date, 'YYYY-MM-DD')`.as(
+        "start_date",
+      ),
+    );
+
+export const findGroup = (
+  conn: Conn,
+  groupId: string,
+): Promise<Group | undefined> =>
+  groups(conn).where("id", "=", groupId).executeTakeFirst();
+
+export const holdGroup = (
+  trx: Conn,
+  groupId: string,
+): Promise<Group | undefined> =>
+  groups(trx).where("id", "=", groupId).forUpdate().executeTakeFirst();
+
+export const isMember = async (conn: Conn, groupId: string, userId: string) =>
+  (await conn
+    .selectFrom("plan_group_members")
+    .select("user_id")
+    .where("group_id", "=", groupId)
+    .where("user_id", "=", userId)
+    .where("left_at", "is", null)
+    .executeTakeFirst()) !== undefined;
+
+export const groupOfRun = async (conn: Conn, subscriptionId: string) =>
+  (
+    await conn
+      .selectFrom("plan_group_members")
+      .select("group_id")
+      .where("subscription_id", "=", subscriptionId)
+      .where("left_at", "is", null)
+      .executeTakeFirst()
+  )?.group_id;
+
+export async function openGroup(
+  trx: Conn,
+  host: {
+    user_id: string;
+    subscription_id: string;
+    plan_id: number;
+    start_date: string;
+  },
+): Promise<string> {
+  const { id } = await trx
+    .insertInto("plan_groups")
+    .values({
+      plan_id: host.plan_id,
+      start_date: host.start_date,
+      host_id: host.user_id,
+      invite_code: newInviteCode(),
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  await trx
+    .insertInto("plan_group_members")
+    .values({
+      group_id: id,
+      user_id: host.user_id,
+      subscription_id: host.subscription_id,
+    })
+    .execute();
+  return id;
+}
+
+export const replaceCode = (trx: Conn, groupId: string) =>
+  trx
+    .updateTable("plan_groups")
+    .set({ invite_code: newInviteCode() })
+    .where("id", "=", groupId)
+    .execute();

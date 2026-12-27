@@ -351,6 +351,19 @@ export class ReadingPlansRepository {
     );
   }
 
+  async openRun(
+    trx: Connection,
+    run: { user_id: string; plan_id: number; start_date: string },
+  ) {
+    const { started } = await this.badgeCounts(run.user_id, trx);
+    const { subscription_id } = await trx
+      .insertInto("user_reading_plans")
+      .values(run)
+      .returning("subscription_id")
+      .executeTakeFirstOrThrow();
+    return { subscriptionId: subscription_id, started };
+  }
+
   async badgeCounts(userId: string, conn: Connection = this.conn) {
     const row = await conn
       .selectFrom("user_reading_plans")
