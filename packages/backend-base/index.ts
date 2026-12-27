@@ -38,6 +38,9 @@ import type { VersionPolicyPlugin } from "./src/versionPolicy.plugin";
 import dailyVersePlugin from "./src/daily-verse/daily-verse.plugin";
 import type { DailyVersePlugin } from "./src/daily-verse/daily-verse.plugin";
 
+import moderationPlugin from "./src/moderation/moderation.plugin";
+import type { ModerationPlugin } from "./src/moderation/moderation.plugin";
+
 import notificationsPlugin from "./src/notifications/notifications.plugin";
 import type { NotificationsPlugin } from "./src/notifications/notifications.plugin";
 
@@ -84,6 +87,8 @@ export {
   versionPolicyPlugin,
   type DailyVersePlugin,
   dailyVersePlugin,
+  type ModerationPlugin,
+  moderationPlugin,
   type NotificationsPlugin,
   notificationsPlugin,
 };

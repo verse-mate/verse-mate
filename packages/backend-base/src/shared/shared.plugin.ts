@@ -1,7 +1,7 @@
 import { jwt as ElysiaJwt } from "@elysiajs/jwt";
 import { db as Database } from "database";
 import { Elysia, ElysiaCustomStatusResponse } from "elysia";
-import { ApiError } from "../common/errors";
+import { ApiError, UnreportedError } from "../common/errors";
 
 import { answerError, isRouteNotFound } from "../common/error-handler";
 import { batchMonitoringQueue } from "../queue/batch-monitoring.queue";
@@ -22,6 +22,8 @@ import { signingSecret } from "./signing-secret";
 export type cache = typeof redisClient;
 
 export type db = typeof Database;
+
+export type Conn = ReturnType<db["getOrCreateConnection"]>;
 
 const jwt = ElysiaJwt({
   name: "jwt",
@@ -95,12 +97,20 @@ async function maybeCurrentUserId({
 
 const answeredErrors = new Elysia({ name: "answered-errors" }).onError(
   { as: "global" },
-  ({ code, error, path, set }) => answerError(path, code, error, set),
+  ({ code, error, path, set }) =>
+    answerError(withoutIds(path), code, error, set),
 );
 
 const BEARER_PREFIX = "Bearer ";
 
 const ANSWERED_REFUSALS = new Set([401, 403, 429]);
+
+const UUIDS = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+
+const INVITATION_CODE = /(\/invitations\/)[^/]+/g;
+
+const withoutIds = (path: string) =>
+  path.replace(UUIDS, ":id").replace(INVITATION_CODE, "$1:code");
 
 const setup = new Elysia({ name: "shared" })
   .derive({ as: "global" }, ({ headers: { authorization } }) => ({
@@ -122,6 +132,7 @@ const setup = new Elysia({ name: "shared" })
         (error instanceof ApiError || isRouteNotFound(error))
       )
         return;
+      if (error instanceof UnreportedError) return;
       if (
         error instanceof ElysiaCustomStatusResponse &&
         ANSWERED_REFUSALS.has(error.code)
@@ -150,7 +161,7 @@ const setup = new Elysia({ name: "shared" })
           : error;
       posthogService.captureException(reported, distinctId ?? "anonymous", {
         code,
-        $current_url: path,
+        $current_url: withoutIds(path),
       });
     },
   )
@@ -190,11 +201,18 @@ import {
   coachReminderWorker,
   registerCoachReminderCron,
 } from "../coach/coach-reminder.worker";
+import { moderationQueue } from "../moderation/moderation.queue";
+import {
+  moderationWorker,
+  registerModerationUpkeep,
+} from "../moderation/moderation.worker";
 import { verseNotificationQueue } from "../notifications/verse-notification.queue";
 import {
   registerVerseNotificationCron,
   verseNotificationWorker,
 } from "../notifications/verse-notification.worker";
+import { friendNoticesQueue } from "../plan-groups/notices/notice-jobs";
+import { friendNoticesWorker } from "../plan-groups/notices/notice-worker";
 import { batchProcessingQueue } from "../queue/batch-processing.queue";
 import { batchProcessingWorker } from "../workers/batch-processing.worker";
 import { imageMigrator, waitForMigrations } from "./migration-wait";
@@ -246,6 +264,12 @@ export const QUEUE_WORKERS: QueueWorkerEntry[] = [
     worker: coachMondayReminderWorker,
     registerCron: registerCoachMondayReminderCron,
   },
+  {
+    name: "Moderation",
+    worker: moderationWorker,
+    registerCron: registerModerationUpkeep,
+  },
+  { name: "Friend notices", worker: friendNoticesWorker },
 ];
 
 export async function startQueueWorkers(
@@ -395,6 +419,10 @@ setup.onStop(async () => {
   coachMonthlyWorker.close();
   coachMondayReminderQueue.close();
   coachMondayReminderWorker.close();
+  friendNoticesQueue.close();
+  friendNoticesWorker.close();
+  moderationQueue.close();
+  moderationWorker.close();
 });
 
 export default setup;

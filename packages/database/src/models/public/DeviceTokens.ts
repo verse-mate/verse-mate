@@ -31,6 +31,10 @@ export default interface DeviceTokensTable {
     Date | string | null,
     Date | string | null
   >;
+
+  daily_verse: ColumnType<boolean, boolean | undefined, boolean>;
+
+  friends_activity: ColumnType<boolean, boolean | undefined, boolean>;
 }
 
 export type DeviceTokens = Selectable<DeviceTokensTable>;

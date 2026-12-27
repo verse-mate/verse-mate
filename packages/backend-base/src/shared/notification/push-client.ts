@@ -12,6 +12,7 @@ export interface PushMessage {
   to: string;
   title: string;
   body: string;
+  channelId?: string;
   data?: Record<string, unknown>;
 }
 
@@ -76,6 +77,7 @@ export class ExpoPushClient implements PushClient {
       title: message.title,
       body: message.body,
       data: message.data,
+      ...(message.channelId && { channelId: message.channelId }),
       sound: "default",
     }));
 

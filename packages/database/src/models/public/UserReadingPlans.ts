@@ -46,6 +46,8 @@ export default interface UserReadingPlansTable {
   >;
 
   created_at: ColumnType<Date, Date | string | undefined, Date | string>;
+
+  counts_from_day: ColumnType<number, number | undefined, number>;
 }
 
 export type UserReadingPlans = Selectable<UserReadingPlansTable>;

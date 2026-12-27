@@ -26,9 +26,11 @@ import {
   UnauthorizedError,
   ValidationError,
 } from "../common/errors";
+import { keepItemsAboutMinors } from "../moderation/items/moderation-items";
+import { holdGroupsOf, takeOut } from "../plan-groups/leaving";
 import type { EmailNotificationConsumer } from "../queue/consumers/email-notification.consumer";
 import cacheConstants from "../shared/cache.constants";
-import type { JWT, cache, db } from "../shared/shared.plugin";
+import type { Conn, JWT, cache, db } from "../shared/shared.plugin";
 import type { AuthChangePasswordInput } from "./dto/auth-change-password.input";
 import type { AuthForgotPasswordInput } from "./dto/auth-forgot-password.input";
 import type { AuthLoginInput } from "./dto/auth-login.input";
@@ -732,10 +734,19 @@ export class AuthService {
     return { signOutOthers };
   }
 
-  public async logoutAll(userId: string): Promise<boolean> {
+  public async logoutAll(
+    userId: string,
+    conn: Conn = this.db.getOrCreateConnection(),
+  ): Promise<boolean> {
     // Delete all access tokens from Redis. Per D-005 there are no refresh
     // tokens in DB to clean up — access token IS the session.
     await this.cache.delete(cacheConstants.accessToken(userId));
+    await conn
+      .updateTable("device_tokens")
+      .set({ friends_activity: false })
+      .where("user_id", "=", userId)
+      .where("friends_activity", "=", true)
+      .execute();
     return true;
   }
 
@@ -1351,7 +1362,7 @@ export class AuthService {
             .where(sql`lower(trim(email))`, "=", record.from)
             .execute();
           await this.takeLaterReverts(record.userId, hash, later);
-          await this.logoutAll(record.userId);
+          await this.logoutAll(record.userId, trx);
           return { record, previous: locked.email.trim().toLowerCase() };
         });
     } catch (error) {
@@ -1646,7 +1657,7 @@ export class AuthService {
       }))
     )
       throw new Error("The new address could not be confirmed");
-    await this.logoutAll(record.userId);
+    await this.logoutAll(record.userId, trx);
     return { revertable };
   }
 
@@ -1760,6 +1771,7 @@ export class AuthService {
       .getOrCreateConnection()
       .transaction()
       .execute(async (trx) => {
+        const groups = await holdGroupsOf(trx, userId);
         await trx
           .selectFrom("user_reading_plans")
           .select("subscription_id")
@@ -1773,6 +1785,7 @@ export class AuthService {
           .forUpdate()
           .executeTakeFirst();
         if (
+          !groups ||
           !locked ||
           locked.password !== user.password ||
           locked.email !== user.email ||
@@ -1782,6 +1795,7 @@ export class AuthService {
           throw new ConflictError(
             "The account changed while deleting it. Sign in again.",
           );
+        for (const group of groups) await takeOut(trx, group, userId);
         // Delete dependent data first (order matters for foreign key constraints)
         // 1. Explanation ratings
         await trx
@@ -1865,6 +1879,12 @@ export class AuthService {
           .execute();
 
         // 11. Refresh tokens — table dropped per D-005 migration; no-op here.
+
+        await keepItemsAboutMinors(trx, {
+          id: userId,
+          name: `${user.firstName} ${user.lastName}`.trim(),
+          email: user.email,
+        });
 
         // 12. Delete user record last
         await trx.deleteFrom("user").where("id", "=", userId).execute();
