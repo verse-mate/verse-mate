@@ -31,6 +31,7 @@ export type RunRow = {
   subscription_id: string;
   plan_id: number;
   start_date: string;
+  counts_from_day: number;
   status: string;
   completed_at: Date | null;
   last_read_at: Date | null;
@@ -50,6 +51,7 @@ const runColumns = [
   sql<string>`to_char(user_reading_plans.start_date, 'YYYY-MM-DD')`.as(
     "start_date",
   ),
+  "user_reading_plans.counts_from_day",
   "user_reading_plans.status",
   "user_reading_plans.completed_at",
   "user_reading_plans.last_read_at",

@@ -262,7 +262,7 @@ const plugin = new Elysia()
               detail: {
                 tags: TAGS,
                 summary: "Catch Me Up",
-                description: `Moves the start so the last unbroken completed day falls on yesterday. 409 NOTHING_MISSED when no day is missed.${WRONG_DATE}`,
+                description: `Moves the start so the last unbroken completed day falls on yesterday. 409 NOTHING_MISSED when no day is missed, and 409 SHARED_DATES in a shared plan with two people or more.${WRONG_DATE}`,
               },
             },
           )
