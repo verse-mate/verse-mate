@@ -74,10 +74,9 @@ const aBatchThatWrote = async (...lines: string[]) => {
     filesContent: async () => new Response(lines.join("\n")),
   };
   const source = spyOn(asPrivate, "sourceLanguage").mockResolvedValue(LANGUAGE);
-  const translate = spyOn(
-    service,
-    "triggerAutoTranslations",
-  ).mockResolvedValue();
+  const translate = spyOn(service, "triggerAutoTranslations").mockResolvedValue(
+    [],
+  );
   return { id, service, source, translate };
 };
 
@@ -158,6 +157,31 @@ describe("saving the texts of a book", () => {
     expect(await batch(id)).toMatchObject({
       status: "completed",
       total_tokens: 150,
+    });
+  });
+
+  it("says which translations did not start, or that none could", async () => {
+    const lines = [wrote(summaryOf(1), "Hannah prays.")];
+    const some = await aBatchThatWrote(...lines);
+    some.translate.mockResolvedValue([
+      "Translation to pt: OpenAI refused it (400).",
+    ]);
+    await some.service.processBatch("save-one", "file-one");
+    expect(await batch(some.id)).toMatchObject({
+      status: "partial_failure",
+      error_file_content: "Translation to pt: OpenAI refused it (400).",
+    });
+
+    await connection()
+      .deleteFrom("batch_jobs")
+      .where("model", "=", MODEL)
+      .execute();
+    const none = await aBatchThatWrote(...lines);
+    none.translate.mockRejectedValue(new Error("connection lost"));
+    await none.service.processBatch("save-one", "file-one");
+    expect(await batch(none.id)).toMatchObject({
+      status: "partial_failure",
+      error_file_content: "Its translations did not start.",
     });
   });
 

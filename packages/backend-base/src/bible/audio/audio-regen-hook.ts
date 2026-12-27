@@ -80,10 +80,15 @@ export async function replaceExplanationWithAudioHook(params: {
       };
     });
 
-  const enqueuedJobIds = await audioService.enqueueRegenForVariants(
-    newExplanationId,
-    variants,
-  );
+  const enqueuedJobIds = await audioService
+    .enqueueRegenForVariants(newExplanationId, variants)
+    .catch((error) => {
+      console.error(
+        `[AUDIO] Nothing regenerates the audio of ${newExplanationId}:`,
+        error,
+      );
+      return [];
+    });
 
   return { newExplanationId, enqueuedJobIds };
 }

@@ -40,10 +40,13 @@ export const CANCEL_ASKED = [
   "failed_to_cancel",
 ];
 
-export const ANSWERED = ["completed", "partial_failure", "failed"];
+const ANSWERED = ["completed", "partial_failure", "failed"];
 
-const FINAL = [...ANSWERED, "cancelled", "expired"];
+export const FINAL = [...ANSWERED, "cancelled", "expired"];
 
+export const WORTH_SAVING = [...ANSWERED, "expired"];
+
+export const NOT_KNOWN = "OpenAI no longer knows this batch.";
 export const NO_ANSWER = "OpenAI did not answer. Try again in a few minutes.";
 export const NO_ANSWER_FOR_HOURS =
   "OpenAI has not answered about this batch for hours. Monitor it to check again.";
@@ -66,7 +69,12 @@ export interface PartName {
 
 export type PartResult =
   | ({ success: true } & Record<string, unknown>)
-  | ({ success: false; skipped?: true; error: string } & PartName);
+  | ({
+      success: false;
+      skipped?: true;
+      unconfirmed?: true;
+      error: string;
+    } & PartName);
 
 const NOT_STARTED = "It could not be started.";
 const NOTHING_NEW = "There is nothing new to write.";
@@ -90,7 +98,12 @@ export async function startPart(
     if (error instanceof NothingToWrite)
       return { success: false, skipped: true, ...part, error: error.message };
     console.error(`[BATCH] ${part.name} did not start:`, error);
-    return { success: false, ...part, error: reasonOf(error) };
+    return {
+      success: false,
+      ...(error instanceof UnconfirmedStart && { unconfirmed: true }),
+      ...part,
+      error: reasonOf(error),
+    };
   }
 }
 

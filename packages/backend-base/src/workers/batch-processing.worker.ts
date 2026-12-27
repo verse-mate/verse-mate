@@ -1,33 +1,19 @@
 import { Worker } from "bullmq";
 import { db } from "database";
 import { BatchOperationService } from "../admin/services/batch-operations.service";
-import { NOT_SAVED } from "../admin/services/batch-parts";
 import { batchMonitoringQueue } from "../queue/batch-monitoring.queue";
 import {
   BATCH_PROCESSING_QUEUE,
   batchProcessingQueue,
 } from "../queue/batch-processing.queue";
+import { saving } from "../queue/consumers/batch-processing.consumer";
 
 const worker = new Worker(
   BATCH_PROCESSING_QUEUE,
-  async (job) => {
-    const { batchId, outputFileId } = job.data;
-    console.log(`[WORKER] Processing batch ${batchId}`);
-
-    const batchOperationService = new BatchOperationService(
-      db,
-      batchMonitoringQueue,
-      batchProcessingQueue,
-    );
-
-    try {
-      await batchOperationService.processBatch(batchId, outputFileId);
-    } catch (error) {
-      if (job.attemptsMade + 1 >= (job.opts.attempts ?? 1))
-        await batchOperationService.giveUpOn(batchId, NOT_SAVED);
-      throw error;
-    }
-  },
+  (job) =>
+    saving(
+      new BatchOperationService(db, batchMonitoringQueue, batchProcessingQueue),
+    )(job),
   { connection: batchProcessingQueue.opts.connection, autorun: false },
 );
 

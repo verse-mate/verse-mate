@@ -1,3 +1,4 @@
+import type { NewAutoHighlights } from "database/src/models/public/AutoHighlights";
 import type HighlightColorEnum from "database/src/models/public/HighlightColorEnum";
 import type { db } from "../../shared/shared.plugin";
 
@@ -99,27 +100,32 @@ export class AutoHighlightRepository {
   }
 
   async bulkInsertHighlights(
-    highlights: {
-      theme_id: number;
-      book_id: number;
-      chapter_number: number;
-      start_verse: number;
-      end_verse: number;
-      relevance_score: number;
-    }[],
+    highlights: NewAutoHighlights[],
+    conn = this.db.getOrCreateConnection(),
   ): Promise<void> {
     if (highlights.length === 0) return;
 
-    await this.db
-      .getOrCreateConnection()
-      .insertInto("auto_highlights")
-      .values(highlights as any)
-      .execute();
+    await conn.insertInto("auto_highlights").values(highlights).execute();
   }
 
-  async deleteHighlightsByBook(book_id: number): Promise<void> {
+  async replaceHighlightsOfBook(
+    book_id: number,
+    highlights: NewAutoHighlights[],
+  ): Promise<void> {
     await this.db
       .getOrCreateConnection()
+      .transaction()
+      .execute(async (trx) => {
+        await this.deleteHighlightsByBook(book_id, trx);
+        await this.bulkInsertHighlights(highlights, trx);
+      });
+  }
+
+  async deleteHighlightsByBook(
+    book_id: number,
+    conn = this.db.getOrCreateConnection(),
+  ): Promise<void> {
+    await conn
       .deleteFrom("auto_highlights")
       .where("book_id", "=", book_id)
       .execute();

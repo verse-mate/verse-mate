@@ -717,6 +717,37 @@ describe("OpenAiProvider chat batches", () => {
     expect(refused.deleted).toEqual(["file-in"]);
   });
 
+  it("asks once for a batch it gets no answer about, since each time asked may be paid", async () => {
+    let asked = 0;
+    const server = Bun.serve({
+      port: 0,
+      fetch: ({ url }) => {
+        if (url.endsWith("/files")) return Response.json({ id: "file-in" });
+        if (url.endsWith("/batches")) asked++;
+        return new Response(null, { status: 500 });
+      },
+    });
+    const provider = new OpenAiProvider("test-key");
+    const { client } = provider as unknown as { client: { baseURL: string } };
+    client.baseURL = server.url.href;
+
+    await expect(
+      provider.batchesCreate({
+        inputFileId: "file-in",
+        endpoint: "/v1/responses",
+      }),
+    ).rejects.toThrow();
+    await expect(
+      provider.submitChatBatch(
+        [{ id: "text", options: { model: "gpt-6.1-sol", messages: [] } }],
+        {},
+      ),
+    ).rejects.toThrow();
+    server.stop(true);
+
+    expect(asked).toBe(2);
+  });
+
   it("refuses an image that is not an inline data URL before uploading anything", async () => {
     const { provider, uploaded } = batchProvider({});
     await expect(

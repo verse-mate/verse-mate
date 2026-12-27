@@ -657,6 +657,27 @@ describe("Admin Plugin", () => {
       });
     });
 
+    it("takes a template of every type a batch of topics asks for", async () => {
+      const answers: number[] = [];
+      for (const type of ["summary", "byline", "detailed"]) {
+        const { status } = await prompts().user.post(
+          {
+            template_name: "zz-batch",
+            explanation_type: `topic-${type}`,
+            prompt_template: "Explain it.",
+          },
+          { headers: headers() },
+        );
+        answers.push(status);
+      }
+      await db()
+        .deleteFrom("user_prompt_templates")
+        .where("template_name", "=", "zz-batch")
+        .execute();
+
+      expect(answers).not.toContain(422);
+    });
+
     it("restores all the defaults, or none", async () => {
       await setStatus("system", PromptStatusEnum.inactive);
       const missing = spyOn(

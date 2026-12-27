@@ -102,9 +102,9 @@ describe("reading what a book batch wrote", () => {
 
     expect(texts.map(({ chapterNumber }) => chapterNumber)).toEqual([4]);
     expect(failures).toEqual([
+      "One answer could not be read.",
       "Chapter 1, summary: nothing was written.",
       "Chapter 2, summary: nothing was written.",
-      "One answer could not be read.",
       "something-else: it does not say which text it is.",
     ]);
   });

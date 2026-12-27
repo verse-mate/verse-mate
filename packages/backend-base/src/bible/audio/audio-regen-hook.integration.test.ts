@@ -19,7 +19,7 @@
  *     id reuse — already covered by TASK-002 tests, re-verified here).
  *   - "BullMQ concurrency stays at 1" (static in audio-generation.queue.ts).
  */
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { Queue } from "bullmq";
 import { db as Database } from "database";
 import ExplanationTypeEnum from "database/src/models/public/ExplanationTypeEnum";
@@ -284,5 +284,30 @@ describe("replaceExplanationWithAudioHook — integration", () => {
     expect(first.enqueuedJobIds).toHaveLength(1);
     // Second hook: the active row it replaced had no audio, so no jobs.
     expect(second.enqueuedJobIds).toHaveLength(0);
+  });
+
+  it("has replaced the text even when nothing can be queued for its audio", async () => {
+    spyOn(audioService, "enqueueRegenForVariants").mockRejectedValueOnce(
+      new Error("Connection is closed."),
+    );
+
+    const { newExplanationId, enqueuedJobIds } =
+      await replaceExplanationWithAudioHook({
+        chapter_id: testChapterId,
+        type: ExplanationTypeEnum.summary,
+        language_code: TEST_LANG,
+        new_explanation: "Version 5",
+        audioService,
+      });
+
+    const { explanation } = await Database.getOrCreateConnection()
+      .selectFrom("explanations")
+      .where("explanation_id", "=", newExplanationId)
+      .select("explanation")
+      .executeTakeFirstOrThrow();
+    expect({ explanation, enqueuedJobIds }).toEqual({
+      explanation: "Version 5",
+      enqueuedJobIds: [],
+    });
   });
 });

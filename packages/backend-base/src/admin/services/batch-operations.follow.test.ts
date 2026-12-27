@@ -7,7 +7,7 @@ import type { PromptRepository } from "../../bible/repository/prompt.repository"
 import { ConflictError } from "../../common/errors";
 import type { AiProvider } from "../../shared/ai";
 import { BatchOperationService } from "./batch-operations.service";
-import { NothingToWrite } from "./batch-parts";
+import { NothingToWrite, UnconfirmedStart } from "./batch-parts";
 
 const MODEL = "follow-test-model";
 const connection = () => db.getOrCreateConnection();
@@ -136,12 +136,18 @@ describe("creating a batch of the whole Bible", () => {
         throw new ConflictError("No translation prompt is active.");
       if (book === "Exodus") throw new Error("connect ECONNREFUSED 10.0.0.4");
       if (book === "Leviticus") throw new NothingToWrite("Already written.");
+      if (book === "Numbers") throw new UnconfirmedStart();
       return writesABook(book, parent);
     });
 
     const answer = await translateTheBible(service);
 
     expect(answer.success).toBe(true);
+    expect(answer.results[3]).toMatchObject({
+      name: "Numbers",
+      success: false,
+      unconfirmed: true,
+    });
     expect(answer.results.slice(0, 3)).toEqual([
       {
         success: false,
@@ -168,9 +174,9 @@ describe("creating a batch of the whole Bible", () => {
     ]);
     expect(await saved(answer.parentBatchId)).toEqual({
       status: "validating",
-      total_requests: 63,
+      total_requests: 62,
       error_file_content:
-        "Genesis: No translation prompt is active.\nExodus: It could not be started.",
+        "Genesis: No translation prompt is active.\nExodus: It could not be started.\nNumbers: It could not be confirmed that it started. Look for it at OpenAI before you start it again.",
     });
   });
 
@@ -432,6 +438,72 @@ describe("saving what a finished batch wrote", () => {
     await service.processBatch("follow-one", "file-one");
 
     expect(asked).toEqual([]);
+  });
+
+  it("is asked for when the time ran out and part of it had been written", async () => {
+    await aBatch({ openai_batch_id: "follow-one" });
+    const service = serviceWith({
+      batchesRetrieve: async (id) => ({
+        ...(await answered(1, 1)(id)),
+        status: "expired",
+      }),
+    });
+    const add = spyOn(quietQueue, "add");
+
+    await service.getBatchStatus("follow-one");
+
+    const asked = add.mock.calls.map(([, data]) => data);
+    add.mockRestore();
+    expect(asked).toEqual([
+      { batchId: "follow-one", outputFileId: "file-one" },
+    ]);
+  });
+
+  it("keeps what is known of a saved batch when the provider forgets it or goes quiet", async () => {
+    const id = await aBatch({
+      openai_batch_id: "follow-one",
+      status: "partial_failure",
+      error_file_content: "Chapter 2, summary: nothing was written.",
+      explanations_processed: true,
+    });
+    const before = await saved(id);
+    const service = serviceWith({ batchesRetrieve: unknown });
+
+    await service.checkBatch("follow-one");
+    await service.giveUpOn("follow-one", "No answer for hours.");
+
+    expect(await saved(id)).toEqual(before as any);
+  });
+
+  it("adds why it was given up to what OpenAI had said", async () => {
+    const id = await aBatch({
+      openai_batch_id: "follow-one",
+      error_file_content: "One request failed.",
+    });
+
+    await serviceWith({}).giveUpOn("follow-one", "No answer for hours.");
+
+    expect(await saved(id)).toMatchObject({
+      status: "failed",
+      error_file_content: "One request failed.\nNo answer for hours.",
+    });
+  });
+
+  it("is not followed again once it is over and saved", async () => {
+    await aBatch({
+      openai_batch_id: "follow-one",
+      status: "partial_failure",
+      explanations_processed: true,
+    });
+    await aBatch({ openai_batch_id: "follow-two", status: "partial_failure" });
+    const add = spyOn(quietQueue, "add");
+
+    await serviceWith({}).monitorAllActiveBatches();
+
+    const asked = add.mock.calls.map(([, { batchId }]) => batchId);
+    add.mockRestore();
+    expect(asked).toContain("follow-two");
+    expect(asked).not.toContain("follow-one");
   });
 });
 

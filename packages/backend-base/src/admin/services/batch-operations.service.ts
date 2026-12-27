@@ -7,12 +7,15 @@ import type {
 import type ExplanationTypeEnum from "database/src/models/public/ExplanationTypeEnum";
 import type { Explanations } from "database/src/models/public/Explanations";
 import PromptStatusEnum from "database/src/models/public/PromptStatusEnum";
+import type { NewTopicExplanations } from "database/src/models/public/TopicExplanations";
 import { sql } from "kysely";
 import { APIError } from "openai";
 import { replaceExplanationWithAudioHook } from "../../bible/audio/audio-regen-hook";
+import { BibleRepository } from "../../bible/repository/bible.repository";
 import { writeNextVersion } from "../../bible/repository/next-version";
 import { PromptRepository } from "../../bible/repository/prompt.repository";
 import { UserPromptRepository } from "../../bible/repository/user-prompt.repository";
+import { AutoHighlightService } from "../../bible/services/auto-highlight.service";
 import {
   type StudyTermDict,
   type StudyTermRow,
@@ -34,7 +37,6 @@ import {
   buildBylineChunkPrompts,
   shouldUseBylineChunking,
   splitBylineForTranslation,
-  stitchBylineChunks,
   toBylineVerses,
 } from "../../shared/byline-chunking";
 import { getExplanationTypePrompt } from "../../shared/prompt-utils";
@@ -42,8 +44,19 @@ import type { db } from "../../shared/shared.plugin";
 import { titlesIn } from "../../shared/translation-titles";
 import { generateTopicSlug } from "../../topics/utils/slug.utils";
 import {
-  ANSWERED,
+  NOTHING_WRITTEN,
+  NotSaved,
+  joinParts,
+  jsonIn,
+  placeIn,
+  readAnswers,
+  topicIn,
+  topicNameIn,
+} from "./batch-answers";
+import {
   CANCEL_ASKED,
+  FINAL,
+  NOT_KNOWN,
   NO_ANSWER,
   NothingToWrite,
   PARENT_TYPES,
@@ -51,6 +64,7 @@ import {
   type PartResult,
   RUNNING,
   UnconfirmedStart,
+  WORTH_SAVING,
   failuresIn,
   isSettled,
   startPart,
@@ -102,6 +116,17 @@ const sayRefused = (error: unknown): never => {
   console.error("[BATCH] OpenAI refused a batch:", error);
   throw new ValidationError(`OpenAI refused it (${error.status}).`);
 };
+
+const COULD_NOT_SAVE = "it could not be saved.";
+
+const withReasons = (reasons: string[]) =>
+  sql<string>`concat_ws(E'\n', nullif(error_file_content, ''), ${reasons.join("\n")}::text)`;
+
+type BatchChange = Omit<BatchJobsUpdate, "error_file_content"> & {
+  error_file_content?: string | null | ReturnType<typeof withReasons>;
+};
+
+const notSettled = sql<boolean>`not (explanations_processed and status in (${sql.join(FINAL)}))`;
 
 const AT_ONCE = 6;
 
@@ -522,7 +547,7 @@ export class BatchOperationService {
     }
   }
 
-  private setByOpenaiId(openaiBatchId: string, fields: BatchJobsUpdate) {
+  private setByOpenaiId(openaiBatchId: string, fields: BatchChange) {
     return this.db
       .getOrCreateConnection()
       .updateTable("batch_jobs")
@@ -531,7 +556,7 @@ export class BatchOperationService {
       .execute();
   }
 
-  private setBatch(id: number, fields: BatchJobsUpdate) {
+  private setBatch(id: number, fields: BatchChange) {
     return this.db
       .getOrCreateConnection()
       .updateTable("batch_jobs")
@@ -1536,7 +1561,7 @@ export class BatchOperationService {
     if (
       batchJob &&
       !batchJob.explanations_processed &&
-      ANSWERED.includes(batchJob.status) &&
+      WORTH_SAVING.includes(batchJob.status) &&
       (outputFileId || errorFileId)
     ) {
       console.log(`[BATCH] Batch ${batchId} has answers to save.`);
@@ -1579,6 +1604,7 @@ export class BatchOperationService {
         }),
       })
       .where("openai_batch_id", "=", batchId)
+      .where(notSettled)
       .execute();
     return { ...stored, status: next };
   }
@@ -1897,16 +1923,19 @@ export class BatchOperationService {
       console.error(`[BATCH] No status for ${openaiBatchId}:`, error);
       if (!(error instanceof APIError) || error.status !== 404)
         return "no answer";
-      await this.setByOpenaiId(openaiBatchId, { status: "failed" });
+      await this.giveUpOn(openaiBatchId, NOT_KNOWN);
       return "failed";
     }
   }
 
   async giveUpOn(openaiBatchId: string, reason: string) {
-    await this.setByOpenaiId(openaiBatchId, {
-      status: "failed",
-      error_file_content: reason,
-    });
+    await this.db
+      .getOrCreateConnection()
+      .updateTable("batch_jobs")
+      .set({ status: "failed", error_file_content: withReasons([reason]) })
+      .where("openai_batch_id", "=", openaiBatchId)
+      .where("explanations_processed", "=", false)
+      .execute();
   }
 
   async monitorAllActiveBatches() {
@@ -1915,6 +1944,7 @@ export class BatchOperationService {
       .getOrCreateConnection()
       .selectFrom("batch_jobs")
       .where("status", "not in", ["completed", "failed", "cancelled"])
+      .where(notSettled)
       .where("parent_batch_id", "is", null)
       .selectAll()
       .execute();
@@ -2340,7 +2370,6 @@ export class BatchOperationService {
         "model",
         "created_by",
         "max_output_tokens",
-        "error_file_content",
       ])
       .executeTakeFirst();
 
@@ -2398,11 +2427,12 @@ export class BatchOperationService {
           batchJob,
         );
       default:
-        return this.processBookOutputFile(outputFileId, batchJob);
+        return this.processBookOutputFile(batchId, outputFileId, batchJob);
     }
   }
 
   private async processBookOutputFile(
+    batchId: string,
     outputFileId: string,
     batchJob: Pick<
       BatchJobs,
@@ -2412,7 +2442,6 @@ export class BatchOperationService {
       | "model"
       | "created_by"
       | "max_output_tokens"
-      | "error_file_content"
     >,
   ) {
     const version = await this.db
@@ -2425,9 +2454,7 @@ export class BatchOperationService {
       throw new Error(`Bible version ${batchJob.bible_version} not found`);
 
     const file = await this.ai.filesContent(outputFileId);
-    const { texts, failures, inputTokens, outputTokens } = readBookOutput(
-      await file.text(),
-    );
+    const { texts, failures, ...tokens } = readBookOutput(await file.text());
 
     const saved: BookText[] = [];
     for (const text of texts) {
@@ -2441,36 +2468,54 @@ export class BatchOperationService {
         saved.push(text);
       } catch (error) {
         console.error(`[BATCH] ${placeWords(text)} was not saved:`, error);
-        failures.push(`${placeWords(text)}: it could not be saved.`);
+        failures.push(`${placeWords(text)}: ${COULD_NOT_SAVE}`);
       }
     }
-
-    await this.setBatch(batchJob.id, {
-      ...(failures.length > 0 && {
-        status: saved.length > 0 ? "partial_failure" : "failed",
-        error_file_content: [batchJob.error_file_content, ...failures]
-          .filter(Boolean)
-          .join("\n"),
-      }),
-      explanations_processed: true,
-      actual_cost: batchCostUsd(inputTokens, outputTokens, batchJob.model),
-      prompt_tokens: inputTokens,
-      completion_tokens: outputTokens,
-      total_tokens: inputTokens + outputTokens,
-    });
-    console.log(
-      `[BATCH] Batch ${batchJob.id}: ${saved.length} texts saved, ${failures.length} failed`,
+    await this.closeBatch(
+      batchId,
+      batchJob.model,
+      saved.length,
+      failures,
+      tokens,
     );
 
-    const { book_id: bookId } = batchJob;
-    const isSource = version.language_code === (await this.sourceLanguage());
-    if (!bookId || !isSource || saved.length === 0) return;
-    await this.triggerAutoTranslations(
+    const notStarted = await this.translateAgain(
+      saved,
+      version.language_code,
+      batchJob,
+    ).catch((error) => {
+      console.error(`[BATCH] Nothing translates ${batchId}:`, error);
+      return ["Its translations did not start."];
+    });
+    if (notStarted.length > 0)
+      await this.setBatch(batchJob.id, {
+        status: "partial_failure",
+        error_file_content: withReasons(notStarted),
+      });
+  }
+
+  private async translateAgain(
+    saved: BookText[],
+    language: string,
+    {
+      id,
+      book_id: bookId,
+      model,
+      created_by,
+      max_output_tokens,
+    }: Pick<
+      BatchJobs,
+      "id" | "book_id" | "model" | "created_by" | "max_output_tokens"
+    >,
+  ) {
+    if (!bookId || saved.length === 0) return [];
+    if (language !== (await this.sourceLanguage())) return [];
+    return this.triggerAutoTranslations(
       saved.map(({ chapterNumber, type }) => ({ bookId, chapterNumber, type })),
-      batchJob.model,
-      batchJob.created_by,
-      batchJob.max_output_tokens || DEFAULT_MAX_OUTPUT_TOKENS,
-      batchJob.id,
+      model,
+      created_by,
+      max_output_tokens || DEFAULT_MAX_OUTPUT_TOKENS,
+      id,
     );
   }
 
@@ -2487,1552 +2532,337 @@ export class BatchOperationService {
     return versions?.language_code;
   }
 
-  private async processRephraseOutputFile(
-    batchId: string,
-    outputFileId: string,
-    batchJob: { model: string },
+  private async answersIn(outputFileId: string) {
+    const file = await this.ai.filesContent(outputFileId);
+    return readAnswers(await file.text());
+  }
+
+  private async saveAnswers(
+    openaiBatchId: string,
+    model: string,
+    { answers, failures, ...tokens }: ReturnType<typeof readAnswers>,
+    save: (text: string, id: string) => Promise<unknown>,
   ) {
-    const fileContent = await this.ai.filesContent(outputFileId);
-    const jsonData =
-      typeof (fileContent as any).text === "function"
-        ? await (fileContent as any).text()
-        : typeof (fileContent as any).arrayBuffer === "function"
-          ? new TextDecoder().decode(await (fileContent as any).arrayBuffer())
-          : String(fileContent);
-    const lines = jsonData
-      .split("\n")
-      .filter((line: string) => line.trim() !== "");
-
-    let processedCount = 0;
-    let errorCount = 0;
-    let totalPromptTokens = 0;
-    let totalCompletionTokens = 0;
-
-    for (const line of lines) {
-      let customId = "unknown";
+    const notSaved = [...failures];
+    let saved = 0;
+    for (const { id, text, problem } of answers) {
       try {
-        const parsedLine = JSON.parse(line);
-        customId = parsedLine.custom_id || "unknown";
-        console.log(`[BATCH] Processing line with custom_id: ${customId}`);
-
-        if (parsedLine.response?.body?.usage) {
-          totalPromptTokens += parsedLine.response.body.usage.input_tokens || 0;
-          totalCompletionTokens +=
-            parsedLine.response.body.usage.output_tokens || 0;
-        }
-
-        const responseBody = parsedLine.response?.body;
-
-        let extractedText: string | undefined;
-        if (responseBody?.output && Array.isArray(responseBody.output)) {
-          for (const item of responseBody.output) {
-            if (
-              item.content &&
-              Array.isArray(item.content) &&
-              typeof item.content[0]?.text === "string"
-            ) {
-              extractedText = item.content[0].text;
-              break; // Stop searching once we find the first valid text
-            }
-          }
-        }
-
-        // Fallback for the old format, just in case
-        if (!extractedText) {
-          extractedText = responseBody?.output_text;
-        }
-
-        if (
-          parsedLine.custom_id?.startsWith("rephrase|") &&
-          parsedLine.response?.status_code === 200 &&
-          typeof extractedText === "string" &&
-          extractedText.length > 0
-        ) {
-          const parts = parsedLine.custom_id.split("|");
-
-          // Handle both new format (6 parts) and legacy format (5 parts) for backward compatibility
-          let bookName: string;
-          let chapterNumberStr: string;
-          let explanationType: string;
-          let bibleVersion: string;
-
-          if (parts.length === 6) {
-            // New format: rephrase|book|chapter|type|version|explanation_id
-            [, bookName, chapterNumberStr, explanationType, bibleVersion] =
-              parts;
-            console.log(
-              `[BATCH] Processing new format rephrase custom_id: ${parsedLine.custom_id}`,
-            );
-          } else if (parts.length === 5) {
-            // Legacy format: rephrase|book|chapter|type|version
-            [, bookName, chapterNumberStr, explanationType, bibleVersion] =
-              parts;
-            console.log(
-              `[BATCH] Processing legacy format rephrase custom_id: ${parsedLine.custom_id}`,
-            );
-          } else {
-            console.error(
-              `[BATCH] Invalid rephrase custom_id format: ${parsedLine.custom_id}`,
-            );
-            errorCount++;
-            continue;
-          }
-
-          const chapterNumber = Number(chapterNumberStr);
-
-          const version = await this.db
-            .getOrCreateConnection()
-            .selectFrom("bible_versions")
-            .where("version_key", "=", bibleVersion)
-            .select("language_code")
-            .executeTakeFirst();
-
-          if (!version) {
-            errorCount++;
-            console.error(
-              `[BATCH] Bible version not found for rephrase: ${bibleVersion}`,
-            );
-            continue;
-          }
-
-          const book = await this.db
-            .getOrCreateConnection()
-            .selectFrom("books")
-            .where("name", "=", bookName)
-            .select("book_id")
-            .executeTakeFirst();
-
-          if (!book) {
-            errorCount++;
-            console.error(`[BATCH] Book not found for rephrase: ${bookName}`);
-            continue;
-          }
-
-          const chapter = await this.db
-            .getOrCreateConnection()
-            .selectFrom("chapters")
-            .where("book_id", "=", book.book_id)
-            .where("chapter_number", "=", chapterNumber)
-            .select("chapter_id")
-            .executeTakeFirst();
-
-          if (!chapter) {
-            errorCount++;
-            console.error(
-              `[BATCH] Chapter not found for rephrase: ${bookName} ${chapterNumber}`,
-            );
-            continue;
-          }
-
-          const original = await this.db
-            .getOrCreateConnection()
-            .selectFrom("explanations")
-            .where("chapter_id", "=", chapter.chapter_id)
-            .where("type", "=", explanationType as ExplanationTypeEnum)
-            .where("language_code", "=", version.language_code)
-            .select(["chapter_id", "type", "language_code"])
-            .executeTakeFirst();
-
-          if (original) {
-            await this.saveRephrased(original, extractedText);
-            processedCount++;
-          } else {
-            errorCount++;
-            console.error(
-              `[BATCH] Original explanation not found for rephrase: ${bookName} ${chapterNumber} ${explanationType}`,
-            );
-          }
-        } else if (parsedLine.custom_id?.startsWith("rephrase-")) {
-          // Legacy support for old rephrase batches
-          const originalExplanationId = Number.parseInt(
-            parsedLine.custom_id.replace("rephrase-", ""),
-          );
-
-          const original = await this.db
-            .getOrCreateConnection()
-            .selectFrom("explanations")
-            .where("explanation_id", "=", originalExplanationId)
-            .select(["chapter_id", "type", "language_code"])
-            .executeTakeFirst();
-
-          if (original) {
-            await this.saveRephrased(original, extractedText ?? "");
-            processedCount++;
-          } else {
-            errorCount++;
-            console.error(
-              `[BATCH] SILENT FAILURE: Original explanation not found for ID: ${originalExplanationId}. This is likely the cause of the error.`,
-            );
-          }
-        } else {
-          errorCount++;
-          console.error(
-            `[BATCH] Failed to process rephrase line for custom_id: ${
-              parsedLine.custom_id
-            }. Response:`,
-            JSON.stringify(parsedLine.response, null, 2),
-          );
-        }
+        if (!text) throw new NotSaved(problem ?? NOTHING_WRITTEN);
+        await save(text, id);
+        saved++;
       } catch (error) {
-        errorCount++;
-        console.error(
-          `[BATCH] Error processing rephrase line for custom_id: ${customId}:`,
-          error,
-        );
+        notSaved.push(await this.whyNotSaved(id, error));
       }
     }
+    await this.closeBatch(openaiBatchId, model, saved, notSaved, tokens);
+  }
 
-    const actualCost = batchCostUsd(
-      totalPromptTokens,
-      totalCompletionTokens,
-      batchJob.model,
-    );
-
-    await this.db
+  private async whyNotSaved(id: string, error: unknown) {
+    const topic = await this.db
       .getOrCreateConnection()
-      .updateTable("batch_jobs")
-      .set({
-        explanations_processed: true,
-        actual_cost: actualCost,
-        prompt_tokens: totalPromptTokens,
-        completion_tokens: totalCompletionTokens,
-        total_tokens: totalPromptTokens + totalCompletionTokens,
-      })
-      .where("openai_batch_id", "=", batchId)
-      .execute();
+      .selectFrom("topics")
+      .where("topic_id", "=", topicIn(id) ?? null)
+      .select("name")
+      .executeTakeFirst();
+    const name = placeIn(id) ?? topic?.name ?? id;
+    if (error instanceof NotSaved) return `${name}: ${error.message}`;
+    console.error(`[BATCH] ${id} was not saved:`, error);
+    return `${name}: ${COULD_NOT_SAVE}`;
+  }
 
+  private async closeBatch(
+    openaiBatchId: string,
+    model: string,
+    saved: number,
+    failures: string[],
+    {
+      inputTokens,
+      outputTokens,
+    }: { inputTokens: number; outputTokens: number },
+  ) {
+    await this.setByOpenaiId(openaiBatchId, {
+      ...(failures.length > 0 && {
+        status: saved > 0 ? "partial_failure" : "failed",
+        error_file_content: withReasons(failures),
+      }),
+      explanations_processed: true,
+      actual_cost: batchCostUsd(inputTokens, outputTokens, model),
+      prompt_tokens: inputTokens,
+      completion_tokens: outputTokens,
+      total_tokens: inputTokens + outputTokens,
+    });
     console.log(
-      `[BATCH] Rephrase batch ${batchId} processed: ${processedCount} saved, ${errorCount} errors. Cost: ${actualCost.toFixed(4)}`,
+      `[BATCH] Batch ${openaiBatchId}: ${saved} saved, ${failures.length} not`,
     );
   }
 
-  private saveRephrased(
-    original: Pick<Explanations, "chapter_id" | "type" | "language_code">,
-    explanation: string,
+  private writeText(
+    text: Pick<
+      Explanations,
+      "chapter_id" | "type" | "language_code" | "explanation"
+    >,
   ) {
     return this.db
       .getOrCreateConnection()
       .transaction()
-      .execute((trx) =>
-        writeNextVersion(
-          trx,
-          { ...original, explanation },
-          { madeFromLatest: true },
-        ),
-      );
+      .execute((trx) => writeNextVersion(trx, text, { madeFromLatest: true }));
+  }
+
+  private async processRephraseOutputFile(
+    batchId: string,
+    outputFileId: string,
+    { model }: { model: string },
+  ) {
+    await this.saveAnswers(
+      batchId,
+      model,
+      await this.answersIn(outputFileId),
+      async (explanation, id) => {
+        const original = await this.db
+          .getOrCreateConnection()
+          .selectFrom("explanations")
+          .where("explanation_id", "=", Number(id.split(/[|-]/).at(-1)) || 0)
+          .select(["chapter_id", "type", "language_code"])
+          .executeTakeFirst();
+        if (!original) throw new NotSaved("the text it was made from is gone.");
+        await this.writeText({ ...original, explanation });
+      },
+    );
   }
 
   async processTranslateOutputFile(
     batchId: string,
     outputFileId: string,
-    batchJob: {
-      model: string;
-      bible_version?: string;
-      book_id?: number | null;
-    },
+    { model }: { model: string },
     localContent?: string,
   ) {
-    // When `localContent` is provided (local `claude -p` path), use it directly
-    // as the output file content and skip the OpenAI download entirely.
-    // Otherwise behave exactly as before.
-    let jsonData: string;
-    if (localContent != null) {
-      jsonData = localContent;
-    } else {
-      const fileContent = await this.ai.filesContent(outputFileId);
-      jsonData =
-        typeof (fileContent as any).text === "function"
-          ? await (fileContent as any).text()
-          : typeof (fileContent as any).arrayBuffer === "function"
-            ? new TextDecoder().decode(await (fileContent as any).arrayBuffer())
-            : String(fileContent);
-    }
-    const lines = jsonData
-      .split("\n")
-      .filter((line: string) => line.trim() !== "");
-
-    let processedCount = 0;
-    let errorCount = 0;
-    let totalPromptTokens = 0;
-    let totalCompletionTokens = 0;
-
-    const connection = this.db.getOrCreateConnection();
-
-    // Collect chunked translation responses keyed by base translate id.
-    // Chunked custom_id format: translate|book|chapter|type|version|expId|chunk|N|of|M
-    const chunkCollector = new Map<
-      string,
-      {
-        bookName: string;
-        chapterNumberStr: string;
-        explanationType: string;
-        bibleVersion: string;
-        totalChunks: number;
-        chunks: Array<{ chunkIndex: number; text: string }>;
-      }
-    >();
-
-    for (const line of lines) {
-      let customId = "unknown";
-      try {
-        const parsedLine = JSON.parse(line);
-        customId = parsedLine.custom_id || "unknown";
-
-        if (parsedLine.response?.body?.usage) {
-          totalPromptTokens += parsedLine.response.body.usage.input_tokens || 0;
-          totalCompletionTokens +=
-            parsedLine.response.body.usage.output_tokens || 0;
-        }
-
-        const responseBody = parsedLine.response?.body;
-        let extractedText: string | undefined;
-        if (responseBody?.output && Array.isArray(responseBody.output)) {
-          for (const item of responseBody.output) {
-            if (
-              item.content &&
-              Array.isArray(item.content) &&
-              typeof item.content[0]?.text === "string"
-            ) {
-              extractedText = item.content[0].text;
-              break; // Stop searching once we find the first valid text
-            }
-          }
-        }
-
-        // Fallback for the old format, just in case
-        if (!extractedText) {
-          extractedText = responseBody?.output_text;
-        }
-
-        if (
-          parsedLine.custom_id?.startsWith("translate|") &&
-          parsedLine.response?.status_code === 200 &&
-          typeof extractedText === "string" &&
-          extractedText.length > 0
-        ) {
-          const parts = parsedLine.custom_id.split("|");
-
-          // Detect chunked format: translate|book|chapter|type|version|expId|chunk|N|of|M (10 parts)
-          if (parts.length === 10 && parts[6] === "chunk") {
-            const [
-              ,
-              bookName,
-              chapterNumberStr,
-              explanationType,
-              bibleVersion,
-              expId,
-              ,
-              idxStr,
-              ,
-              totalStr,
-            ] = parts;
-            const chunkIndex = Number.parseInt(idxStr, 10);
-            const totalChunks = Number.parseInt(totalStr, 10);
-            const key = `${bookName}|${chapterNumberStr}|${explanationType}|${bibleVersion}|${expId}`;
-            let entry = chunkCollector.get(key);
-            if (!entry) {
-              entry = {
-                bookName,
-                chapterNumberStr,
-                explanationType,
-                bibleVersion,
-                totalChunks,
-                chunks: [],
-              };
-              chunkCollector.set(key, entry);
-            }
-            entry.chunks.push({ chunkIndex, text: extractedText });
-            console.log(
-              `[BATCH] Collected translate chunk ${chunkIndex + 1}/${totalChunks} for ${bookName} ${chapterNumberStr} ${explanationType} (${bibleVersion})`,
-            );
-            continue;
-          }
-
-          // Handle both new format (6 parts) and legacy format (5 parts) for backward compatibility
-          let bookName: string;
-          let chapterNumberStr: string;
-          let explanationType: string;
-          let bibleVersion: string;
-
-          if (parts.length === 6) {
-            // New format: translate|book|chapter|type|version|explanation_id
-            [, bookName, chapterNumberStr, explanationType, bibleVersion] =
-              parts;
-            console.log(
-              `[BATCH] Processing new format translate custom_id: ${parsedLine.custom_id}`,
-            );
-          } else if (parts.length === 5) {
-            // Legacy format: translate|book|chapter|type|version
-            [, bookName, chapterNumberStr, explanationType, bibleVersion] =
-              parts;
-            console.log(
-              `[BATCH] Processing legacy format translate custom_id: ${parsedLine.custom_id}`,
-            );
-          } else {
-            console.error(
-              `[BATCH] Invalid translate custom_id format: ${parsedLine.custom_id}`,
-            );
-            errorCount++;
-            continue;
-          }
-
-          const chapterNumber = Number(chapterNumberStr);
-
-          if (!bibleVersion) {
-            errorCount++;
-            console.error(
-              `[BATCH] Bible version (language code) is missing in custom_id: ${parsedLine.custom_id}`,
-            );
-            continue;
-          }
-
-          const book = await connection
-            .selectFrom("books")
-            .where("name", "=", bookName)
-            .select("book_id")
-            .executeTakeFirst();
-
-          if (!book) {
-            errorCount++;
-            console.error(`[BATCH] Book not found for translate: ${bookName}`);
-            continue;
-          }
-
-          const chapter = await connection
-            .selectFrom("chapters")
-            .where("book_id", "=", book.book_id)
-            .where("chapter_number", "=", chapterNumber)
-            .select("chapter_id")
-            .executeTakeFirst();
-
-          if (!chapter) {
-            errorCount++;
-            console.error(
-              `[BATCH] Chapter not found for translate: ${bookName} ${chapterNumber}`,
-            );
-            continue;
-          }
-
-          await connection.transaction().execute((trx) =>
-            writeNextVersion(
-              trx,
-              {
-                chapter_id: chapter.chapter_id,
-                type: explanationType as ExplanationTypeEnum,
-                language_code: bibleVersion,
-                explanation: extractedText,
-              },
-              { madeFromLatest: true },
-            ),
-          );
-          processedCount++;
-        } else {
-          errorCount++;
-          console.error(
-            `[BATCH] Failed to process translate line for custom_id: ${
-              parsedLine.custom_id
-            }. Response:`,
-            JSON.stringify(parsedLine.response, null, 2),
-          );
-        }
-      } catch (error) {
-        errorCount++;
-        console.error(
-          `[BATCH] Error processing translate line for custom_id: ${customId}:`,
-          error,
-        );
-      }
-    }
-
-    // Stitch and save collected chunked translations
-    for (const [key, collected] of chunkCollector) {
-      try {
-        if (collected.chunks.length < collected.totalChunks) {
-          console.warn(
-            `[BATCH] Incomplete translate chunks for ${key}: got ${collected.chunks.length}/${collected.totalChunks}`,
-          );
-          errorCount++;
-          continue;
-        }
-
-        const stitchedText = stitchBylineChunks(collected.chunks);
-        const chapterNumber = Number(collected.chapterNumberStr);
-
-        const book = await connection
-          .selectFrom("books")
-          .where("name", "=", collected.bookName)
-          .select("book_id")
-          .executeTakeFirst();
-        if (!book) {
-          console.error(
-            `[BATCH] Book not found for stitched translate: ${collected.bookName}`,
-          );
-          errorCount++;
-          continue;
-        }
-
-        const chapter = await connection
+    const read =
+      localContent === undefined
+        ? await this.answersIn(outputFileId)
+        : readAnswers(localContent);
+    await this.saveAnswers(
+      batchId,
+      model,
+      { ...read, answers: joinParts(read.answers) },
+      async (explanation, id) => {
+        const [, book, chapter, type, language_code] = id.split("|");
+        const place = await this.db
+          .getOrCreateConnection()
           .selectFrom("chapters")
-          .where("book_id", "=", book.book_id)
-          .where("chapter_number", "=", chapterNumber)
+          .innerJoin("books", "books.book_id", "chapters.book_id")
+          .where("books.name", "=", book)
+          .where("chapter_number", "=", Number(chapter))
           .select("chapter_id")
           .executeTakeFirst();
-        if (!chapter) {
-          console.error(
-            `[BATCH] Chapter not found for stitched translate: ${collected.bookName} ${chapterNumber}`,
-          );
-          errorCount++;
-          continue;
-        }
-
-        const { version } = await connection.transaction().execute((trx) =>
-          writeNextVersion(
-            trx,
-            {
-              chapter_id: chapter.chapter_id,
-              type: collected.explanationType as ExplanationTypeEnum,
-              language_code: collected.bibleVersion,
-              explanation: stitchedText,
-            },
-            { madeFromLatest: true },
-          ),
-        );
-
-        processedCount++;
-        console.log(
-          `[BATCH] Saved stitched translate for ${collected.bookName} ${chapterNumber} ${collected.explanationType} (${collected.bibleVersion}): ${collected.chunks.length} chunks → ${stitchedText.length} chars, version ${version}`,
-        );
-      } catch (error) {
-        errorCount++;
-        console.error(
-          `[BATCH] Error stitching translate chunks for ${key}:`,
-          error,
-        );
-      }
-    }
-
-    const actualCost = batchCostUsd(
-      totalPromptTokens,
-      totalCompletionTokens,
-      batchJob.model,
-    );
-
-    await connection
-      .updateTable("batch_jobs")
-      .set({
-        explanations_processed: true,
-        actual_cost: actualCost,
-        prompt_tokens: totalPromptTokens,
-        completion_tokens: totalCompletionTokens,
-        total_tokens: totalPromptTokens + totalCompletionTokens,
-      })
-      .where("openai_batch_id", "=", batchId)
-      .execute();
-
-    console.log(
-      `[BATCH] Translate batch ${batchId} processed: ${processedCount} saved, ${errorCount} errors. Cost: ${actualCost.toFixed(4)}`,
+        if (!place || !language_code)
+          throw new NotSaved("there is no such chapter.");
+        await this.writeText({
+          ...place,
+          type: type as ExplanationTypeEnum,
+          language_code,
+          explanation,
+        });
+      },
     );
   }
 
   private async processTopicDiscoveryOutputFile(
     batchId: string,
     outputFileId: string,
-    batchJob: { model: string },
+    { model }: { model: string },
   ) {
-    console.log(
-      `[BATCH_TOPIC_DISCOVERY] Processing output file for batch ${batchId}`,
+    await this.saveAnswers(
+      batchId,
+      model,
+      await this.answersIn(outputFileId),
+      async (text) => {
+        const found = jsonIn(text);
+        if (!Array.isArray(found))
+          throw new NotSaved("what was written is not a list of topics.");
+        if (found.length === 0) return;
+        await this.db
+          .getOrCreateConnection()
+          .insertInto("topics")
+          .values(
+            found.map(({ name, description, category }) => ({
+              name,
+              description,
+              category,
+              slug: generateTopicSlug(name),
+            })),
+          )
+          .onConflict((oc) => oc.doNothing())
+          .execute();
+      },
     );
-
-    try {
-      const fileContent = await this.ai.filesContent(outputFileId);
-      const jsonl = await fileContent.text();
-      const lines = jsonl.split("\n").filter((line) => line.trim() !== "");
-
-      let processedCount = 0;
-      let errorCount = 0;
-      let totalPromptTokens = 0;
-      let totalCompletionTokens = 0;
-
-      for (const line of lines) {
-        try {
-          const data = JSON.parse(line);
-
-          if (data.response?.body?.usage) {
-            totalPromptTokens += data.response.body.usage.input_tokens || 0;
-            totalCompletionTokens +=
-              data.response.body.usage.output_tokens || 0;
-          }
-
-          const content = data.response.body.output[1].content[0].text;
-          const topics = JSON.parse(content);
-
-          if (Array.isArray(topics)) {
-            for (const topic of topics) {
-              await this.db
-                .getOrCreateConnection()
-                .insertInto("topics")
-                .values({
-                  name: topic.name,
-                  description: topic.description,
-                  category: topic.category,
-                  // Generate slug since it's now a required field and not explicitly passed
-                  slug: generateTopicSlug(topic.name),
-                })
-                .execute();
-              processedCount++;
-            }
-          }
-        } catch (error) {
-          console.error(
-            `[BATCH] Error processing line for topic discovery batch ${batchId}:`,
-            error,
-          );
-          errorCount++;
-        }
-      }
-
-      const actualCost = batchCostUsd(
-        totalPromptTokens,
-        totalCompletionTokens,
-        batchJob.model,
-      );
-
-      await this.db
-        .getOrCreateConnection()
-        .updateTable("batch_jobs")
-        .set({
-          explanations_processed: true,
-          status: errorCount > 0 ? "partial_failure" : "completed",
-          actual_cost: actualCost,
-          prompt_tokens: totalPromptTokens,
-          completion_tokens: totalCompletionTokens,
-          total_tokens: totalPromptTokens + totalCompletionTokens,
-        })
-        .where("openai_batch_id", "=", batchId)
-        .execute();
-
-      console.log(
-        `[BATCH] Processed ${processedCount} topics for batch ${batchId}. Errors: ${errorCount}. Cost: $${actualCost.toFixed(4)}`,
-      );
-    } catch (error) {
-      console.error(
-        `[BATCH_TOPIC_DISCOVERY] Error processing output file for batch ${batchId}:`,
-        error,
-      );
-      throw error;
-    }
   }
 
   private async processTopicReferencesOutputFile(
     batchId: string,
     outputFileId: string,
-    batchJob: { model: string },
+    { model }: { model: string },
   ) {
-    console.log(
-      `[BATCH_TOPIC_REFERENCES] Processing output file for batch ${batchId}`,
+    await this.saveAnswers(
+      batchId,
+      model,
+      await this.answersIn(outputFileId),
+      (content, id) =>
+        this.db
+          .getOrCreateConnection()
+          .transaction()
+          .execute(async (trx) => {
+            const topic = await trx
+              .selectFrom("topics")
+              .where("topic_id", "=", topicIn(id) ?? null)
+              .select("topic_id")
+              .forUpdate()
+              .executeTakeFirst();
+            if (!topic) throw new NotSaved("there is no such topic.");
+            const latest = await trx
+              .selectFrom("topic_references")
+              .where("topic_id", "=", topic.topic_id)
+              .orderBy("version", "desc")
+              .select("version")
+              .executeTakeFirst();
+            await trx
+              .updateTable("topic_references")
+              .set({ is_active: false })
+              .where("topic_id", "=", topic.topic_id)
+              .where("is_active", "=", true)
+              .execute();
+            await trx
+              .insertInto("topic_references")
+              .values({
+                ...topic,
+                content,
+                version: (latest?.version ?? 0) + 1,
+                is_active: true,
+                created_by_admin: false,
+              })
+              .execute();
+          }),
     );
-
-    try {
-      const fileContent = await this.ai.filesContent(outputFileId);
-      const jsonl = await fileContent.text();
-      const lines = jsonl.split("\n").filter((line) => line.trim() !== "");
-
-      let processedCount = 0;
-      let errorCount = 0;
-      let totalPromptTokens = 0;
-      let totalCompletionTokens = 0;
-
-      const connection = this.db.getOrCreateConnection();
-
-      for (const line of lines) {
-        try {
-          const data = JSON.parse(line);
-
-          if (data.response?.body?.usage) {
-            totalPromptTokens += data.response.body.usage.input_tokens || 0;
-            totalCompletionTokens +=
-              data.response.body.usage.output_tokens || 0;
-          }
-
-          const content = data.response.body.output[1].content[0].text;
-          const customId = data.custom_id;
-
-          if (content && customId) {
-            try {
-              // custom_id format: topic-references-{topicId}-{timestamp}
-              let topicId: string;
-              const prefix = "topic-references-";
-
-              if (customId.startsWith(prefix)) {
-                const remainder = customId.slice(prefix.length);
-                // Check for timestamp suffix: -1234567890123
-                const timestampMatch = remainder.match(/-(\d{13})$/);
-                if (timestampMatch) {
-                  // Remove the timestamp part (length of digits + 1 for hyphen)
-                  topicId = remainder.slice(0, -timestampMatch[0].length);
-                } else {
-                  topicId = remainder; // Legacy format (no timestamp)
-                }
-              } else {
-                console.warn(
-                  `[BATCH_TOPIC_REFERENCES] Invalid custom_id prefix: ${customId}`,
-                );
-                errorCount++;
-                continue;
-              }
-
-              // Verify topic exists
-              const topic = await connection
-                .selectFrom("topics")
-                .where("topic_id", "=", topicId)
-                .select("topic_id")
-                .executeTakeFirst();
-
-              if (!topic) {
-                console.error(
-                  `[BATCH_TOPIC_REFERENCES] Topic not found for ID: ${topicId}`,
-                );
-                errorCount++;
-                continue;
-              }
-
-              await connection.transaction().execute(async (trx) => {
-                // 1. Get max version AND lock the rows to prevent race conditions if running parallel
-                const existingReference = await trx
-                  .selectFrom("topic_references")
-                  .where("topic_id", "=", topicId)
-                  .orderBy("version", "desc")
-                  .select("version")
-                  .executeTakeFirst();
-
-                const nextVersion = existingReference
-                  ? existingReference.version + 1
-                  : 1;
-
-                // 2. Deactivate ANY existing active references
-                await trx
-                  .updateTable("topic_references")
-                  .set({ is_active: false })
-                  .where("topic_id", "=", topicId)
-                  .where("is_active", "=", true)
-                  .execute();
-
-                // 3. Insert new active reference
-                await trx
-                  .insertInto("topic_references")
-                  .values({
-                    topic_id: topicId,
-                    content: content,
-                    version: nextVersion,
-                    is_active: true,
-                    created_by_admin: false,
-                  })
-                  .execute();
-              });
-
-              processedCount++;
-            } catch (dbError: any) {
-              errorCount++;
-              // Check specifically for unique constraint violation on active index
-              if (
-                dbError.code === "23505" &&
-                dbError.constraint === "unique_active_topic_reference"
-              ) {
-                console.warn(
-                  `[BATCH_TOPIC_REFERENCES] Race condition detected for topic ${customId}, skipping duplicate.`,
-                );
-              } else {
-                console.error(
-                  `[BATCH_TOPIC_REFERENCES] Database error for topic in batch ${batchId}:`,
-                  dbError,
-                );
-              }
-            }
-          } else {
-            errorCount++;
-            console.warn(
-              `[BATCH_TOPIC_REFERENCES] Missing output text or custom ID in line for batch ${batchId}`,
-            );
-          }
-        } catch (lineError) {
-          errorCount++;
-          console.error(
-            `[BATCH_TOPIC_REFERENCES] Error processing line in batch ${batchId}:`,
-            lineError,
-          );
-        }
-      }
-
-      const actualCost = batchCostUsd(
-        totalPromptTokens,
-        totalCompletionTokens,
-        batchJob.model,
-      );
-
-      await this.db
-        .getOrCreateConnection()
-        .updateTable("batch_jobs")
-        .set({
-          explanations_processed: true,
-          status: errorCount > 0 ? "partial_failure" : "completed",
-          actual_cost: actualCost,
-          prompt_tokens: totalPromptTokens,
-          completion_tokens: totalCompletionTokens,
-          total_tokens: totalPromptTokens + totalCompletionTokens,
-        })
-        .where("openai_batch_id", "=", batchId)
-        .execute();
-
-      console.log(
-        `[BATCH_TOPIC_REFERENCES] Batch ${batchId} completed: ${processedCount} references added, ${errorCount} errors. Cost: $${actualCost.toFixed(4)}`,
-      );
-    } catch (error) {
-      console.error(
-        `[BATCH_TOPIC_REFERENCES] Error processing output file for batch ${batchId}:`,
-        error,
-      );
-      throw error;
-    }
   }
 
   private async processTopicExplanationsOutputFile(
     batchId: string,
     outputFileId: string,
-    batchJob: { model: string },
+    { model }: { model: string },
   ) {
-    console.log(
-      `[BATCH_TOPIC_EXPLANATIONS] Processing output file for batch ${batchId}`,
+    await this.saveAnswers(
+      batchId,
+      model,
+      await this.answersIn(outputFileId),
+      async (explanation, id) => {
+        const [, topic_id, type, language_code] =
+          id.match(/^topic-explanations-(.{36})-([a-z]+)-(.+)-\d+$/) ?? [];
+        if (!topic_id) throw new NotSaved("it does not say which text it is.");
+        await this.writeTopicText({
+          topic_id,
+          type,
+          language_code,
+          explanation,
+        });
+      },
     );
-
-    try {
-      const fileContent = await this.ai.filesContent(outputFileId);
-      const jsonl = await fileContent.text();
-      const lines = jsonl.split("\n").filter((line) => line.trim() !== "");
-
-      let processedCount = 0;
-      let errorCount = 0;
-      let totalPromptTokens = 0;
-      let totalCompletionTokens = 0;
-
-      for (const line of lines) {
-        try {
-          const data = JSON.parse(line);
-
-          if (data.response?.body?.usage) {
-            totalPromptTokens += data.response.body.usage.input_tokens || 0;
-            totalCompletionTokens +=
-              data.response.body.usage.output_tokens || 0;
-          }
-
-          const content = data.response.body.output[1].content[0].text;
-          const customId = data.custom_id;
-
-          if (content && customId) {
-            try {
-              // Parse custom ID to extract topic_id, explanation_type, and language_code
-              const parts = customId.split("-");
-              if (parts.length >= 9) {
-                const topicId = `${parts[2]}-${parts[3]}-${parts[4]}-${parts[5]}-${parts[6]}`;
-                const explanationType = parts[7];
-                const timestampIndex = parts.length - 1;
-                const languageCode = parts.slice(8, timestampIndex).join("-");
-
-                console.log(
-                  `[BATCH_TOPIC_EXPLANATIONS] Parsing custom ID: ${customId}`,
-                );
-                console.log(
-                  `[BATCH_TOPIC_EXPLANATIONS] Extracted topicId: ${topicId}`,
-                );
-                console.log(
-                  `[BATCH_TOPIC_EXPLANATIONS] Extracted explanationType: ${explanationType}`,
-                );
-                console.log(
-                  `[BATCH_TOPIC_EXPLANATIONS] Extracted languageCode: ${languageCode}`,
-                );
-
-                await this.db
-                  .getOrCreateConnection()
-                  .insertInto("topic_explanations")
-                  .values({
-                    topic_id: topicId,
-                    type: explanationType,
-                    explanation: content,
-                    language_code: languageCode,
-                    is_active: true,
-                    default: false,
-                    version: 1,
-                  })
-                  .onConflict((oc) =>
-                    oc
-                      .columns(["topic_id", "language_code", "type"])
-                      .doUpdateSet({
-                        explanation: content,
-                        is_active: true,
-                        default: false,
-                        updated_at: new Date(),
-                      }),
-                  )
-                  .execute();
-
-                processedCount++;
-              } else {
-                errorCount++;
-                console.warn(
-                  `[BATCH_TOPIC_EXPLANATIONS] Invalid custom ID format in batch ${batchId}: ${customId}`,
-                );
-              }
-            } catch (dbError) {
-              errorCount++;
-              console.error(
-                `[BATCH_TOPIC_EXPLANATIONS] Database error for explanation in batch ${batchId}:`,
-                dbError,
-              );
-            }
-          } else {
-            errorCount++;
-            console.warn(
-              `[BATCH_TOPIC_EXPLANATIONS] Missing output text or custom ID in line for batch ${batchId}`,
-            );
-          }
-        } catch (lineError) {
-          errorCount++;
-          console.error(
-            `[BATCH_TOPIC_EXPLANATIONS] Error processing line in batch ${batchId}:`,
-            lineError,
-          );
-        }
-      }
-
-      const actualCost = batchCostUsd(
-        totalPromptTokens,
-        totalCompletionTokens,
-        batchJob.model,
-      );
-
-      await this.db
-        .getOrCreateConnection()
-        .updateTable("batch_jobs")
-        .set({
-          explanations_processed: true,
-          status: errorCount > 0 ? "partial_failure" : "completed",
-          actual_cost: actualCost,
-          prompt_tokens: totalPromptTokens,
-          completion_tokens: totalCompletionTokens,
-          total_tokens: totalPromptTokens + totalCompletionTokens,
-        })
-        .where("openai_batch_id", "=", batchId)
-        .execute();
-
-      console.log(
-        `[BATCH_TOPIC_EXPLANATIONS] Batch ${batchId} completed: ${processedCount} explanations added, ${errorCount} errors. Cost: $${actualCost.toFixed(4)}`,
-      );
-    } catch (error) {
-      console.error(
-        `[BATCH_TOPIC_EXPLANATIONS] Error processing output file for batch ${batchId}:`,
-        error,
-      );
-      throw error;
-    }
   }
 
-  /**
-   * Process topic name translation output file
-   */
+  private writeTopicText(text: NewTopicExplanations) {
+    return this.db
+      .getOrCreateConnection()
+      .insertInto("topic_explanations")
+      .values({ ...text, is_active: true, default: false, version: 1 })
+      .onConflict((oc) =>
+        oc.columns(["topic_id", "language_code", "type"]).doUpdateSet({
+          ...text,
+          is_active: true,
+          default: false,
+          version: sql`topic_explanations.version + 1`,
+          updated_at: new Date(),
+        }),
+      )
+      .execute();
+  }
+
   private async processTopicNameTranslateOutputFile(
     batchId: string,
     outputFileId: string,
-    batchJob: { model: string },
+    { model }: { model: string },
   ) {
-    console.log(
-      `[BATCH] Processing topic name translation output for batch ${batchId}`,
-    );
-
-    const fileContent = await this.ai.filesContent(outputFileId);
-    const jsonData =
-      typeof (fileContent as any).text === "function"
-        ? await (fileContent as any).text()
-        : typeof (fileContent as any).arrayBuffer === "function"
-          ? new TextDecoder().decode(await (fileContent as any).arrayBuffer())
-          : String(fileContent);
-    const lines = jsonData
-      .split("\n")
-      .filter((line: string) => line.trim() !== "");
-
-    let processedCount = 0;
-    let errorCount = 0;
-    let totalPromptTokens = 0;
-    let totalCompletionTokens = 0;
-
-    const connection = this.db.getOrCreateConnection();
-
-    for (const line of lines) {
-      let customId = "unknown";
-      try {
-        const parsedLine = JSON.parse(line);
-        customId = parsedLine.custom_id || "unknown";
-
-        if (parsedLine.response?.body?.usage) {
-          totalPromptTokens += parsedLine.response.body.usage.input_tokens || 0;
-          totalCompletionTokens +=
-            parsedLine.response.body.usage.output_tokens || 0;
-        }
-
-        const responseBody = parsedLine.response?.body;
-        let extractedText: string | undefined;
-
-        if (responseBody?.output && Array.isArray(responseBody.output)) {
-          for (const item of responseBody.output) {
-            // Check for message type with content array
-            if (
-              item.type === "message" &&
-              item.content &&
-              Array.isArray(item.content)
-            ) {
-              for (const contentItem of item.content) {
-                if (
-                  contentItem.type === "output_text" &&
-                  typeof contentItem.text === "string"
-                ) {
-                  extractedText = contentItem.text;
-                  break;
-                }
-              }
-              if (extractedText) break;
-            }
-            // Legacy format: direct content array
-            else if (
-              item.content &&
-              Array.isArray(item.content) &&
-              typeof item.content[0]?.text === "string"
-            ) {
-              extractedText = item.content[0].text;
-              break;
-            }
-          }
-        }
-
-        if (!extractedText) {
-          extractedText = responseBody?.output_text;
-        }
-
-        if (
-          parsedLine.custom_id?.startsWith("translate-topic-name|") &&
-          parsedLine.response?.status_code === 200 &&
-          typeof extractedText === "string" &&
-          extractedText.length > 0
-        ) {
-          // Parse custom_id: translate-topic-name|{topic_id}|{target_lang}
-          const parts = parsedLine.custom_id.split("|");
-
-          if (parts.length !== 3) {
-            console.error(
-              `[BATCH] Invalid custom_id format: ${parsedLine.custom_id}`,
-            );
-            errorCount++;
-            continue;
-          }
-
-          const [, topicId, targetLanguage] = parts;
-
-          // Parse AI response - expect format:
-          // Name: {translated name}
-          // Description: {translated description}
-          let translatedName: string | null = null;
-          let translatedDescription: string | null = null;
-
-          // Try JSON first
-          try {
-            const asJson = JSON.parse(extractedText);
-            if (asJson && typeof asJson === "object") {
-              if (typeof asJson.name === "string")
-                translatedName = asJson.name.trim();
-              if (typeof asJson.description === "string")
-                translatedDescription = asJson.description.trim();
-            }
-          } catch {}
-
-          // Fallback to "Name:" / "Description:" format
-          if (!translatedName) {
-            const nameMatch = extractedText.match(
-              /^\s*Name\s*:\s*(.+?)\s*(?:\r?\n|$)/i,
-            );
-            const descMatch = extractedText.match(
-              /^\s*Description\s*:\s*([\s\S]*?)$/im,
-            );
-            translatedName = nameMatch?.[1]?.trim() || null;
-            translatedDescription =
-              descMatch?.[1]?.trim() || translatedDescription;
-          }
-
-          // Final fallback: first line as name, rest as description
-          if (!translatedName) {
-            const [first, ...rest] = extractedText
-              .split(/\r?\n/)
-              .map((s) => s.trim())
-              .filter(Boolean);
-            if (first) {
-              translatedName = first;
-              translatedDescription = rest.length
-                ? rest.join("\n")
-                : translatedDescription;
-            }
-          }
-
-          if (!translatedName) {
-            console.error(
-              `[BATCH] Could not extract translated name from response for ${customId}`,
-            );
-            errorCount++;
-            continue;
-          }
-
-          // Insert/update translation
-          await connection
-            .insertInto("topic_translations")
-            .values({
-              topic_id: topicId,
-              language_code: targetLanguage,
-              translated_name: translatedName,
-              translated_description: translatedDescription,
-              is_active: true,
-              created_at: new Date(),
-              updated_at: new Date(),
-            })
-            .onConflict((oc) =>
-              oc.columns(["topic_id", "language_code"]).doUpdateSet({
-                translated_name: translatedName,
-                translated_description: translatedDescription,
-                updated_at: new Date(),
-              }),
-            )
-            .execute();
-
-          processedCount++;
-          console.log(
-            `[BATCH] Saved translation for topic ${topicId}: ${translatedName}`,
-          );
-        } else {
-          errorCount++;
-          console.error(
-            `[BATCH] Failed to process line for custom_id: ${customId}`,
-          );
-        }
-      } catch (error) {
-        errorCount++;
-        console.error(
-          `[BATCH] Error processing line for custom_id: ${customId}:`,
-          error,
-        );
-      }
-    }
-
-    const actualCost = batchCostUsd(
-      totalPromptTokens,
-      totalCompletionTokens,
-      batchJob.model,
-    );
-
-    await connection
-      .updateTable("batch_jobs")
-      .set({
-        explanations_processed: true,
-        actual_cost: actualCost,
-        prompt_tokens: totalPromptTokens,
-        completion_tokens: totalCompletionTokens,
-        total_tokens: totalPromptTokens + totalCompletionTokens,
-        status: errorCount > 0 ? "partial_failure" : "completed",
-      })
-      .where("openai_batch_id", "=", batchId)
-      .execute();
-
-    console.log(
-      `[BATCH] Topic name translation batch ${batchId} processed: ${processedCount} saved, ${errorCount} errors. Cost: $${actualCost.toFixed(4)}`,
+    await this.saveAnswers(
+      batchId,
+      model,
+      await this.answersIn(outputFileId),
+      async (text, id) => {
+        const [, topic_id, language_code] = id.split("|");
+        const found = topicNameIn(text);
+        if (!found || !language_code)
+          throw new NotSaved("what was written has no name in it.");
+        const translated = {
+          translated_name: found.name,
+          translated_description: found.description,
+          updated_at: new Date(),
+        };
+        await this.db
+          .getOrCreateConnection()
+          .insertInto("topic_translations")
+          .values({ topic_id, language_code, is_active: true, ...translated })
+          .onConflict((oc) =>
+            oc.columns(["topic_id", "language_code"]).doUpdateSet(translated),
+          )
+          .execute();
+      },
     );
   }
 
-  /**
-   * Process topic explanation translation output file
-   */
   private async processTopicExplanationTranslateOutputFile(
     batchId: string,
     outputFileId: string,
-    batchJob: { model: string },
+    { model }: { model: string },
   ) {
-    console.log(
-      `[BATCH] Processing topic explanation translation output for batch ${batchId}`,
-    );
-
-    const fileContent = await this.ai.filesContent(outputFileId);
-    const jsonData =
-      typeof (fileContent as any).text === "function"
-        ? await (fileContent as any).text()
-        : typeof (fileContent as any).arrayBuffer === "function"
-          ? new TextDecoder().decode(await (fileContent as any).arrayBuffer())
-          : String(fileContent);
-    const lines = jsonData
-      .split("\n")
-      .filter((line: string) => line.trim() !== "");
-
-    let processedCount = 0;
-    let errorCount = 0;
-    let totalPromptTokens = 0;
-    let totalCompletionTokens = 0;
-
-    const connection = this.db.getOrCreateConnection();
-
-    for (const line of lines) {
-      let customId = "unknown";
-      try {
-        const parsedLine = JSON.parse(line);
-        customId = parsedLine.custom_id || "unknown";
-
-        if (parsedLine.response?.body?.usage) {
-          totalPromptTokens += parsedLine.response.body.usage.input_tokens || 0;
-          totalCompletionTokens +=
-            parsedLine.response.body.usage.output_tokens || 0;
-        }
-
-        const responseBody = parsedLine.response?.body;
-        let extractedText: string | undefined;
-
-        if (responseBody?.output && Array.isArray(responseBody.output)) {
-          for (const item of responseBody.output) {
-            // Check for message type with content array
-            if (
-              item.type === "message" &&
-              item.content &&
-              Array.isArray(item.content)
-            ) {
-              for (const contentItem of item.content) {
-                if (
-                  contentItem.type === "output_text" &&
-                  typeof contentItem.text === "string"
-                ) {
-                  extractedText = contentItem.text;
-                  break;
-                }
-              }
-              if (extractedText) break;
-            }
-            // Legacy format: direct content array
-            else if (
-              item.content &&
-              Array.isArray(item.content) &&
-              typeof item.content[0]?.text === "string"
-            ) {
-              extractedText = item.content[0].text;
-              break;
-            }
-          }
-        }
-
-        if (!extractedText) {
-          extractedText = responseBody?.output_text;
-        }
-
-        if (
-          parsedLine.custom_id?.startsWith("translate-topic|") &&
-          parsedLine.response?.status_code === 200 &&
-          typeof extractedText === "string" &&
-          extractedText.length > 0
-        ) {
-          // Parse custom_id: translate-topic|{topic_id}|{type}|{target_lang}|{explanation_id}
-          const parts = parsedLine.custom_id.split("|");
-
-          if (parts.length !== 5) {
-            console.error(
-              `[BATCH] Invalid custom_id format: ${parsedLine.custom_id}`,
-            );
-            errorCount++;
-            continue;
-          }
-
-          const [
-            ,
-            topicId,
-            explanationType,
-            targetLanguage,
-            sourceExplanationId,
-          ] = parts;
-
-          // Find topic by ID
-          const topic = await connection
-            .selectFrom("topics")
-            .where("topic_id", "=", topicId)
-            .select("topic_id")
-            .executeTakeFirst();
-
-          if (!topic) {
-            console.error(`[BATCH] Topic not found: ${topicId}`);
-            errorCount++;
-            continue;
-          }
-
-          // Find existing explanation in target language
-          const existingExplanation = await connection
-            .selectFrom("topic_explanations")
-            .where("topic_id", "=", topic.topic_id)
-            .where("type", "=", explanationType)
-            .where("language_code", "=", targetLanguage)
-            .orderBy("version", "desc")
-            .selectAll()
-            .executeTakeFirst();
-
-          const nextVersion = existingExplanation
-            ? (existingExplanation.version || 0) + 1
-            : 1;
-
-          // Get source explanation for parent tracking
-          const sourceExplanation = await connection
-            .selectFrom("topic_explanations")
-            .where("explanation_id", "=", sourceExplanationId)
-            .select("explanation_id")
-            .executeTakeFirst();
-
-          const parentExplanationId = sourceExplanation?.explanation_id || null;
-
-          console.log(
-            `[BATCH] Processing translation for topic ${topicId}, type ${explanationType}, version: ${nextVersion}`,
-          );
-
-          // Use transaction to deactivate old and insert new
-          await connection.transaction().execute(async (trx) => {
-            // Deactivate existing translations
-            await trx
-              .updateTable("topic_explanations")
-              .set({ is_active: false })
-              .where("topic_id", "=", topic.topic_id)
-              .where("type", "=", explanationType)
-              .where("language_code", "=", targetLanguage)
-              .execute();
-
-            // Insert new translation
-            await trx
-              .insertInto("topic_explanations")
-              .values({
-                topic_id: topic.topic_id,
-                type: explanationType,
-                explanation: extractedText,
-                language_code: targetLanguage,
-                version: nextVersion,
-                is_active: true,
-                parent_explanation_id: parentExplanationId,
-                created_at: new Date(),
-                updated_at: new Date(),
-              })
-              .execute();
-          });
-
-          processedCount++;
-          console.log(
-            `[BATCH] Saved translation for ${topicId} - ${explanationType}`,
-          );
-        } else {
-          errorCount++;
-          console.error(
-            `[BATCH] Failed to process line for custom_id: ${customId}`,
-          );
-        }
-      } catch (error) {
-        errorCount++;
-        console.error(
-          `[BATCH] Error processing line for custom_id: ${customId}:`,
-          error,
-        );
-      }
-    }
-
-    const actualCost = batchCostUsd(
-      totalPromptTokens,
-      totalCompletionTokens,
-      batchJob.model,
-    );
-
-    await connection
-      .updateTable("batch_jobs")
-      .set({
-        explanations_processed: true,
-        actual_cost: actualCost,
-        prompt_tokens: totalPromptTokens,
-        completion_tokens: totalCompletionTokens,
-        total_tokens: totalPromptTokens + totalCompletionTokens,
-        status: errorCount > 0 ? "partial_failure" : "completed",
-      })
-      .where("openai_batch_id", "=", batchId)
-      .execute();
-
-    console.log(
-      `[BATCH] Topic explanation translation batch ${batchId} processed: ${processedCount} saved, ${errorCount} errors. Cost: $${actualCost.toFixed(4)}`,
+    await this.saveAnswers(
+      batchId,
+      model,
+      await this.answersIn(outputFileId),
+      async (explanation, id) => {
+        const [, topic_id, type, language_code, madeFrom] = id.split("|");
+        const source = await this.db
+          .getOrCreateConnection()
+          .selectFrom("topic_explanations")
+          .where("explanation_id", "=", madeFrom)
+          .select("explanation_id")
+          .executeTakeFirst();
+        await this.writeTopicText({
+          topic_id,
+          type,
+          language_code,
+          explanation,
+          parent_explanation_id: source?.explanation_id ?? null,
+        });
+      },
     );
   }
 
   private async processAutoHighlightOutputFile(
     batchId: string,
     outputFileId: string,
-    batchJob: { model: string; book_id: number | null },
+    { model, book_id }: { model: string; book_id: number | null },
   ) {
-    try {
-      const connection = this.db.getOrCreateConnection();
-
-      // Parse custom_id to get book name: "auto-highlight-Genesis-1234567890"
-      const fileContent = await this.ai.filesContent(outputFileId);
-      const jsonl = await fileContent.text();
-      const lines = jsonl.split("\n").filter((line) => line.trim() !== "");
-
-      if (lines.length === 0) {
-        console.warn(
-          `[BATCH] No lines found in output file for batch ${batchId}`,
-        );
-        return;
-      }
-
-      let bookRecord: { book_id: number } | undefined;
-
-      // Prefer DB book_id; if absent, try to parse from custom_id in output lines
-      let resolvedBookId: number | null = batchJob.book_id ?? null;
-
-      if (!resolvedBookId) {
-        for (const line of lines) {
-          try {
-            const obj = JSON.parse(line);
-            const customId = obj?.custom_id;
-            if (typeof customId === "string") {
-              // Parse: auto-highlight-{book_id}-{bookName}-{timestamp}
-              const match = customId.match(/^auto-highlight-(\d+)-/);
-              if (match) {
-                const bookId = Number.parseInt(match[1], 10);
-                if (Number.isFinite(bookId)) {
-                  resolvedBookId = bookId;
-                  break;
-                }
-              }
-            }
-          } catch {
-            // skip invalid lines
-          }
-        }
-      }
-
-      if (resolvedBookId) {
-        bookRecord = await connection
-          .selectFrom("books")
-          .where("book_id", "=", resolvedBookId)
-          .select("book_id")
-          .executeTakeFirst();
-      }
-
-      if (!bookRecord) {
-        console.error(`[BATCH] Could not resolve book_id for batch ${batchId}`);
-        return;
-      }
-
-      // Import services
-      const { BibleRepository } = await import(
-        "../../bible/repository/bible.repository"
-      );
-      const { AutoHighlightService } = await import(
-        "../../bible/services/auto-highlight.service"
-      );
-      const { AutoHighlightRepository } = await import(
-        "../../bible/repository/auto-highlight.repository"
-      );
-
-      const bibleRepository = new BibleRepository(this.db);
-      const autoHighlightService = new AutoHighlightService(
-        this.db,
-        bibleRepository,
-      );
-      const autoHighlightRepo = new AutoHighlightRepository(this.db);
-
-      // Delete existing auto-highlights for this book (regenerating)
-      await autoHighlightRepo.deleteHighlightsByBook(bookRecord.book_id);
-
-      let totalPromptTokens = 0;
-      let totalCompletionTokens = 0;
-
-      // Process all lines to get AI content and calculate tokens
-      let processedContent = false;
-      for (const line of lines) {
-        let response: any;
-        try {
-          response = JSON.parse(line);
-        } catch (e) {
-          console.warn(
-            `[BATCH] Skipping invalid JSON line for batch ${batchId}:`,
-            e,
-          );
-          continue;
-        }
-
-        if (response?.response?.body?.usage) {
-          totalPromptTokens += response.response.body.usage.input_tokens || 0;
-          totalCompletionTokens +=
-            response.response.body.usage.output_tokens || 0;
-        }
-
-        // Only process the AI content from the first successful response
-        if (!processedContent && response?.response?.status_code === 200) {
-          const body = response.response.body as any;
-
-          let aiContent: string | undefined;
-
-          if (typeof body?.output_text === "string") {
-            aiContent = body.output_text;
-          } else if (Array.isArray(body?.output)) {
-            for (const item of body.output) {
-              const text = item?.content?.[0]?.text;
-              if (typeof text === "string" && text.trim()) {
-                aiContent = text;
-                break;
-              }
-            }
-          }
-
-          if (aiContent) {
-            const highlightCount = await autoHighlightService.processAIResponse(
-              bookRecord.book_id,
-              aiContent,
-            );
-
-            console.log(
-              `[BATCH] Processed ${highlightCount} auto-highlights for book_id=${bookRecord.book_id}`,
-            );
-            processedContent = true;
-          } else {
-            console.warn(
-              `[BATCH] No AI content found in response for book_id=${bookRecord.book_id}`,
-            );
-          }
-        }
-      }
-
-      const actualCost = batchCostUsd(
-        totalPromptTokens,
-        totalCompletionTokens,
-        batchJob.model,
-      );
-
-      await connection
-        .updateTable("batch_jobs")
-        .set({
-          explanations_processed: true,
-          actual_cost: actualCost,
-          prompt_tokens: totalPromptTokens,
-          completion_tokens: totalCompletionTokens,
-          total_tokens: totalPromptTokens + totalCompletionTokens,
-        } as any)
-        .where("openai_batch_id", "=", batchId)
-        .execute();
-
-      console.log(
-        `[BATCH] Marked auto-highlight batch ${batchId} as processed with cost $${actualCost.toFixed(4)}`,
-      );
-    } catch (error) {
-      console.error(
-        `[BATCH] Error processing auto-highlight output file for batch ${batchId}:`,
-        error,
-      );
-    }
+    const highlights = new AutoHighlightService(
+      this.db,
+      new BibleRepository(this.db),
+    );
+    await this.saveAnswers(
+      batchId,
+      model,
+      await this.answersIn(outputFileId),
+      async (text, id) => {
+        const bookId =
+          book_id ?? Number(id.match(/^auto-highlight-(\d+)-/)?.[1]);
+        if ((await highlights.processAIResponse(bookId, text)) === 0)
+          throw new NotSaved("it marks no verse of this book.");
+      },
+    );
   }
 
   public async triggerAutoTranslations(
@@ -4041,15 +2871,16 @@ export class BatchOperationService {
     adminUserId: string | null,
     maxOutputTokens: number,
     parentBatchId?: number,
-  ) {
+  ): Promise<string[]> {
     const connection = this.db.getOrCreateConnection();
+    const started: PartResult[] = [];
 
     const sourceLanguageCode = await this.sourceLanguage();
     if (!sourceLanguageCode) {
       console.error(
         "[BATCH_AUTO_TRANS] No active English version, skipping auto-translations",
       );
-      return;
+      return [];
     }
     console.log(
       `[BATCH_AUTO_TRANS] Source language resolved to "${sourceLanguageCode}"`,
@@ -4124,29 +2955,27 @@ export class BatchOperationService {
           `[BATCH_AUTO_TRANS] Triggering regeneration for ${book.name} to ${langCode} (Chapters: ${chapterNumbers.join(", ")})`,
         );
 
-        try {
-          await this.createBookTranslateBatch(
-            currentModel(model),
-            adminUserId,
-            "medium",
-            book.name,
-            sourceLanguageCode,
-            langCode,
-            types,
-            false, // force update
-            parentBatchId,
-            chapterNumbers,
-            maxOutputTokens,
-            "auto-translate",
-          );
-        } catch (error) {
-          console.error(
-            `[BATCH_AUTO_TRANS] Failed to trigger auto-translation for ${book.name} (${langCode}):`,
-            error,
-          );
-        }
+        started.push(
+          await startPart({ name: `Translation to ${langCode}` }, () =>
+            this.createBookTranslateBatch(
+              currentModel(model),
+              adminUserId,
+              "medium",
+              book.name,
+              sourceLanguageCode,
+              langCode,
+              types,
+              false,
+              parentBatchId,
+              chapterNumbers,
+              maxOutputTokens,
+              "auto-translate",
+            ),
+          ),
+        );
       }
     }
+    return failuresIn(started);
   }
 
   async getAutoTranslationImpact(
@@ -5375,139 +4204,30 @@ export class BatchOperationService {
   async processStudyTranslateOutputFile(
     batchId: string,
     outputFileId: string,
-    batchJob: { model: string },
+    { model }: { model: string },
     localContent?: string,
   ) {
-    // When `localContent` is provided (local `claude -p` path), use it directly
-    // as the output file content and skip the OpenAI download entirely.
-    // Otherwise behave exactly as before.
-    let content: string;
-    if (localContent != null) {
-      content = localContent;
-    } else {
-      const fileResponse = await this.ai.filesContent(outputFileId);
-      try {
-        content = await fileResponse.text();
-      } catch {
-        const buf = await fileResponse.arrayBuffer();
-        content = new TextDecoder().decode(buf);
-      }
-    }
-
-    const lines = content.split("\n").filter((l) => l.trim());
-    const connection = this.db.getOrCreateConnection();
-
     const dictFor = await this.loadStudyTermDictResolver();
-
-    let successCount = 0;
-    let errorCount = 0;
-    let totalPromptTokens = 0;
-    let totalCompletionTokens = 0;
-
-    for (const line of lines) {
-      let parsed: {
-        custom_id?: string;
-        response?: {
-          status_code?: number;
-          body?: {
-            usage?: { input_tokens?: number; output_tokens?: number };
-            output?: Array<{ content?: Array<{ text?: string }> }>;
-            output_text?: string;
-          };
-        };
-      };
-      try {
-        parsed = JSON.parse(line);
-      } catch {
-        errorCount++;
-        continue;
-      }
-
-      const customId = parsed.custom_id;
-      if (!customId || !customId.startsWith("study|")) continue;
-
-      const responseBody = parsed.response?.body;
-      const usage = responseBody?.usage;
-      if (usage) {
-        totalPromptTokens += usage.input_tokens ?? 0;
-        totalCompletionTokens += usage.output_tokens ?? 0;
-      }
-
-      if (parsed.response?.status_code !== 200) {
-        console.error(
-          `[BATCH][study-translate] non-200 for ${customId}: ${parsed.response?.status_code}`,
+    await this.saveAnswers(
+      batchId,
+      model,
+      localContent === undefined
+        ? await this.answersIn(outputFileId)
+        : readAnswers(localContent),
+      async (text, id) => {
+        const [, , , language, studyId] = id.split("|");
+        const shown = await this.writeStudyTranslation(
+          Number(studyId),
+          language,
+          text,
+          model,
+          dictFor,
         );
-        errorCount++;
-        continue;
-      }
-
-      let extractedText: string | undefined;
-      const output = responseBody?.output;
-      if (Array.isArray(output)) {
-        for (const item of output) {
-          const text = item?.content?.[0]?.text;
-          if (typeof text === "string") {
-            extractedText = text;
-            break;
-          }
-        }
-      }
-      if (!extractedText && typeof responseBody?.output_text === "string") {
-        extractedText = responseBody.output_text;
-      }
-      if (!extractedText) {
-        errorCount++;
-        continue;
-      }
-
-      // custom_id = study|<bookName>|<chapter>|<lang>|<studyId>
-      const parts = customId.split("|");
-      if (parts.length < 5) {
-        console.error(`[BATCH][study-translate] bad custom_id: ${customId}`);
-        errorCount++;
-        continue;
-      }
-      const languageCode = parts[3];
-      const studyId = Number.parseInt(parts[4], 10);
-      if (!Number.isFinite(studyId)) {
-        errorCount++;
-        continue;
-      }
-
-      const ok = await this.writeStudyTranslation(
-        studyId,
-        languageCode,
-        extractedText,
-        batchJob.model,
-        dictFor,
-      );
-      if (ok) {
-        successCount++;
-      } else {
-        errorCount++;
-      }
-    }
-
-    const actualCost = batchCostUsd(
-      totalPromptTokens,
-      totalCompletionTokens,
-      batchJob.model,
-    );
-
-    await connection
-      .updateTable("batch_jobs")
-      .set({
-        explanations_processed: true,
-        actual_cost: actualCost,
-        prompt_tokens: totalPromptTokens,
-        completion_tokens: totalCompletionTokens,
-        total_tokens: totalPromptTokens + totalCompletionTokens,
-      })
-      .where("openai_batch_id", "=", batchId)
-      .execute();
-
-    console.log(
-      `[BATCH][study-translate] processed ${batchId}: success=${successCount} errors=${errorCount}`,
+        if (!shown)
+          throw new NotSaved(
+            "what was written is not a study that can be shown.",
+          );
+      },
     );
   }
 }

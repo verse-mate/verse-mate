@@ -3,6 +3,7 @@ import {
   findVersesMissingSummary,
   stitchBylineChunks,
 } from "../../shared/byline-chunking";
+import { NOTHING_WRITTEN, readAnswers } from "./batch-answers";
 
 interface Place {
   chapterId: number;
@@ -25,25 +26,6 @@ const CHUNK = /-(\d+)-byline-(\d+)-chunk-(\d+)-of-(\d+)-v(\d+)-(\d+)$/;
 
 export const placeWords = ({ chapterNumber, type }: Place) =>
   `Chapter ${chapterNumber}, ${type}`;
-
-const read = (line: string) => {
-  try {
-    return JSON.parse(line);
-  } catch {
-    return null;
-  }
-};
-
-const textIn = (response: any): string | undefined => {
-  if (response?.status_code !== 200) return undefined;
-  if (response.body?.output_text) return response.body.output_text;
-  const output = Array.isArray(response.body?.output)
-    ? response.body.output
-    : [];
-  return output
-    .flatMap((item: any) => (Array.isArray(item?.content) ? item.content : []))
-    .find(({ text }: any) => typeof text === "string" && text)?.text;
-};
 
 const wholeIn = (id: string): Place | null => {
   const [, chapter, type, chapterId] = id.match(WHOLE) ?? [];
@@ -92,23 +74,11 @@ const stitched = ({
 };
 
 export function readBookOutput(jsonl: string) {
+  const { answers, failures, ...tokens } = readAnswers(jsonl);
   const texts: BookText[] = [];
-  const failures: string[] = [];
   const bylines = new Map<number, Byline>();
-  let inputTokens = 0;
-  let outputTokens = 0;
 
-  for (const line of jsonl.split("\n").filter((one) => one.trim())) {
-    const answer = read(line);
-    if (!answer) {
-      failures.push("One answer could not be read.");
-      continue;
-    }
-    inputTokens += answer.response?.body?.usage?.input_tokens ?? 0;
-    outputTokens += answer.response?.body?.usage?.output_tokens ?? 0;
-
-    const id = String(answer.custom_id);
-    const text = textIn(answer.response);
+  for (const { id, text } of answers) {
     const chunk = chunkIn(id);
     if (chunk) {
       const { chapterId, chapterNumber, first, last } = chunk;
@@ -132,7 +102,7 @@ export function readBookOutput(jsonl: string) {
 
     const place = wholeIn(id);
     if (!place) failures.push(`${id}: it does not say which text it is.`);
-    else if (!text) failures.push(`${placeWords(place)}: nothing was written.`);
+    else if (!text) failures.push(`${placeWords(place)}: ${NOTHING_WRITTEN}`);
     else texts.push({ ...place, text });
   }
 
@@ -142,5 +112,5 @@ export function readBookOutput(jsonl: string) {
     else if (text) texts.push({ ...byline.place, text });
   }
 
-  return { texts, failures, inputTokens, outputTokens };
+  return { texts, failures, ...tokens };
 }
