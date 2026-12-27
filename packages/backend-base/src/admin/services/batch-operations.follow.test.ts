@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import type { Queue } from "bullmq";
 import { db } from "database";
-import { APIError } from "openai";
+import ExplanationTypeEnum from "database/src/models/public/ExplanationTypeEnum";
+import { APIConnectionError, APIError } from "openai";
 import type { PromptRepository } from "../../bible/repository/prompt.repository";
 import { ConflictError } from "../../common/errors";
 import type { AiProvider } from "../../shared/ai";
@@ -64,7 +65,29 @@ const alreadyDone = async () => {
   );
 };
 
+const unknown = async () => {
+  throw new APIError(404, undefined, "No such batch", new Headers());
+};
+
 const cancelling = async (id: string) => ({ id, status: "cancelling" }) as any;
+
+const answered = (completed: number, failed: number) => async (id: string) =>
+  ({
+    id,
+    status: "completed",
+    outputFileId: "file-one",
+    requestCounts: { total: completed + failed, completed, failed },
+  }) as any;
+
+const statusesIn = async (parent: number) =>
+  (
+    await connection()
+      .selectFrom("batch_jobs")
+      .where("parent_batch_id", "=", parent)
+      .orderBy("id")
+      .select("status")
+      .execute()
+  ).map(({ status }) => status);
 
 const one =
   (first: (id: string) => Promise<any>, others: (id: string) => Promise<any>) =>
@@ -218,6 +241,111 @@ describe("creating a batch of the whole Bible", () => {
   });
 });
 
+describe("sending a batch to the provider", () => {
+  const NOBODY = "00000000-0000-4000-8000-000000000000";
+  const file = async () => ({ id: "file-one" }) as any;
+  const created = async () => ({ id: "follow-sent" }) as any;
+
+  const discovering = async (
+    service: BatchOperationService,
+    by: string | null = null,
+  ) => {
+    spyOn(
+      (service as unknown as { promptRepository: PromptRepository })
+        .promptRepository,
+      "getUserPromptByType",
+    ).mockResolvedValue({ prompt_template: "Find topics." } as any);
+    return service.generateTopicDiscoveryBatch(MODEL, by as string);
+  };
+
+  const recorded = () =>
+    connection()
+      .selectFrom("batch_jobs")
+      .where("model", "=", MODEL)
+      .select(["openai_batch_id", "status"])
+      .execute();
+
+  afterEach(async () => {
+    await connection()
+      .deleteFrom("batch_jobs")
+      .where("model", "=", MODEL)
+      .execute();
+  });
+
+  it("counts as started a batch that nobody could be told to follow", async () => {
+    const add = spyOn(quietQueue, "add").mockImplementation(refuses);
+    const service = serviceWith({ filesCreate: file, batchesCreate: created });
+
+    const sent = await discovering(service).finally(() => add.mockRestore());
+
+    expect(sent).toMatchObject([{ id: "follow-sent" }]);
+    expect(await recorded()).toEqual([
+      { openai_batch_id: "follow-sent", status: "validating" },
+    ]);
+  });
+
+  it("does not call unstarted a batch the provider may have started", async () => {
+    const answers = (error: Error) =>
+      serviceWith({
+        filesCreate: file,
+        batchesCreate: async () => {
+          throw error;
+        },
+      });
+
+    await expect(
+      discovering(answers(new APIConnectionError({ message: "timed out" }))),
+    ).rejects.toThrow("Look for it at OpenAI before you start it again.");
+    await expect(
+      discovering(
+        answers(new APIError(400, undefined, "No such model", new Headers())),
+      ),
+    ).rejects.toThrow("No such model");
+  });
+
+  it("stops at the provider a batch that could not be saved here, or names it", async () => {
+    const stopped: string[] = [];
+    const stops = serviceWith({
+      filesCreate: file,
+      batchesCreate: created,
+      batchesCancel: async (id) => {
+        stopped.push(id);
+        return cancelling(id);
+      },
+    });
+    const goesOn = serviceWith({
+      filesCreate: file,
+      batchesCreate: created,
+      batchesCancel: refuses,
+    });
+
+    await expect(discovering(stops, NOBODY)).rejects.toThrow("foreign key");
+    expect(stopped).toEqual(["follow-sent"]);
+    await expect(discovering(goesOn, NOBODY)).rejects.toThrow(
+      "It started at OpenAI as follow-sent, but it could not be saved here.",
+    );
+  });
+
+  it("follows the whole Bible, and not only its books", async () => {
+    const add = spyOn(quietQueue, "add");
+    const service = serviceWith({});
+    spyOn(service, "generateBookBatch").mockImplementation(refuses);
+
+    const { parentBatchId } = await service.generateBibleBatch(
+      "NASB1995",
+      [ExplanationTypeEnum.summary],
+      MODEL,
+      null as unknown as string,
+    );
+
+    const followed = add.mock.calls.map(([, data]) => data);
+    add.mockRestore();
+    expect(followed).toEqual([
+      { batchId: `parent-${parentBatchId}`, isParent: true },
+    ]);
+  });
+});
+
 describe("creating the explanations of topics", () => {
   const CATEGORY = "FOLLOW-TEST";
 
@@ -273,13 +401,7 @@ describe("saving what a finished batch wrote", () => {
       .execute();
   });
 
-  const finished = async (id: string) =>
-    ({
-      id,
-      status: "completed",
-      outputFileId: "file-one",
-      requestCounts: { total: 1, completed: 1, failed: 0 },
-    }) as any;
+  const finished = answered(1, 0);
 
   it("is asked for once however many times someone looks at it", async () => {
     await aBatch({ openai_batch_id: "follow-one" });
@@ -384,13 +506,18 @@ describe("cancelling a batch of the whole Bible", () => {
 
   it("neither stops nor misses the ones that had just finished", async () => {
     const parent = await aWholeBible("follow-one", "follow-two");
-    const service = serviceWith({ batchesCancel: alreadyDone });
+    const service = serviceWith({
+      batchesCancel: alreadyDone,
+      batchesRetrieve: one(answered(1, 0), answered(0, 1)),
+    });
 
     expect(await service.cancelBatch(String(parent))).toMatchObject({
       success: true,
       stopped: 0,
       refused: 0,
     });
+    expect(await statusesIn(parent)).toEqual(["completed", "failed"]);
+    expect(await statusOf(parent)).toBe("partial_failure");
   });
 });
 
@@ -432,6 +559,44 @@ describe("following a batch of the whole Bible", () => {
     await service.monitorBibleBatch(parent);
 
     expect(await statusOf(parent)).toBe("cancelled");
+  });
+
+  it("ends as cancelled when the books that had started are over", async () => {
+    const parent = await aBatch({
+      batch_type: "bible",
+      status: "cancelling",
+      total_requests: 66,
+    });
+    await aBatch({ parent_batch_id: parent, openai_batch_id: "follow-one" });
+    const service = serviceWith({ batchesRetrieve: answered(1, 0) });
+
+    await service.monitorBibleBatch(parent);
+
+    expect(await statusOf(parent)).toBe("cancelled");
+  });
+
+  it("calls failed a book the provider does not know, and checks the others", async () => {
+    const parent = await aWholeBible("follow-one", "follow-two");
+    const service = serviceWith({
+      batchesRetrieve: one(unknown, answered(1, 0)),
+    });
+
+    expect(await service.monitorBibleBatch(parent)).toMatchObject({
+      success: true,
+      summary: { aggregate_status: "partial_failure" },
+    });
+    expect(await statusesIn(parent)).toEqual(["failed", "completed"]);
+  });
+
+  it("counts a book that was saved in part", async () => {
+    const parent = await aBatch({ batch_type: "bible" });
+    for (const status of ["completed", "partial_failure"])
+      await aBatch({ parent_batch_id: parent, status });
+
+    expect(await serviceWith({}).getBatchSummary(parent)).toMatchObject({
+      aggregate_status: "partial_failure",
+      status_progress_text: "Partial Failure (1 completed, 1 in part)",
+    });
   });
 
   it("says no part started, instead of asking to try again", async () => {

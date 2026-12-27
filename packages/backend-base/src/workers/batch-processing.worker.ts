@@ -1,6 +1,7 @@
 import { Worker } from "bullmq";
 import { db } from "database";
 import { BatchOperationService } from "../admin/services/batch-operations.service";
+import { NOT_SAVED } from "../admin/services/batch-parts";
 import { batchMonitoringQueue } from "../queue/batch-monitoring.queue";
 import {
   BATCH_PROCESSING_QUEUE,
@@ -19,7 +20,13 @@ const worker = new Worker(
       batchProcessingQueue,
     );
 
-    await batchOperationService.processBatch(batchId, outputFileId);
+    try {
+      await batchOperationService.processBatch(batchId, outputFileId);
+    } catch (error) {
+      if (job.attemptsMade + 1 >= (job.opts.attempts ?? 1))
+        await batchOperationService.giveUpOn(batchId, NOT_SAVED);
+      throw error;
+    }
   },
   { connection: batchProcessingQueue.opts.connection, autorun: false },
 );

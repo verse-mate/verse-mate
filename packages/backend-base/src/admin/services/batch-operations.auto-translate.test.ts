@@ -60,4 +60,43 @@ describe("auto-translations after a batch completes", () => {
     const call = submit.mock.calls.find((args) => args[5] === LANGUAGE);
     expect(call?.[0]).toBe("gpt-6.1-terra");
   });
+
+  it("translates from American English, whatever other versions are active", async () => {
+    const versions = ["AUTO-TR-1", "AUTO-TR-2", "AUTO-TR-3"];
+    await connection()
+      .insertInto("bible_versions")
+      .values(
+        ["en", "en-US", "aa"].map((language_code, index) => ({
+          version_key: versions[index],
+          version_name: "Auto-translate test",
+          language_code,
+          is_active: true,
+        })),
+      )
+      .execute();
+    const service = new BatchOperationService(db, {} as Queue, {} as Queue);
+    const submit = spyOn(
+      service as unknown as {
+        createBookTranslateBatch: (...args: unknown[]) => Promise<unknown>;
+      },
+      "createBookTranslateBatch",
+    ).mockResolvedValue({});
+
+    await service
+      .triggerAutoTranslations(
+        [{ bookId: PHILEMON, chapterNumber: 1, type: "summary" }],
+        "gpt-6.1-terra",
+        null,
+        16000,
+      )
+      .finally(() =>
+        connection()
+          .deleteFrom("bible_versions")
+          .where("version_key", "in", versions)
+          .execute(),
+      );
+
+    expect(submit.mock.calls.map((args) => args[4])).toContain("en-US");
+    expect(submit.mock.calls.map((args) => args[4])).not.toContain("en");
+  });
 });

@@ -4,6 +4,19 @@ export class NothingToWrite extends NotFoundError {
   code = "NOTHING_TO_WRITE";
 }
 
+export class UnconfirmedStart extends ApiError {
+  status = 502;
+  code = "UNCONFIRMED_START";
+
+  constructor(openaiBatchId?: string) {
+    super(
+      openaiBatchId
+        ? `It started at OpenAI as ${openaiBatchId}, but it could not be saved here. Cancel it at OpenAI before you start it again.`
+        : "It could not be confirmed that it started. Look for it at OpenAI before you start it again.",
+    );
+  }
+}
+
 export const PARENT_TYPES = [
   "bible",
   "rephrase-bible",
@@ -27,6 +40,22 @@ export const CANCEL_ASKED = [
   "failed_to_cancel",
 ];
 
+export const ANSWERED = ["completed", "partial_failure", "failed"];
+
+const FINAL = [...ANSWERED, "cancelled", "expired"];
+
+export const NO_ANSWER = "OpenAI did not answer. Try again in a few minutes.";
+export const NO_ANSWER_FOR_HOURS =
+  "OpenAI has not answered about this batch for hours. Monitor it to check again.";
+export const NOT_SAVED =
+  "What OpenAI wrote could not be saved. Monitor this batch to try again.";
+
+export const isSettled = ({
+  status,
+  explanations_processed,
+}: { status: string; explanations_processed: boolean }) =>
+  explanations_processed && FINAL.includes(status);
+
 export interface PartName {
   name: string;
   bookId?: number;
@@ -43,7 +72,10 @@ const NOT_STARTED = "It could not be started.";
 const NOTHING_NEW = "There is nothing new to write.";
 
 export const reasonOf = (error: unknown) =>
-  error instanceof ApiError && error.status < 500 ? error.message : NOT_STARTED;
+  error instanceof UnconfirmedStart ||
+  (error instanceof ApiError && error.status < 500)
+    ? error.message
+    : NOT_STARTED;
 
 export async function startPart(
   part: PartName,

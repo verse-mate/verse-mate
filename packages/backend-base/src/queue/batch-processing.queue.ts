@@ -10,6 +10,8 @@ export const batchProcessingQueue = new Queue(BATCH_PROCESSING_QUEUE, {
 
 export const onceFor = (batchId: string) => ({
   jobId: `process-${batchId}`,
+  attempts: 5,
+  backoff: { type: "exponential", delay: 60_000 },
   removeOnComplete: true,
   removeOnFail: true,
 });

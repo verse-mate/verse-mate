@@ -64,6 +64,36 @@ describe("Admin Plugin", () => {
       });
     });
 
+    it("POST /admin/topics/translate-all - does not say it worked when neither part started", async () => {
+      const answer = {
+        success: false,
+        message: "0 of 2 parts started under batch 7.",
+        results: [
+          {
+            success: false,
+            name: "Topic names",
+            error: "It could not be started.",
+          },
+        ],
+        cancelled: false,
+        parentBatchId: 7,
+      };
+      const translate = spyOn(
+        BatchOperationService.prototype,
+        "generateTopicCompleteTranslationBatch",
+      ).mockResolvedValue(answer as never);
+
+      const { data } = await (testClient.admin.topics as any)[
+        "translate-all"
+      ].post(
+        { model: "gpt-6.1-terra", target_language_code: "pt-BR" },
+        { headers: { authorization: `Bearer ${adminUser.accessToken}` } },
+      );
+      translate.mockRestore();
+
+      expect(data).toEqual(answer);
+    });
+
     it("POST /admin/topics/translate-explanations - asks for the languages, the types and the topic that were sent", async () => {
       const translate = spyOn(
         BatchOperationService.prototype,

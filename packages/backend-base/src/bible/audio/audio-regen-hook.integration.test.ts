@@ -184,7 +184,6 @@ describe("replaceExplanationWithAudioHook — integration", () => {
         type: ExplanationTypeEnum.summary,
         language_code: TEST_LANG,
         new_explanation: "Revised text for br-audio-001 coverage",
-        version: 2,
         audioService,
       });
 
@@ -271,7 +270,6 @@ describe("replaceExplanationWithAudioHook — integration", () => {
       type: ExplanationTypeEnum.summary,
       language_code: TEST_LANG,
       new_explanation: "Version 3",
-      version: 3,
       audioService,
     });
     const second = await replaceExplanationWithAudioHook({
@@ -279,7 +277,6 @@ describe("replaceExplanationWithAudioHook — integration", () => {
       type: ExplanationTypeEnum.summary,
       language_code: TEST_LANG,
       new_explanation: "Version 4",
-      version: 4,
       audioService,
     });
 

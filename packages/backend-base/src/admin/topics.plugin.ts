@@ -178,28 +178,17 @@ const adminTopicPlugin = new Elysia().group("/topics", (app) =>
         } = body;
 
         const batchOperationService = store.getBatchOperationService();
-        const result =
-          await batchOperationService.generateTopicCompleteTranslationBatch(
-            model,
-            currentUserId,
-            source_language_code,
-            target_language_code,
-            explanation_types,
-            skip_existing,
-            effort,
-            category,
-            topic_id,
-          );
-
-        return {
-          success: true,
-          parentBatchId: result.parentBatchId,
-          childBatches: result.childBatches,
-          results: result.results,
-          cancelled: result.cancelled,
-          totalRequests: result.totalRequests,
-          message: "Complete topic translation batch created successfully",
-        };
+        return batchOperationService.generateTopicCompleteTranslationBatch(
+          model,
+          currentUserId,
+          source_language_code,
+          target_language_code,
+          explanation_types,
+          skip_existing,
+          effort,
+          category,
+          topic_id,
+        );
       },
       {
         beforeHandle: noTimeLimit,
