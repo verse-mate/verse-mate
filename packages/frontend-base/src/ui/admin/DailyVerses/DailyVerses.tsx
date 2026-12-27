@@ -90,8 +90,13 @@ const useTags = () =>
 
 const TagChoices = ({
   chosen,
+  off,
   onChange,
-}: { chosen: string[]; onChange: (chosen: string[]) => void }) => {
+}: {
+  chosen: string[];
+  off: boolean;
+  onChange: (chosen: string[]) => void;
+}) => {
   const tags = useTags();
   const missing = tags.isError
     ? "The tags did not load. Try again under Manage Tags."
@@ -108,6 +113,7 @@ const TagChoices = ({
             key={id}
             label={label}
             on={chosen.includes(id)}
+            off={off}
             onChange={(on) =>
               onChange(
                 on ? [...chosen, id] : chosen.filter((one) => one !== id),
@@ -137,16 +143,19 @@ const VerseForm = ({ editing, attempt, onDone }: VerseFormProps) => {
   const [endsBefore, setEndsBefore] = useState(false);
   const end = useRef<HTMLInputElement>(null);
   const { saving, change } = useChange(attempt, VERSES_KEY);
+  const creating = saving && !editing;
   const ready =
     !saving && [written.book, written.chapter, written.start].every(Boolean);
 
   const write = (more: Partial<WrittenVerse>) => {
+    if (creating) return;
     setWritten((before) => ({ ...before, ...more }));
     setEndsBefore(false);
   };
 
   const field = (name: "book" | "chapter" | "start" | "end" | "note") => ({
     value: written[name],
+    readOnly: creating,
     onChange: ({
       target,
     }: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -205,11 +214,16 @@ const VerseForm = ({ editing, attempt, onDone }: VerseFormProps) => {
       <Field label="Note (optional)">
         <textarea rows={2} {...field("note")} />
       </Field>
-      <TagChoices chosen={written.tags} onChange={(tags) => write({ tags })} />
+      <TagChoices
+        chosen={written.tags}
+        off={creating}
+        onChange={(tags) => write({ tags })}
+      />
       <AdminSwitch
         label="Active"
         effect="Only an active verse can be the verse of a day."
         on={written.active}
+        off={creating}
         onChange={(active) => write({ active })}
       />
       <div className={parts.pair}>

@@ -105,7 +105,7 @@ const created =
   ({ asked, missed, kept, cancelled }: Started) =>
     [
       cancelled
-        ? `${what} was cancelled while it was being created.`
+        ? `${what} was cancelled while it was being created.${missed.length ? ` Before that, ${counted(missed.length, "part")} did not start. ${said(missed)}` : ""}`
         : missed.length
           ? `${what} was created, but ${missed.length} of its ${counted(asked, "part")} did not start. ${said(missed)}`
           : `${what} was created.`,
@@ -128,7 +128,7 @@ const notCreated = (what: string) => (error: unknown) => {
     return `${what} was not created. No prompt is active for it. Look at Prompts.`;
   return refusedOr(
     `${what} was not created. Try again.`,
-    `We couldn’t confirm that ${what.charAt(0).toLowerCase()}${what.slice(1)} was created. Look at the list in a few minutes before you try again: each batch is paid for.`,
+    `We couldn’t confirm that ${what.charAt(0).toLowerCase()}${what.slice(1)} was created. Look for it in the list and at OpenAI before you try again: each batch is paid for.`,
   )(error);
 };
 

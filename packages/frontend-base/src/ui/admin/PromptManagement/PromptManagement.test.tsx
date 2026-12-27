@@ -40,6 +40,7 @@ function aBackend() {
       template(7, "topic-references"),
       template(8, "summary", { template_name: "Shorter", status: "inactive" }),
       template(9, "jesus-topic-brief"),
+      template(10, "topic-summary"),
     ],
     status: 200,
     hold: Promise.resolve(),
@@ -120,6 +121,7 @@ describe("Prompts", () => {
     ]);
     expect(rowsUnder("User Prompts for Topics")).toEqual([
       "7, topic-references_template, Active",
+      "10, topic-summary_template, Active",
     ]);
   });
 
@@ -216,7 +218,9 @@ describe("Prompts", () => {
       "detailed",
       "topic-discovery",
       "topic-references",
-      "topic-explanations",
+      "topic-summary",
+      "topic-byline",
+      "topic-detailed",
     ]);
 
     await userEvent.selectOptions(field("Explanation Type"), "byline");

@@ -202,6 +202,20 @@ describe("Topics", () => {
     expect(backend.sent).toHaveLength(1);
   });
 
+  it("takes no changes while a topic is created, so that it is not created twice", async () => {
+    const backend = aBackend();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await open();
+    await userEvent.type(field("Name"), "Joy");
+    backend.hold = promise;
+    await press("Create Topic");
+    await userEvent.type(field("Name"), " and Peace");
+    resolve();
+
+    await waitFor(() => expect(told("status")).toEqual(["Joy was created."]));
+    expect(field("Name").value).toBe("");
+  });
+
   it("says that a topic was not deleted, or not sorted, when it is refused", async () => {
     aBackend().status = 409;
     await open();

@@ -30,6 +30,7 @@ import {
 import {
   BATCHES_KEY,
   type Batch,
+  type Now,
   PAGE,
   type Stopped,
   cancel,
@@ -59,10 +60,11 @@ const Across = ({ children }: { children: ReactNode }) => (
   </tr>
 );
 
-const nowKey = ({ openai_batch_id }: Batch) => [
+const nowKey = ({ openai_batch_id }: Batch, status: string) => [
   ...BATCHES_KEY,
   "now",
   openai_batch_id,
+  status,
 ];
 
 const isNow = ({ queryKey }: { queryKey: readonly unknown[] }) =>
@@ -77,8 +79,9 @@ const ErrorFile = ({ label, batch }: { label: string; batch: Batch }) =>
 
 const Details = ({ batch }: { batch: Batch }) => {
   const now = useQuery({
-    queryKey: nowKey(batch),
+    queryKey: nowKey(batch, batch.status),
     queryFn: () => getNow(batch),
+    placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
@@ -313,7 +316,9 @@ export const BatchList = ({ attempt }: { attempt: Attempt }) => {
 
   const look = async (batch: Batch) => {
     const found = await check(batch);
-    if (!isParent(batch)) queryClient.setQueryData(nowKey(batch), found);
+    if (found && !isParent(batch))
+      for (const status of [batch.status, (found as Now).status])
+        queryClient.setQueryData(nowKey(batch, status), found);
     return found;
   };
 

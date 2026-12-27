@@ -266,16 +266,18 @@ describe("Daily Verses", () => {
     expect(backend.sent).toHaveLength(1);
   });
 
-  it("keeps what is typed while a verse is added", async () => {
+  it("takes no changes while a verse is added, so that it is not added twice", async () => {
     const backend = aBackend();
     const { promise, resolve } = Promise.withResolvers<void>();
     await open();
     backend.hold = promise;
     await press("Add Verse");
-    await fill("Note (optional)", "For the next one");
+    await userEvent.type(field("Note (optional)"), "For the next one");
+    expect(field("Note (optional)").value).toBe("");
     resolve();
 
     await waitFor(() => expect(told("status")).toEqual(["1:1:1 was added."]));
+    await userEvent.type(field("Note (optional)"), "For the next one");
     expect(field("Note (optional)").value).toBe("For the next one");
   });
 

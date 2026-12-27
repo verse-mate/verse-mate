@@ -73,19 +73,26 @@ interface TopicFormProps {
 }
 
 const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
-  const { written, write, stillShows } = useWriting(
-    editing ? writtenFrom(editing) : NEW_TOPIC,
-  );
+  const {
+    written,
+    write: setWritten,
+    stillShows,
+  } = useWriting(editing ? writtenFrom(editing) : NEW_TOPIC);
   const { saving, change } = useChange(attempt, TOPICS_KEY);
+  const creating = saving && !editing;
   const ready = !saving && written.name.trim() !== "";
+
+  const write = (more: Partial<typeof written>) =>
+    creating || setWritten((before) => ({ ...before, ...more }));
 
   const field = (name: "name" | "description" | "category" | "order") => ({
     value: written[name],
+    readOnly: creating,
     onChange: ({
       target,
     }: ChangeEvent<
       HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-    >) => write((before) => ({ ...before, [name]: target.value })),
+    >) => write({ [name]: target.value }),
   });
 
   const save = async (event: FormEvent) => {
@@ -105,7 +112,7 @@ const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
       },
     );
     if (!saved || !stillShows(written)) return;
-    write(NEW_TOPIC);
+    setWritten(NEW_TOPIC);
     onDone();
   };
 
@@ -133,7 +140,8 @@ const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
         label="Active"
         effect="Readers see only the topics that are active."
         on={written.active}
-        onChange={(active) => write((before) => ({ ...before, active }))}
+        off={creating}
+        onChange={(active) => write({ active })}
       />
       <div className={parts.pair}>
         <AdminButton type="submit" kind="main" off={!ready}>

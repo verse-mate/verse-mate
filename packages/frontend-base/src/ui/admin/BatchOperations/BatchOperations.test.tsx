@@ -328,7 +328,13 @@ describe("Batches: starting one", () => {
     await told("alert", "There is nothing new to write");
 
     await create([started], { cancelled: true });
-    await told("status", "was cancelled while it was being created.");
+    await told("status", /was cancelled while it was being created\.$/);
+
+    await create([started, missed("Job", "Too long")], { cancelled: true });
+    await told(
+      "status",
+      "was cancelled while it was being created. Before that, 1 part did not start. Job: “Too long”",
+    );
   });
 
   it("is still being created, and tells how it went, for someone who left and came back", async () => {
@@ -945,6 +951,40 @@ describe("Batches: the list", () => {
     );
 
     expect(looked()).toBe(2);
+  });
+
+  it("reads again the open details of a book when monitoring the whole Bible finds that it moved on", async () => {
+    const backend = aBackend();
+    const inside = (status: string) => [
+      batch(7, "book", { status, book_name: "Job" }),
+    ];
+    backend.reads["/admin/batch-history"] = [
+      batch(8, "bible", { status: "in_progress" }),
+    ];
+    backend.reads["/admin/batch-children/8"] = inside("in_progress");
+    backend.reads["/admin/batch/batch_7"] = running;
+    await open();
+    await rowOf(8);
+    await press("Details: batch 8, Entire Bible (NASB1995)");
+    await rowOf(7);
+    await press("Details: batch 7, Job (NASB1995)");
+    await screen.findByText("2 of 4 done, 1 failed");
+
+    backend.reads["/admin/batch-children/8"] = inside("completed");
+    backend.reads["/admin/batch/batch_7"] = {
+      ...running,
+      status: "completed",
+      completed: 4,
+      failed: 0,
+    };
+    backend.answers["POST monitor-bible-batch/8"] = {
+      success: true,
+      summary: { status_progress_text: "Completed (1/1)" },
+    };
+    await press("Monitor: batch 8, Entire Bible (NASB1995)");
+
+    await screen.findByText("4 of 4 done");
+    expect((await cells(7))[3]).toBe("Completed");
   });
 
   it("says which parts of the whole Bible did not start, after the page was left", async () => {

@@ -35,7 +35,11 @@ import {
   setPromptAsActive,
 } from "./promptsAdminApi";
 
-const TOPICS = ["topic-discovery", "topic-references", "topic-explanations"];
+const TOPICS = [
+  "topic-discovery",
+  "topic-references",
+  ...EXPLANATIONS.map((type) => `topic-${type}`),
+];
 
 const GROUPS = [
   {

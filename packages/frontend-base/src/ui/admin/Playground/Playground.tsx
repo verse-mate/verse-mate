@@ -412,7 +412,7 @@ const Bench = ({
           />
           <CodeField
             label="Translate to"
-            hint="A code, such as pt-BR."
+            hint="Needed to run it. A code, such as pt-BR."
             code={setup.translateTo}
             onChange={(translateTo) => alter({ translateTo })}
           />
