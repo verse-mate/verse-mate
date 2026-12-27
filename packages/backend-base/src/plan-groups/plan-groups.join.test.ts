@@ -4,6 +4,7 @@ import {
   type Friend,
   PLAN,
   addMember,
+  askIfIn,
   finishDay,
   friend,
   groupOf,
@@ -135,6 +136,38 @@ describe("joining a shared plan", () => {
     expect((await runOf(bruno, withClara.run.subscription_id)).start_date).toBe(
       today(),
     );
+  });
+
+  it("only says whether the person is in it when that is all that is asked", async () => {
+    const ana = await friend("Ana");
+    const { group, run } = await shared(ana, { start_date: inDays(5) });
+    const bruno = await friend("Bruno");
+    const alone = await startAlone(bruno, { daysAgo: 4 });
+
+    const answer = await askIfIn(bruno, group.invite_code);
+
+    expect(answer.status).toBe(409);
+    expect(answer.body.error).toBe("NOT_A_MEMBER");
+    expect(await people(ana, group.id)).toEqual(["Ana"]);
+    expect((await runOf(bruno, alone)).start_date).toBe(inDays(-4));
+    expect((await askIfIn(ana, group.invite_code)).body).toMatchObject({
+      joined: false,
+      run: { subscription_id: run.subscription_id },
+    });
+  });
+
+  it("names the other shared plan to someone who only asks", async () => {
+    const [ana, clara, bruno] = await Promise.all(
+      ["Ana", "Clara", "Bruno"].map((name) => friend(name)),
+    );
+    const other = await shared(clara);
+    await join(bruno, other.group.invite_code);
+    const { group } = await shared(ana);
+
+    expect((await askIfIn(bruno, group.invite_code)).body).toMatchObject({
+      error: "IN_ANOTHER_GROUP",
+      details: { group_id: other.group.id },
+    });
   });
 
   it("takes someone already in it to their plan, also when it is full", async () => {

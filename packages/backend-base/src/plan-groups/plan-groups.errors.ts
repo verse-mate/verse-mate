@@ -9,6 +9,7 @@ type RefusalCode =
   | "INVITE_UNAVAILABLE"
   | "GROUP_FULL"
   | "IN_ANOTHER_GROUP"
+  | "NOT_A_MEMBER"
   | "SHARED_DATES";
 
 const REFUSALS: Record<RefusalCode, [number, string]> = {
@@ -29,6 +30,7 @@ const REFUSALS: Record<RefusalCode, [number, string]> = {
     409,
     "You are reading this plan with other friends. Leave that group first",
   ],
+  NOT_A_MEMBER: [409, "You are not in this shared plan"],
   SHARED_DATES: [409, "The dates of this plan belong to everyone reading it"],
 };
 

@@ -26,6 +26,7 @@ import {
   GroupResponse,
   InvitationParams,
   InvitationResponse,
+  JoinBody,
   JoinResponse,
   LeaveBody,
   MemberParams,
@@ -139,10 +140,11 @@ const plugin = new Elysia()
               requireCurrentUser(currentUserId),
               params.code,
               body.today,
+              { onlyIfMember: body.only_if_member },
             ),
           {
             params: InvitationParams,
-            body: TodayBody,
+            body: JoinBody,
             response: {
               200: JoinResponse,
               ...ConflictResponse,
@@ -152,7 +154,7 @@ const plugin = new Elysia()
               tags: TAGS,
               summary: "Join a shared plan",
               description:
-                "Opens the plan on the shared dates, or moves the reader's own run of it there with its ticks. joined is false for someone already in it, and new_account is true for an account of less than a day. 404 INVITE_UNAVAILABLE, 409 GROUP_FULL, and 409 IN_ANOTHER_GROUP with that group_id. No feature flag is needed.",
+                "Opens the plan on the shared dates, or moves the reader's own run of it there with its ticks. joined is false for someone already in it, and new_account is true for an account of less than a day. 404 INVITE_UNAVAILABLE, 409 GROUP_FULL, and 409 IN_ANOTHER_GROUP with that group_id. With only_if_member nobody is put in: 409 NOT_A_MEMBER for someone who is in no shared plan of it. No feature flag is needed.",
             },
           },
         )

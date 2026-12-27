@@ -263,7 +263,12 @@ export class PlanGroupsService {
     };
   }
 
-  async join(userId: string, code: string, today: string) {
+  async join(
+    userId: string,
+    code: string,
+    today: string,
+    { onlyIfMember = false }: { onlyIfMember?: boolean } = {},
+  ) {
     checkToday(today);
     const entered = await this.conn.transaction().execute(async (trx) => {
       const { group } = await this.opened(
@@ -298,6 +303,7 @@ export class PlanGroupsService {
         group.plan_id,
         past?.subscription_id,
       );
+      if (onlyIfMember) throw new GroupRefusal("NOT_A_MEMBER");
       const { subscriptionId, badges } = own
         ? await this.moveRun(trx, own, dates)
         : await this.openRun(trx, {
