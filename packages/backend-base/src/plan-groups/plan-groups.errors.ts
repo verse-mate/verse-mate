@@ -1,0 +1,34 @@
+import { UnreportedError } from "../common/errors";
+
+type RefusalCode =
+  | "FEATURE_DISABLED"
+  | "START_DATE_OUT_OF_RANGE"
+  | "ALREADY_SHARED"
+  | "PLAN_OVER"
+  | "NOT_THE_HOST";
+
+const REFUSALS: Record<RefusalCode, [number, string]> = {
+  FEATURE_DISABLED: [
+    403,
+    "Reading with friends is not available on this account yet",
+  ],
+  START_DATE_OUT_OF_RANGE: [
+    400,
+    "Pick a first day from today to 14 days ahead",
+  ],
+  ALREADY_SHARED: [409, "You are already reading this plan with friends"],
+  PLAN_OVER: [409, "The last day of this plan has passed"],
+  NOT_THE_HOST: [403, "Only the person who started this plan can do that"],
+};
+
+export class GroupRefusal extends UnreportedError {
+  status: number;
+  code: RefusalCode;
+
+  constructor(code: RefusalCode, details?: Record<string, unknown>) {
+    const [status, message] = REFUSALS[code];
+    super(message, details);
+    this.status = status;
+    this.code = code;
+  }
+}

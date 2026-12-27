@@ -33,7 +33,7 @@ type BadgeKind = "plan_started" | "plan_completed";
 
 const DATE_TOLERANCE_DAYS = 1;
 
-const withCode = <T extends Error & { code: string }>(
+export const withCode = <T extends Error & { code: string }>(
   error: T,
   code: string,
 ) => {
@@ -41,13 +41,13 @@ const withCode = <T extends Error & { code: string }>(
   return error;
 };
 
+export const isDate = (date: string) =>
+  !Number.isNaN(Date.parse(`${date}T00:00:00Z`)) && addDays(date, 0) === date;
+
 export function checkToday(today: string, now = new Date()) {
   const serverToday = now.toISOString().slice(0, 10);
-  const valid =
-    !Number.isNaN(Date.parse(`${today}T00:00:00Z`)) &&
-    addDays(today, 0) === today;
   if (
-    !valid ||
+    !isDate(today) ||
     Math.abs(daysBetween(serverToday, today)) > DATE_TOLERANCE_DAYS
   ) {
     throw withCode(
@@ -68,7 +68,15 @@ export function badgeLevel(count: number) {
   };
 }
 
-const crossed = (kind: BadgeKind, before: number, after: number) =>
+export const alreadyFollowing = (subscriptionId: string | undefined) =>
+  withCode(
+    new ConflictError("You are already following this plan", {
+      subscription_id: subscriptionId,
+    }),
+    "PLAN_ALREADY_ACTIVE",
+  );
+
+export const crossed = (kind: BadgeKind, before: number, after: number) =>
   BADGE_LEVELS.filter((level) => level > before && level <= after).map(
     (level) => ({ kind, level }),
   );
@@ -195,7 +203,7 @@ export class ReadingPlansService {
     return this.database.getOrCreateConnection();
   }
 
-  private async ownRun(
+  async ownRun(
     userId: string,
     subscriptionId: string,
     conn = this.conn,
@@ -208,7 +216,7 @@ export class ReadingPlansService {
     return run;
   }
 
-  private refuseCompleted(run: RunRow) {
+  refuseCompleted(run: RunRow) {
     if (run.status === "completed")
       throw withCode(
         new ConflictError("This plan is finished and can no longer change"),
@@ -318,12 +326,7 @@ export class ReadingPlansService {
     if (!plan) throw new NotFoundError("No reading plan has that name");
     const alreadyActive = async () => {
       const existing = await this.repository.activeRun(userId, plan.plan_id);
-      return withCode(
-        new ConflictError("You are already following this plan", {
-          subscription_id: existing?.subscription_id,
-        }),
-        "PLAN_ALREADY_ACTIVE",
-      );
+      return alreadyFollowing(existing?.subscription_id);
     };
     const flagOn = await this.flags.isOn(FEATURE_FLAGS.READING_PLANS, userId);
     let opened: { subscriptionId: string; started: number } | null;
@@ -339,13 +342,11 @@ export class ReadingPlansService {
             ),
             "FEATURE_DISABLED",
           );
-        const { started } = await this.repository.badgeCounts(userId, trx);
-        const inserted = await trx
-          .insertInto("user_reading_plans")
-          .values({ user_id: userId, plan_id: plan.plan_id, start_date: today })
-          .returning("subscription_id")
-          .executeTakeFirstOrThrow();
-        return { subscriptionId: inserted.subscription_id, started };
+        return this.repository.openRun(trx, {
+          user_id: userId,
+          plan_id: plan.plan_id,
+          start_date: today,
+        });
       });
     } catch (error) {
       if ((error as { code?: string }).code !== "23505") throw error;
