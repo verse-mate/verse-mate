@@ -1,7 +1,11 @@
+import { spyOn } from "bun:test";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
 import { conn, signedIn } from "../moderation/moderation.test-helpers";
 import { addDays } from "../reading-plans/plan-schedule";
+import { noticeJobs } from "./notices/notice-jobs";
+
+export const told = spyOn(noticeJobs, "tell").mockResolvedValue(undefined);
 
 export const PLAN = "hope";
 export const PLAN_DAYS = 7;

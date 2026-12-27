@@ -16,6 +16,14 @@ export interface ActiveToken {
   userId: string;
 }
 
+export interface DeviceRegistration {
+  userId: string;
+  token: string;
+  platform: string;
+  dailyVerse: boolean;
+  friendsActivity: boolean;
+}
+
 export interface BroadcastAuditInput {
   adminUserId: string | null;
   title: string;
@@ -35,18 +43,20 @@ export class NotificationsRepository {
    * Register (or keep) a token for a user. Account-switch-safe: if the token
    * is currently live under a DIFFERENT user (reinstall / shared device), it's
    * soft-deleted first, then inserted for the current user. A live row for the
-   * same (user, token) is left untouched (ON CONFLICT DO NOTHING against the
-   * NULLS NOT DISTINCT unique index).
+   * same (user, token) takes the choices sent (ON CONFLICT against the NULLS
+   * NOT DISTINCT unique index).
    */
   async upsertDeviceToken({
     userId,
     token,
     platform,
-  }: {
-    userId: string;
-    token: string;
-    platform: string;
-  }): Promise<void> {
+    dailyVerse,
+    friendsActivity,
+  }: DeviceRegistration): Promise<void> {
+    const choices = {
+      daily_verse: dailyVerse,
+      friends_activity: friendsActivity,
+    };
     await this.db
       .getOrCreateConnection()
       .transaction()
@@ -61,9 +71,11 @@ export class NotificationsRepository {
 
         await tx
           .insertInto("device_tokens")
-          .values({ user_id: userId, token, platform })
+          .values({ user_id: userId, token, platform, ...choices })
           .onConflict((oc) =>
-            oc.columns(["user_id", "token", "deleted_at"]).doNothing(),
+            oc
+              .columns(["user_id", "token", "deleted_at"])
+              .doUpdateSet({ ...choices, updated_at: sql`CURRENT_TIMESTAMP` }),
           )
           .execute();
       });
@@ -97,6 +109,7 @@ export class NotificationsRepository {
       .selectFrom("device_tokens as dt")
       .innerJoin("user as u", "u.id", "dt.user_id")
       .where("dt.deleted_at", "is", null)
+      .where("dt.daily_verse", "=", true)
       .where(sql<boolean>`dt.last_notified_on IS DISTINCT FROM ${date}::date`)
       .select([
         "dt.id as id",
@@ -119,23 +132,25 @@ export class NotificationsRepository {
       .execute();
   }
 
-  /** All live tokens (broadcast fan-out). */
+  /** Live tokens that take the daily verse (broadcast fan-out). */
   async listAllActiveTokens(): Promise<ActiveToken[]> {
     const rows = await this.db
       .getOrCreateConnection()
       .selectFrom("device_tokens")
       .where("deleted_at", "is", null)
+      .where("daily_verse", "=", true)
       .select(["id as id", "token as token", "user_id as userId"])
       .execute();
     return rows as ActiveToken[];
   }
 
-  /** Count of live tokens (broadcast recipient-count preview). */
+  /** Count of the tokens a broadcast reaches (recipient-count preview). */
   async countActiveTokens(): Promise<number> {
     const row = await this.db
       .getOrCreateConnection()
       .selectFrom("device_tokens")
       .where("deleted_at", "is", null)
+      .where("daily_verse", "=", true)
       .select((eb) => eb.fn.countAll<string>().as("count"))
       .executeTakeFirst();
     return Number(row?.count ?? 0);

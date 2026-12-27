@@ -40,8 +40,9 @@ export class WaitingComments {
     }
     const answer = await this.check.read(comment.body);
     if (answer.outcome === "wait") return "still waiting";
-    const itemId = await this.settle(comment, answer);
+    const { itemId, published } = await this.settle(comment, answer);
     if (itemId) await this.jobs.tellTeam(itemId);
+    if (published) await commentAudience().announce(commentId);
     return "settled";
   }
 
@@ -54,7 +55,10 @@ export class WaitingComments {
       .execute();
   }
 
-  private settle(comment: Comments, answer: Answer): Promise<string | null> {
+  private settle(
+    comment: Comments,
+    answer: Answer,
+  ): Promise<{ itemId?: string; published?: boolean }> {
     return this.conn.transaction().execute(async (trx) => {
       await holdPeople(trx, comment.author_id);
       const held = await trx
@@ -64,7 +68,7 @@ export class WaitingComments {
         .where("state", "=", "waiting")
         .forUpdate()
         .executeTakeFirst();
-      if (!held) return null;
+      if (!held) return {};
       const publish = answer.outcome === "publish";
       const allowed = !publish || (await mayPublish(trx, comment));
       await trx
@@ -77,8 +81,8 @@ export class WaitingComments {
         .where("id", "=", comment.id)
         .execute();
       return answer.outcome === "publish"
-        ? null
-        : openCheckedItem(trx, comment, answer);
+        ? { published: allowed }
+        : { itemId: await openCheckedItem(trx, comment, answer) };
     });
   }
 }

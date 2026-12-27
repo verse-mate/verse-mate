@@ -18,6 +18,7 @@ import {
   peopleIn,
   removedFrom,
 } from "../../plan-groups/membership";
+import { noticeJobs } from "../../plan-groups/notices/notice-jobs";
 import { GroupRefusal } from "../../plan-groups/plan-groups.errors";
 import type { db } from "../../shared/shared.plugin";
 import { passageLabel } from "../passage-label";
@@ -434,7 +435,7 @@ export class ReadingPlansService {
     today: string,
   ) {
     checkToday(today);
-    return this.conn.transaction().execute(async (trx) => {
+    const answer = await this.conn.transaction().execute(async (trx) => {
       await lockReader(trx, userId);
       const run = await this.ownRun(userId, subscriptionId, trx, true);
       this.refuseCompleted(run);
@@ -538,6 +539,24 @@ export class ReadingPlansService {
         plan_completed: planCompleted,
         badges_earned: badgesEarned,
       };
+    });
+    if (answer.day_completed)
+      await this.tellFriends(userId, subscriptionId, tick.day_number);
+    return answer;
+  }
+
+  private async tellFriends(
+    userId: string,
+    subscriptionId: string,
+    day: number,
+  ) {
+    const groupId = await groupOfRun(this.conn, subscriptionId);
+    if (!groupId) return;
+    await noticeJobs.tell({
+      kind: "read",
+      group_id: groupId,
+      person_id: userId,
+      day_number: day,
     });
   }
 

@@ -46,6 +46,8 @@ const plugin = new Elysia()
               userId: currentUserId,
               token: body.token,
               platform: body.platform,
+              dailyVerse: body.dailyVerse ?? true,
+              friendsActivity: body.friendsActivity ?? false,
             });
             return true;
           },
@@ -57,7 +59,7 @@ const plugin = new Elysia()
               tags: ["Notifications"],
               summary: "Register push device token",
               description:
-                "Registers (or refreshes) this device's Expo push token for the authenticated user.",
+                "Registers (or refreshes) this device's Expo push token for the authenticated user, with what it wants: the daily verse and the team's broadcasts (dailyVerse, on when absent) and the notices about shared plans (friendsActivity, off when absent).",
             },
           },
         )
