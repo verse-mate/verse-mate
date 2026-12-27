@@ -221,8 +221,20 @@ describe("GET /features", () => {
     const ana = await account();
     const bob = await account();
     await pinFlag(conn, KEY, ana.id);
-    expect((await ana.call("GET", "/features")).body).toEqual({ [KEY]: true });
-    expect((await bob.call("GET", "/features")).body).toEqual({ [KEY]: false });
+    expect((await ana.call("GET", "/features")).body).toMatchObject({
+      [KEY]: true,
+    });
+    expect((await bob.call("GET", "/features")).body).toMatchObject({
+      [KEY]: false,
+    });
+  });
+
+  it("starts off for shared plans and for their comments", async () => {
+    const ana = await account();
+    expect((await ana.call("GET", "/features")).body).toMatchObject({
+      "plan-groups": false,
+      "plan-comments": false,
+    });
   });
 
   it("is off for an account pinned off while the flag is on", async () => {
