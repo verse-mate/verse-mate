@@ -19,6 +19,7 @@ import {
   published,
   recordedJobs,
   seenBy,
+  somewhere,
   writer,
 } from "./moderation.test-helpers";
 import { runModerationJob } from "./moderation.worker";
@@ -253,10 +254,11 @@ const upkeep = () => {
 describe("the regular upkeep", () => {
   it("ends a comment waiting for a day as not sent, and queues the others again", async () => {
     const ana = await writer();
-    const waiting = (ms: number) =>
+    const waiting = async (ms: number) =>
       conn()
         .insertInto("comments")
         .values({
+          ...(await somewhere()),
           author_id: ana.id,
           body: "words",
           state: "waiting",
@@ -379,7 +381,12 @@ describe("the regular upkeep", () => {
       const ana = await writer();
       const { id: comment } = await conn()
         .insertInto("comments")
-        .values({ author_id: ana.id, body: "words", ...fields })
+        .values({
+          ...(await somewhere()),
+          author_id: ana.id,
+          body: "words",
+          ...fields,
+        })
         .returning("id")
         .executeTakeFirstOrThrow();
       const kind = fields.state;
@@ -391,7 +398,12 @@ describe("the regular upkeep", () => {
       });
       const recent = await conn()
         .insertInto("comments")
-        .values({ author_id: ana.id, body: "words", ...fields })
+        .values({
+          ...(await somewhere()),
+          author_id: ana.id,
+          body: "words",
+          ...fields,
+        })
         .returning("id")
         .executeTakeFirstOrThrow();
       await item({ subject: ana, comment_id: recent.id, kind, decided: DAY });

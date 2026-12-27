@@ -90,6 +90,9 @@ import type { default as ModerationItemsTable } from "./ModerationItems";
 import type { default as ModerationReportsTable } from "./ModerationReports";
 import type { default as NotesTable } from "./Notes";
 import type { default as NotificationBroadcastsTable } from "./NotificationBroadcasts";
+import type { default as PlanGroupMembersTable } from "./PlanGroupMembers";
+import type { default as PlanGroupNoticesTable } from "./PlanGroupNotices";
+import type { default as PlanGroupsTable } from "./PlanGroups";
 import type { default as PromptsTable } from "./Prompts";
 import type { default as ReadingPlanDaysTable } from "./ReadingPlanDays";
 import type { default as ReadingPlanSegmentsTable } from "./ReadingPlanSegments";
@@ -355,6 +358,12 @@ export default interface PublicSchema {
   feature_flags: FeatureFlagsTable;
 
   feature_flag_overrides: FeatureFlagOverridesTable;
+
+  plan_groups: PlanGroupsTable;
+
+  plan_group_members: PlanGroupMembersTable;
+
+  plan_group_notices: PlanGroupNoticesTable;
 
   comments: CommentsTable;
 

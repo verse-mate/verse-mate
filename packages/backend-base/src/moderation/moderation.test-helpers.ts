@@ -4,6 +4,7 @@ import shared from "../shared/shared.plugin";
 import type { CheckResult } from "./check/comment-check";
 import {
   type CommentAudience,
+  type CommentPlace,
   setCommentAudience,
 } from "./comments/comment-audience";
 import { visibleTo } from "./comments/comment-visibility";
@@ -13,6 +14,32 @@ import { TERMS_VERSION } from "./moderation.rules";
 export const conn = () => shared.store.db.getOrCreateConnection();
 
 let people: string[] = [];
+let place: Promise<CommentPlace> | null = null;
+
+export function somewhere() {
+  place ??= aSharedPlanDay();
+  return place;
+}
+
+async function aSharedPlanDay(): Promise<CommentPlace> {
+  const host = await person();
+  const { plan_id } = await conn()
+    .selectFrom("reading_plans")
+    .select("plan_id")
+    .where("slug", "=", "hope")
+    .executeTakeFirstOrThrow();
+  const { id } = await conn()
+    .insertInto("plan_groups")
+    .values({
+      plan_id,
+      start_date: new Date().toISOString().slice(0, 10),
+      host_id: host.id,
+      invite_code: crypto.randomUUID().replaceAll("-", "").slice(0, 16),
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  return { group_id: id, day_number: 1 };
+}
 
 export async function person(
   fields: {
@@ -49,8 +76,13 @@ export async function forgetPeople() {
       ]),
     )
     .execute();
+  await conn()
+    .deleteFrom("plan_groups")
+    .where("host_id", "in", people)
+    .execute();
   await conn().deleteFrom("user").where("id", "in", people).execute();
   people = [];
+  place = null;
 }
 
 export const PASSWORD = "Moderation1234";
@@ -106,6 +138,7 @@ export async function published(
   const { id } = await conn()
     .insertInto("comments")
     .values({
+      ...(await somewhere()),
       author_id: author.id,
       body,
       state: "published",

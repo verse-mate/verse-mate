@@ -11,6 +11,7 @@ import {
   itemsAbout,
   person,
   recordedJobs,
+  somewhere,
   stop,
   writer,
 } from "../moderation.test-helpers";
@@ -40,6 +41,12 @@ const answer = (sending: Promise<unknown>) =>
     (error: { code: string }) => error.code,
   );
 
+const send = async (
+  comments: CommentsService,
+  authorId: string,
+  text: string,
+) => comments.send(authorId, text, await somewhere());
+
 const seenBy = async (viewerId: string, authorId: string) => {
   const rows = await conn()
     .selectFrom("comments")
@@ -56,7 +63,7 @@ describe("sending a comment", () => {
     conversationOf(ana, bruno);
     const { comments, queued } = service("publish");
 
-    const sent = await comments.send(ana.id, "  This verse carried me.  ");
+    const sent = await send(comments, ana.id, "  This verse carried me.  ");
 
     expect(sent).toMatchObject({
       body: "This verse carried me.",
@@ -78,7 +85,7 @@ describe("sending a comment", () => {
     conversationOf(ana);
     const { comments, read } = service("publish");
 
-    expect(await answer(comments.send(ana.id, text))).toBe(expected);
+    expect(await answer(send(comments, ana.id, text))).toBe(expected);
     expect(read.length).toBe(expected === "sent" ? 1 : 0);
   });
 
@@ -89,13 +96,13 @@ describe("sending a comment", () => {
     const { comments, read } = service("publish");
 
     for (const { id } of [never, before]) {
-      expect(await answer(comments.send(id, "words"))).toBe("TERMS_REQUIRED");
+      expect(await answer(send(comments, id, "words"))).toBe("TERMS_REQUIRED");
       expect(await commentsBy(id)).toEqual([]);
     }
     expect(read).toEqual([]);
 
     await comments.agree(never.id, 1);
-    expect(await answer(comments.send(never.id, "words"))).toBe("sent");
+    expect(await answer(send(comments, never.id, "words"))).toBe("sent");
   });
 
   it("refuses a person staff stopped", async () => {
@@ -104,7 +111,7 @@ describe("sending a comment", () => {
     await stop(ana.id);
     const { comments, read } = service("publish");
 
-    expect(await answer(comments.send(ana.id, "words"))).toBe(
+    expect(await answer(send(comments, ana.id, "words"))).toBe(
       "COMMENTING_STOPPED",
     );
     expect(read).toEqual([]);
@@ -130,7 +137,7 @@ describe("sending a comment", () => {
         },
       });
 
-      expect(await answer(comments.send(ana.id, "words"))).toBe(expected);
+      expect(await answer(send(comments, ana.id, "words"))).toBe(expected);
       expect(await commentsBy(ana.id)).toEqual([]);
     },
   );
@@ -142,7 +149,7 @@ describe("sending a comment", () => {
 
     const answers: string[] = [];
     for (let i = 0; i < 11; i++)
-      answers.push(await answer(comments.send(ana.id, `words ${i}`)));
+      answers.push(await answer(send(comments, ana.id, `words ${i}`)));
 
     expect(answers).toEqual([
       "COMMENT_REFUSED",
@@ -157,7 +164,7 @@ describe("sending a comment", () => {
     conversationOf(ana, bruno);
     const { comments, queued } = service("refuse");
 
-    expect(await answer(comments.send(ana.id, "You idiot"))).toBe(
+    expect(await answer(send(comments, ana.id, "You idiot"))).toBe(
       "COMMENT_REFUSED",
     );
 
@@ -188,7 +195,7 @@ describe("sending a comment", () => {
       language: "en",
     });
 
-    await answer(comments.send(ana.id, "words"));
+    await answer(send(comments, ana.id, "words"));
 
     expect(await itemsAbout(ana.id)).toMatchObject([
       {
@@ -209,7 +216,7 @@ describe("sending a comment", () => {
       language: "pt",
     });
 
-    expect(await answer(comments.send(ana.id, "Não quero mais viver"))).toBe(
+    expect(await answer(send(comments, ana.id, "Não quero mais viver"))).toBe(
       "COMMENT_HELP",
     );
 
@@ -230,7 +237,7 @@ describe("sending a comment", () => {
     conversationOf(ana, bruno);
     const { comments, queued } = service("wait");
 
-    const sent = await comments.send(ana.id, "words");
+    const sent = await send(comments, ana.id, "words");
 
     expect(sent).toMatchObject({ state: "waiting", published_at: null });
     expect(await seenBy(ana.id, ana.id)).toEqual(["words"]);
@@ -254,14 +261,14 @@ describe("sending a comment", () => {
       jobs: recordedJobs().jobs,
     });
 
-    expect(await answer(comments.send(ana.id, "words"))).toBe("NOT_FOUND");
+    expect(await answer(send(comments, ana.id, "words"))).toBe("NOT_FOUND");
   });
 
   it("goes nowhere while no place for comments exists", async () => {
     const ana = await writer();
     const { comments, read } = service("publish");
 
-    expect(await answer(comments.send(ana.id, "words"))).toBe("NOT_FOUND");
+    expect(await answer(send(comments, ana.id, "words"))).toBe("NOT_FOUND");
     expect(read).toEqual([]);
   });
 });

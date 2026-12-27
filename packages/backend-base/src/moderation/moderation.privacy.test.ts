@@ -22,6 +22,7 @@ import {
   recordedJobs,
   seenBy,
   signedIn,
+  somewhere,
 } from "./moderation.test-helpers";
 import { BlocksService } from "./people/blocks.service";
 import { ReportsService } from "./reports/reports.service";
@@ -56,9 +57,9 @@ async function group() {
 
 type Someone = Awaited<ReturnType<typeof signedIn>>;
 
-const sends = (who: Someone, words: string, answer: CheckResult) =>
+const sends = async (who: Someone, words: string, answer: CheckResult) =>
   new CommentsService(db, cache, { check: answering(answer).check })
-    .send(who.id, words)
+    .send(who.id, words, await somewhere())
     .catch(() => {});
 
 const leaves = async (who: Someone) =>
@@ -316,6 +317,7 @@ describe("what is written down elsewhere", () => {
       await new CommentsService(db, cache, { check: silent }).send(
         ana.id,
         "zebra waits",
+        await somewhere(),
       );
       comment = await published(bruno, "zebra published");
       const report = `/comments/${comment}/reports`;

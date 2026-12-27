@@ -19,6 +19,7 @@ import {
   seenBy,
   signedIn,
   signedOut,
+  somewhere,
 } from "./moderation.test-helpers";
 import { ReportsService } from "./reports/reports.service";
 
@@ -87,7 +88,7 @@ const decided = async (
 async function refusedAtFirst(who: { id: string }) {
   await agree(who.id);
   await new CommentsService(db, cache, { check: answering("refuse").check })
-    .send(who.id, "words")
+    .send(who.id, "words", await somewhere())
     .catch(() => {});
   const [{ comment_id }] = await itemsAbout(who.id);
   return comment_id as string;
@@ -371,7 +372,12 @@ describe("reporting a comment", () => {
     const comment = await published(bruno);
     const refused = await conn()
       .insertInto("comments")
-      .values({ author_id: clara.id, body: "words", state: "refused" })
+      .values({
+        ...(await somewhere()),
+        author_id: clara.id,
+        body: "words",
+        state: "refused",
+      })
       .returning("id")
       .executeTakeFirstOrThrow();
 
@@ -632,6 +638,7 @@ describe("the terms and the offer of help", () => {
     const { id } = await conn()
       .insertInto("comments")
       .values({
+        ...(await somewhere()),
         author_id: ana.id,
         body: "words",
         state: "help",
