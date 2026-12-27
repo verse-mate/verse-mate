@@ -71,6 +71,7 @@ export interface TopicBatch {
 export interface Missed {
   name: string;
   reason: string;
+  unconfirmed?: boolean;
 }
 
 export interface Started {
@@ -114,7 +115,11 @@ const startedFrom = (answer: any): Started => {
   const kept = results.filter(({ skipped }: any) => skipped).length;
   const missed = results
     .filter(({ success, skipped }: any) => !success && !skipped)
-    .map(({ name, error }: any) => ({ name, reason: error }));
+    .map(({ name, error, unconfirmed }: any) => ({
+      name,
+      reason: error,
+      unconfirmed,
+    }));
   const asked = results.length - kept;
   if (!cancelled && asked === 0) throw NOTHING_TO_WRITE;
   if (!cancelled && asked === missed.length) throw new NoneStarted(missed);

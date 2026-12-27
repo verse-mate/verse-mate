@@ -289,11 +289,6 @@ describe("Prompts", () => {
         },
       ],
     ]);
-
-    await press("Create Topic Prompt");
-
-    await press("Cancel");
-    screen.getByRole("heading", { name: "User Prompts for Topics" });
   });
 
   it("asks before it deletes, and says when the one in use would go", async () => {

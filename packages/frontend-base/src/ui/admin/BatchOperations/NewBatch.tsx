@@ -100,14 +100,30 @@ const said = (missed: Missed[]) =>
     })
     .join(" ");
 
+const isUnsure = ({ unconfirmed }: Missed) => Boolean(unconfirmed);
+
+const lacking = (missed: Missed[]) => {
+  const unsure = missed.filter(isUnsure).length;
+  const refused = missed.length - unsure;
+  return [
+    refused && `${counted(refused, "part")} did not start`,
+    unsure && `${counted(unsure, "part")} could not be confirmed`,
+  ]
+    .filter(Boolean)
+    .join(" and ");
+};
+
+const inside = (what: string) =>
+  `${what.charAt(0).toLowerCase()}${what.slice(1)}`;
+
 const created =
   (what: string) =>
   ({ asked, missed, kept, cancelled }: Started) =>
     [
       cancelled
-        ? `${what} was cancelled while it was being created.${missed.length ? ` Before that, ${counted(missed.length, "part")} did not start. ${said(missed)}` : ""}`
+        ? `${what} was cancelled while it was being created.${missed.length ? ` Before that, ${lacking(missed)}. ${said(missed)}` : ""}`
         : missed.length
-          ? `${what} was created, but ${missed.length} of its ${counted(asked, "part")} did not start. ${said(missed)}`
+          ? `${what} was created with ${asked - missed.length} of its ${counted(asked, "part")}: ${lacking(missed)}. ${said(missed)}`
           : `${what} was created.`,
       kept
         ? `${counted(kept, "part")} had nothing new to write and ${kept === 1 ? "was" : "were"} left out.`
@@ -119,8 +135,12 @@ const created =
 const notCreated = (what: string) => (error: unknown) => {
   const { status } = error as { status?: number };
   if (error instanceof NoneStarted) {
-    const [reason, ...others] = reasonsIn(error.missed);
-    return `${what} did not start, not even in part. ${others.length ? said(error.missed) : `“${reason}”`}`;
+    const { missed } = error;
+    const [reason, ...others] = reasonsIn(missed);
+    const why = others.length ? said(missed) : `“${reason}”`;
+    if (!missed.some(isUnsure))
+      return `${what} did not start, not even in part. ${why}`;
+    return `We couldn’t confirm that ${inside(what)} started: ${lacking(missed)}. ${why}`;
   }
   if (error === NOTHING_TO_WRITE || status === 404)
     return `${what} was not created. There is nothing new to write, or no text to start from.`;
@@ -128,7 +148,7 @@ const notCreated = (what: string) => (error: unknown) => {
     return `${what} was not created. No prompt is active for it. Look at Prompts.`;
   return refusedOr(
     `${what} was not created. Try again.`,
-    `We couldn’t confirm that ${what.charAt(0).toLowerCase()}${what.slice(1)} was created. Look for it in the list and at OpenAI before you try again: each batch is paid for.`,
+    `We couldn’t confirm that ${inside(what)} was created. Look for it in the list and at OpenAI before you try again: each batch is paid for.`,
   )(error);
 };
 

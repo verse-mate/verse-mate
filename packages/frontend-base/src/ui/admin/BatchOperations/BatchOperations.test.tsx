@@ -315,13 +315,29 @@ describe("Batches: starting one", () => {
     ]);
     await told(
       "status",
-      "was created, but 3 of its 4 parts did not start. Job, Joel: “Too long” Ruth: “No verses” 1 part had nothing new to write and was left out.",
+      "was created with 1 of its 4 parts: 3 parts did not start. Job, Joel: “Too long” Ruth: “No verses” 1 part had nothing new to write and was left out.",
     );
 
     await create([missed("Job", "Too long"), missed("Joel", "Too long"), kept]);
     await told(
       "alert",
       /The batch for the whole Bible did not start, not even in part\. “Too long”$/,
+    );
+
+    const unsure = {
+      ...missed("Amos", "Look for it at OpenAI"),
+      unconfirmed: true,
+    };
+    await create([started, missed("Job", "Too long"), unsure]);
+    await told(
+      "status",
+      "was created with 1 of its 3 parts: 1 part did not start and 1 part could not be confirmed. Job: “Too long” Amos: “Look for it at OpenAI”",
+    );
+
+    await create([unsure]);
+    await told(
+      "alert",
+      /We couldn’t confirm that the batch for the whole Bible started: 1 part could not be confirmed\. “Look for it at OpenAI”$/,
     );
 
     await create([kept, kept]);
@@ -951,6 +967,21 @@ describe("Batches: the list", () => {
     );
 
     expect(looked()).toBe(2);
+
+    backend.reads["/admin/batch-history"] = [
+      batch(7, "book", { status: "completed", book_name: "Job" }),
+    ];
+    backend.reads["/admin/batch/batch_7"] = {
+      ...running,
+      status: "completed",
+      completed: 4,
+      failed: 0,
+    };
+    await press("Monitor: batch 7, Job (NASB1995)");
+    await waitFor(async () => expect((await cells(7))[3]).toBe("Completed"));
+    await screen.findByText("4 of 4 done");
+
+    expect(looked()).toBe(3);
   });
 
   it("reads again the open details of a book when monitoring the whole Bible finds that it moved on", async () => {
@@ -1000,8 +1031,12 @@ describe("Batches: the list", () => {
     await rowOf(8);
     await press("Details: batch 8, Entire Bible (NASB1995)");
 
-    expect(field("Parts That Did Not Start").value).toBe("Job: Too long");
-    await screen.findByText("Nothing inside this batch started.");
+    expect(field("Parts Not Known to Have Started").value).toBe(
+      "Job: Too long",
+    );
+    await screen.findByText(
+      "Nothing inside this batch is known to have started.",
+    );
   });
 
   it("opens the batches inside a batch, each with its own actions", async () => {

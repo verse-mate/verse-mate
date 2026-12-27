@@ -6,6 +6,7 @@ import { AdminButton } from "../frame/AdminButton";
 import { AdminSwitch } from "../frame/AdminSwitch";
 import { Field } from "../frame/Field";
 import { Listing } from "../frame/Listing";
+import { Options } from "../frame/Options";
 import {
   type Attempt,
   FollowedOutcome,
@@ -85,14 +86,13 @@ const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
   const write = (more: Partial<typeof written>) =>
     creating || setWritten((before) => ({ ...before, ...more }));
 
-  const field = (name: "name" | "description" | "category" | "order") => ({
+  const field = (name: "name" | "description" | "order") => ({
     value: written[name],
     readOnly: creating,
     onChange: ({
       target,
-    }: ChangeEvent<
-      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-    >) => write({ [name]: target.value }),
+    }: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      write({ [name]: target.value }),
   });
 
   const save = async (event: FormEvent) => {
@@ -124,15 +124,13 @@ const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
       <Field label="Description (optional)">
         <textarea rows={3} {...field("description")} />
       </Field>
-      <Field label="Category">
-        <select {...field("category")}>
-          {CATEGORIES.map(({ id, one }) => (
-            <option key={id} value={id}>
-              {one}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <Options
+        label="Category"
+        options={CATEGORIES.map(({ id, one }) => ({ key: id, value: one }))}
+        value={written.category}
+        off={creating}
+        onChange={(category) => write({ category })}
+      />
       <Field label="Sort Order (optional)">
         <input type="number" {...field("order")} />
       </Field>

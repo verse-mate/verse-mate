@@ -60,6 +60,8 @@ const Across = ({ children }: { children: ReactNode }) => (
   </tr>
 );
 
+const JUST_LOOKED = 30_000;
+
 const nowKey = ({ openai_batch_id }: Batch, status: string) => [
   ...BATCHES_KEY,
   "now",
@@ -82,6 +84,7 @@ const Details = ({ batch }: { batch: Batch }) => {
     queryKey: nowKey(batch, batch.status),
     queryFn: () => getNow(batch),
     placeholderData: keepPreviousData,
+    staleTime: JUST_LOOKED,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
@@ -150,7 +153,7 @@ const Inside = ({ batch, ...actions }: ActionsProps & { batch: Batch }) => {
       <Across>
         <p className={parts.note}>
           {isOver(batch)
-            ? "Nothing inside this batch started."
+            ? "Nothing inside this batch is known to have started."
             : "There is nothing inside this batch yet."}
         </p>
       </Across>
@@ -252,7 +255,7 @@ const Row = ({ batch, inside, ...actions }: RowProps) => {
       {open && !parent ? <Details batch={batch} /> : null}
       {open && parent && batch.error_file_content ? (
         <Across>
-          <ErrorFile label="Parts That Did Not Start" batch={batch} />
+          <ErrorFile label="Parts Not Known to Have Started" batch={batch} />
         </Across>
       ) : null}
       {open && (parent || mayHaveTranslations(batch)) ? (
