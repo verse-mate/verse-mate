@@ -224,9 +224,7 @@ export const AudioManagement = () => {
     regenerate(
       {
         explanationIds: [audio.explanation_id],
-        ...(audio.voice && audio.audio_language
-          ? { voice: audio.voice, language: audio.audio_language }
-          : {}),
+        ...(audio.audio_language ? { language: audio.audio_language } : {}),
       },
       (queued) =>
         `A new audio for ${nameOf(audio)} was ${queued ? "asked for" : "already on its way"}.`,

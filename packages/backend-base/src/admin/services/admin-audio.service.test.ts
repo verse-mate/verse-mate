@@ -266,12 +266,16 @@ describe("an explanation with an audio in each form of its language", () => {
   let explanationId: number;
   let chapterId: number;
 
-  const madeIn = (language_code: string, is_stale = false) =>
+  const madeIn = (
+    language_code: string,
+    is_stale = false,
+    voice = DEFAULT_VOICE,
+  ) =>
     connection()
       .insertInto("explanation_audios")
       .values({
         explanation_id: explanationId,
-        voice: DEFAULT_VOICE,
+        voice,
         language_code,
         is_stale,
         tts_provider: "stub",
@@ -334,6 +338,23 @@ describe("an explanation with an audio in each form of its language", () => {
       .filter(({ data }) => data.explanation_id === explanationId)
       .map(({ data }) => data.language_code)
       .sort();
+
+  it("makes one again in its own language, with today’s voice", async () => {
+    await madeIn("pt", false, "a-voice-of-before");
+
+    await service().bulkRegenerate({
+      explanationIds: [explanationId],
+      language: "pt",
+    });
+
+    expect(queue.addCalls.map(({ data }) => data)).toEqual([
+      {
+        explanation_id: explanationId,
+        voice: DEFAULT_VOICE,
+        language_code: "pt",
+      },
+    ]);
+  });
 
   it("shows both, and makes both again", async () => {
     await madeIn("pt");

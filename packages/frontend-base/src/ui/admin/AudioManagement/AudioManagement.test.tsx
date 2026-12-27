@@ -193,9 +193,7 @@ describe("Audio", () => {
     await press("Regenerate: 19 / 1, summary, en, audio in en-US");
 
     await waitFor(() => expect(told("status")).toHaveLength(1));
-    expect(backend.asked).toEqual([
-      { explanationIds: [1], voice: "alloy", language: "en-US" },
-    ]);
+    expect(backend.asked).toEqual([{ explanationIds: [1], language: "en-US" }]);
   });
 
   it("asks once, however often the button is pressed", async () => {

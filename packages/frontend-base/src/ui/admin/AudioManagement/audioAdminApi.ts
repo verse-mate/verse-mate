@@ -28,7 +28,7 @@ export interface AudioFilters {
 }
 
 export type WhichAudios =
-  | { explanationIds: number[]; voice?: string; language?: string }
+  | { explanationIds: number[]; language?: string }
   | { filters: { languageCode?: string; isStale?: true } };
 
 const audioApi = () => (api.admin as any).explanations.audio;
