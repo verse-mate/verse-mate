@@ -1,7 +1,8 @@
 import { eraseComments } from "../moderation/comments/erase-comments";
 import type { Conn } from "../moderation/moderation.db";
+import { lockReader } from "../reading-plans/reader-lock";
 import { newInviteCode } from "./invite-code";
-import type { Group } from "./membership";
+import { type Group, holdGroup } from "./membership";
 
 export async function eraseWords(
   trx: Conn,
@@ -56,4 +57,29 @@ const handOver = (trx: Conn, groupId: string, hostId: string) =>
 async function eraseGroup(trx: Conn, groupId: string) {
   await eraseWords(trx, { group_id: groupId });
   await trx.deleteFrom("plan_groups").where("id", "=", groupId).execute();
+}
+
+const groupsWith = async (conn: Conn, userId: string) =>
+  (
+    await conn
+      .selectFrom("plan_group_members")
+      .select("group_id")
+      .where("user_id", "=", userId)
+      .where("left_at", "is", null)
+      .orderBy("group_id")
+      .execute()
+  ).map(({ group_id }) => group_id);
+
+export async function holdGroupsOf(
+  trx: Conn,
+  userId: string,
+): Promise<Group[] | undefined> {
+  const held = new Map<string, Group>();
+  for (const id of await groupsWith(trx, userId)) {
+    const group = await holdGroup(trx, id);
+    if (group) held.set(id, group);
+  }
+  await lockReader(trx, userId);
+  const now = await groupsWith(trx, userId);
+  return now.every((id) => held.has(id)) ? [...held.values()] : undefined;
 }

@@ -347,12 +347,6 @@ export class ReadingPlansRepository {
     return rows.map((row) => row.reading_date);
   }
 
-  async lockReader(userId: string, conn: Connection) {
-    await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`user_reading_plans:${userId}`}, 0))`.execute(
-      conn,
-    );
-  }
-
   async openRun(
     trx: Connection,
     run: {

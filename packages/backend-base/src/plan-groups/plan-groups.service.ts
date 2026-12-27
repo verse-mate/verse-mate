@@ -7,6 +7,7 @@ import {
   profileSeenBy,
 } from "../moderation/people/public-profile";
 import { addDays, dayDate, dayDue } from "../reading-plans/plan-schedule";
+import { lockReader } from "../reading-plans/reader-lock";
 import type { ReadingPlansRepository } from "../reading-plans/repository/reading-plans.repository";
 import {
   type ReadingPlansService,
@@ -90,7 +91,7 @@ export class PlanGroupsService {
     const plan = await this.runs.planBySlug(slug);
     if (!plan) throw new NotFoundError("No reading plan has that name");
     const opened = await this.conn.transaction().execute(async (trx) => {
-      await this.runs.lockReader(userId, trx);
+      await lockReader(trx, userId);
       const active = await this.runs.activeRun(userId, plan.plan_id, trx);
       if (active) throw alreadyFollowing(active.subscription_id);
       const run = await this.openRun(trx, {
@@ -117,7 +118,7 @@ export class PlanGroupsService {
     checkToday(today);
     await this.checkMayShare(userId);
     const groupId = await this.conn.transaction().execute(async (trx) => {
-      await this.runs.lockReader(userId, trx);
+      await lockReader(trx, userId);
       const run = await this.plans.ownRun(userId, subscriptionId, trx, true);
       const existing = await groupOfRun(trx, subscriptionId);
       if (existing)
@@ -154,7 +155,7 @@ export class PlanGroupsService {
     await this.conn.transaction().execute(async (trx) => {
       const group = await holdGroup(trx, groupId);
       if (!group) throw noSuchGroup();
-      await this.runs.lockReader(userId, trx);
+      await lockReader(trx, userId);
       if (!(await takeOut(trx, group, userId, { deleteComments })))
         throw noSuchGroup();
     });
@@ -169,7 +170,7 @@ export class PlanGroupsService {
     checkToday(today);
     await this.conn.transaction().execute(async (trx) => {
       const group = await this.heldByHost(trx, groupId, hostId);
-      await this.runs.lockReader(personId, trx);
+      await lockReader(trx, personId);
       if (
         personId === hostId ||
         !(await takeOut(trx, group, personId, { removed: true }))
@@ -266,7 +267,7 @@ export class PlanGroupsService {
       const { group, plan } = await this.opened(
         isInviteCode(code) ? await holdGroupByCode(trx, code) : undefined,
       );
-      await this.runs.lockReader(userId, trx);
+      await lockReader(trx, userId);
       const memberships = await membershipsOf(trx, group.id);
       const past = memberships.find(({ user_id }) => user_id === userId);
       if (past && !past.left_at)

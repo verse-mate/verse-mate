@@ -27,6 +27,7 @@ import {
   ValidationError,
 } from "../common/errors";
 import { keepItemsAboutMinors } from "../moderation/items/moderation-items";
+import { holdGroupsOf, takeOut } from "../plan-groups/leaving";
 import type { EmailNotificationConsumer } from "../queue/consumers/email-notification.consumer";
 import cacheConstants from "../shared/cache.constants";
 import type { JWT, cache, db } from "../shared/shared.plugin";
@@ -1761,6 +1762,7 @@ export class AuthService {
       .getOrCreateConnection()
       .transaction()
       .execute(async (trx) => {
+        const groups = await holdGroupsOf(trx, userId);
         await trx
           .selectFrom("user_reading_plans")
           .select("subscription_id")
@@ -1774,6 +1776,7 @@ export class AuthService {
           .forUpdate()
           .executeTakeFirst();
         if (
+          !groups ||
           !locked ||
           locked.password !== user.password ||
           locked.email !== user.email ||
@@ -1783,6 +1786,7 @@ export class AuthService {
           throw new ConflictError(
             "The account changed while deleting it. Sign in again.",
           );
+        for (const group of groups) await takeOut(trx, group, userId);
         // Delete dependent data first (order matters for foreign key constraints)
         // 1. Explanation ratings
         await trx

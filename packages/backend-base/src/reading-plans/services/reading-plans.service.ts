@@ -33,6 +33,7 @@ import {
   startsOn,
   streaks,
 } from "../plan-schedule";
+import { lockReader } from "../reader-lock";
 import {
   type DayRow,
   ReadingPlansRepository,
@@ -392,7 +393,7 @@ export class ReadingPlansService {
     let opened: { subscriptionId: string; started: number } | null;
     try {
       opened = await this.conn.transaction().execute(async (trx) => {
-        await this.repository.lockReader(userId, trx);
+        await lockReader(trx, userId);
         if (await this.repository.activeRun(userId, plan.plan_id, trx))
           return null;
         if (!flagOn)
@@ -434,7 +435,7 @@ export class ReadingPlansService {
   ) {
     checkToday(today);
     return this.conn.transaction().execute(async (trx) => {
-      await this.repository.lockReader(userId, trx);
+      await lockReader(trx, userId);
       const run = await this.ownRun(userId, subscriptionId, trx, true);
       this.refuseCompleted(run);
       const required = await this.repository.requiredPositions(
@@ -548,7 +549,7 @@ export class ReadingPlansService {
     const groupId = await groupOfRun(this.conn, subscriptionId);
     const changed = await this.conn.transaction().execute(async (trx) => {
       const group = groupId ? await holdGroup(trx, groupId) : undefined;
-      await this.repository.lockReader(userId, trx);
+      await lockReader(trx, userId);
       if ((await groupOfRun(trx, subscriptionId)) !== groupId) return null;
       const run = await this.ownRun(userId, subscriptionId, trx, true);
       this.refuseCompleted(run);
