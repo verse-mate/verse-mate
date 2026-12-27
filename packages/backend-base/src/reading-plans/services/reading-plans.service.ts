@@ -10,6 +10,7 @@ import type { FeatureFlagsService } from "../../feature-flags/feature-flags.serv
 import type { Conn } from "../../moderation/moderation.db";
 import {
   groupOfRun,
+  groupsOfRuns,
   holdGroup,
   moveDates,
   peopleIn,
@@ -235,7 +236,8 @@ export class ReadingPlansService {
 
   private async runDetail(run: RunRow, today: string, conn = this.conn) {
     const plan = await this.repository.planById(run.plan_id);
-    const [days, required, ticks] = await Promise.all([
+    const [groupId, days, required, ticks] = await Promise.all([
+      groupOfRun(conn, run.subscription_id),
       this.repository.dayTitles(run.plan_id),
       this.repository.requiredPositions(run.plan_id, conn),
       this.repository.ticks([run.subscription_id], conn),
@@ -259,6 +261,7 @@ export class ReadingPlansService {
       schedule: active
         ? scheduleStatus(...dates, complete, run.counts_from_day)
         : null,
+      group_id: groupId ?? null,
       missed_days: active
         ? missedDays(...dates, complete, run.counts_from_day).map((day) => ({
             day_number: day,
@@ -277,11 +280,44 @@ export class ReadingPlansService {
     };
   }
 
+  async finishedDays(
+    plan: { plan_id: number; duration_days: number },
+    runs: { subscription_id: string; status: string }[],
+  ) {
+    const [required, ticks] = await Promise.all([
+      this.repository.requiredPositions(plan.plan_id),
+      this.repository.ticks(runs.map((run) => run.subscription_id)),
+    ]);
+    const ticksByRun = Map.groupBy(ticks, (tick) => tick.subscription_id);
+    const everyDay = Array.from(
+      { length: plan.duration_days },
+      (_, index) => index + 1,
+    );
+    return new Map(
+      runs.map((run) => {
+        const { complete } = completedDays(
+          required,
+          ticksByRun.get(run.subscription_id) ?? [],
+        );
+        return [
+          run.subscription_id,
+          run.status === "completed"
+            ? everyDay
+            : everyDay.filter((day) => complete.has(day)),
+        ];
+      }),
+    );
+  }
+
   async myPlans(userId: string, today: string) {
     checkToday(today);
     const runs = await this.repository.listedRuns(userId);
     const active = runs.filter((run) => run.status === "active");
-    const [ticks, requiredByPlan] = await Promise.all([
+    const [groups, ticks, requiredByPlan] = await Promise.all([
+      groupsOfRuns(
+        this.conn,
+        runs.map((run) => run.subscription_id),
+      ),
       this.repository.ticks(active.map((run) => run.subscription_id)),
       this.repository.requiredPositionsByPlan([
         ...new Set(active.map((run) => run.plan_id)),
@@ -317,6 +353,7 @@ export class ReadingPlansService {
               run.counts_from_day,
             )
           : null,
+        group_id: groups.get(run.subscription_id) ?? null,
         last_read_at: run.last_read_at?.toISOString() ?? null,
         completed_at: run.completed_at?.toISOString() ?? null,
       };

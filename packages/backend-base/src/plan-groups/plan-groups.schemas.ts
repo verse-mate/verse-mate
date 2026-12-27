@@ -33,6 +33,7 @@ export const GroupResponse = t.Object({
       picture: StringOrNull,
       hidden: t.Boolean(),
       host: t.Boolean(),
+      finished_days: t.Array(t.Integer()),
     }),
   ),
   invite_code: StringOrNull,
