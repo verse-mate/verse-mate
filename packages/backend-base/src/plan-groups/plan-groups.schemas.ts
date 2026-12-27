@@ -10,6 +10,15 @@ const Uuid = t.String({ format: "uuid" });
 
 export const TodayQuery = t.Object({ today: LocalDate });
 export const TodayBody = t.Object({ today: LocalDate });
+export const JoinBody = t.Object({
+  today: LocalDate,
+  only_if_member: t.Optional(
+    t.Boolean({
+      description:
+        "Asks whether the caller is already in the shared plan, and never puts them in it.",
+    }),
+  ),
+});
 export const GroupParams = t.Object({ groupId: Uuid });
 export const RunParams = t.Object({ subscriptionId: Uuid });
 
