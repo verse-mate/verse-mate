@@ -4,6 +4,7 @@ import type { CommentAudience } from "../moderation/comments/comment-audience";
 import type { Conn } from "../moderation/moderation.db";
 import type { cache } from "../shared/shared.plugin";
 import { isMember } from "./membership";
+import { noticeJobs } from "./notices/notice-jobs";
 
 export interface DayOfGroup {
   group_id: string;
@@ -116,6 +117,10 @@ export class GroupAudience implements CommentAudience {
       .limit(1)
       .executeTakeFirst();
     return later?.created_at ?? null;
+  }
+
+  announce(commentId: string) {
+    return noticeJobs.tell({ kind: "wrote", comment_id: commentId });
   }
 
   private publishedOn(conn: Conn, { group_id, day_number }: DayOfGroup) {

@@ -28,6 +28,7 @@ export interface CommentAudience {
   ): Promise<boolean>;
   before(conn: Conn, comment: Comments, limit: number): Promise<string[]>;
   publishedSince(conn: Conn, comment: Comments): Promise<Date | null>;
+  announce(commentId: string): Promise<void>;
 }
 
 const nobody: CommentAudience = {
@@ -37,6 +38,7 @@ const nobody: CommentAudience = {
   canSeePerson: async () => false,
   before: async () => [],
   publishedSince: async () => null,
+  announce: async () => {},
 };
 
 let audience = nobody;

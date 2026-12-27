@@ -1,6 +1,7 @@
 import type { Comments } from "database/src/models/public/Comments";
 import { NotFoundError } from "../../common/errors";
 import type { db } from "../../shared/shared.plugin";
+import { commentAudience } from "../comments/comment-audience";
 import type { Conn } from "../moderation.db";
 import { InvalidRequest } from "../moderation.errors";
 import { type Decision, STOP_REASON_MAX_LENGTH } from "../moderation.rules";
@@ -40,11 +41,21 @@ export class DecisionsService {
     return item;
   }
 
-  decide(
+  async decide(
     itemId: string,
     staffId: string,
     request: DecisionRequest,
   ): Promise<{ applied: boolean; item: ItemView }> {
+    const { published, ...answer } = await this.take(itemId, staffId, request);
+    if (published) await commentAudience().announce(published);
+    return answer;
+  }
+
+  private take(
+    itemId: string,
+    staffId: string,
+    request: DecisionRequest,
+  ): Promise<{ applied: boolean; item: ItemView; published?: string }> {
     return this.conn.transaction().execute(async (trx) => {
       const { comment } = await lockItem(trx, itemId);
       const item = await viewItem(trx, itemId, staffId);
@@ -73,7 +84,11 @@ export class DecisionsService {
         .where("id", "=", itemId)
         .execute();
       const decided = await viewItem(trx, itemId, staffId);
-      return { applied: true, item: decided ?? item };
+      const published =
+        decision === "publish" && comment?.state !== "published"
+          ? comment?.id
+          : undefined;
+      return { applied: true, item: decided ?? item, published };
     });
   }
 }

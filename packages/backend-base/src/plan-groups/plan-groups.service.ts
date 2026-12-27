@@ -37,6 +37,7 @@ import {
   openGroup,
   replaceCode,
 } from "./membership";
+import { noticeJobs } from "./notices/notice-jobs";
 import { GroupRefusal } from "./plan-groups.errors";
 
 const FURTHEST_FIRST_DAY = 14;
@@ -309,6 +310,12 @@ export class PlanGroupsService {
       });
       return { groupId: group.id, subscriptionId, joined: true, badges };
     });
+    if (entered.joined)
+      await noticeJobs.tell({
+        kind: "joined",
+        group_id: entered.groupId,
+        person_id: userId,
+      });
     return {
       group: await this.group(userId, entered.groupId, today),
       run: await this.plans.run(userId, entered.subscriptionId, today),

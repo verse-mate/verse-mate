@@ -357,7 +357,7 @@ describe("an item", () => {
 
 describe("deciding", () => {
   it("publishes a refused comment, dated now, and records who did it", async () => {
-    const { grace, ana, bruno } = await group();
+    const { announced, grace, ana, bruno } = await group();
     const { comment, item } = await sends(ana, "refuse");
     await conn()
       .updateTable("comments")
@@ -385,6 +385,7 @@ describe("deciding", () => {
     });
     expect(await seenBy(bruno)).toEqual([comment]);
     expect(await seenBy(ana)).toEqual([comment]);
+    expect(announced).toEqual([comment]);
     const row = await commentRow(comment);
     expect(row?.published_at?.getTime()).toBeGreaterThanOrEqual(before);
   });

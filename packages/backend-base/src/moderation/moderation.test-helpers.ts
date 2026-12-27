@@ -199,6 +199,7 @@ export async function writer() {
 
 export function conversationOf(...members: { id: string }[]) {
   const inside = new Set(members.map(({ id }) => id));
+  const announced: string[] = [];
   const audience: CommentAudience = {
     isIn: async (_conn, personId) => inside.has(personId),
     canWrite: async (_conn, authorId) => inside.has(authorId),
@@ -230,9 +231,13 @@ export function conversationOf(...members: { id: string }[]) {
         .executeTakeFirst();
       return later?.created_at ?? null;
     },
+    announce: async (commentId) => void announced.push(commentId),
   };
   setCommentAudience(audience);
-  return { leave: (member: { id: string }) => inside.delete(member.id) };
+  return {
+    announced,
+    leave: (member: { id: string }) => inside.delete(member.id),
+  };
 }
 
 export function answering(

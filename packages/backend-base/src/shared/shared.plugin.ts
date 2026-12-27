@@ -209,6 +209,8 @@ import {
   registerVerseNotificationCron,
   verseNotificationWorker,
 } from "../notifications/verse-notification.worker";
+import { friendNoticesQueue } from "../plan-groups/notices/notice-jobs";
+import { friendNoticesWorker } from "../plan-groups/notices/notice-worker";
 import { batchProcessingQueue } from "../queue/batch-processing.queue";
 import { batchProcessingWorker } from "../workers/batch-processing.worker";
 import { imageMigrator, waitForMigrations } from "./migration-wait";
@@ -265,6 +267,7 @@ export const QUEUE_WORKERS: QueueWorkerEntry[] = [
     worker: moderationWorker,
     registerCron: registerModerationUpkeep,
   },
+  { name: "Friend notices", worker: friendNoticesWorker },
 ];
 
 export async function startQueueWorkers(
@@ -414,6 +417,8 @@ setup.onStop(async () => {
   coachMonthlyWorker.close();
   coachMondayReminderQueue.close();
   coachMondayReminderWorker.close();
+  friendNoticesQueue.close();
+  friendNoticesWorker.close();
   moderationQueue.close();
   moderationWorker.close();
 });

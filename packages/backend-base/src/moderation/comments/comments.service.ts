@@ -80,6 +80,7 @@ export class CommentsService {
     if (result.outcome === "refuse") throw new Refusal("COMMENT_REFUSED");
     if (result.outcome === "help") throw new Refusal("COMMENT_HELP");
     if (result.outcome === "wait") await this.jobs.checkAgain(comment.id);
+    else await commentAudience().announce(comment.id);
     return comment;
   }
 
