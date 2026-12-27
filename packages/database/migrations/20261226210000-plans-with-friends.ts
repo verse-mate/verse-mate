@@ -120,6 +120,7 @@ export async function down(db: Kysely<Database>): Promise<void> {
     .dropColumn("friends_activity")
     .dropColumn("daily_verse")
     .execute();
+  await db.deleteFrom("comments").execute();
   await db.schema
     .alterTable("comments")
     .dropColumn("day_number")

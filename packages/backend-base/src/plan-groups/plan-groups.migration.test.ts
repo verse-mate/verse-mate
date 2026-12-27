@@ -114,6 +114,27 @@ describe("the tables of plans with friends", () => {
       ]);
     }));
 
+  it("take the comments of the shared plans along, so that up works again", () =>
+    undone(async (trx) => {
+      const { id: author_id } = await reader(trx);
+      const group_id = await groupOf(trx, author_id, "a".repeat(16));
+      await trx
+        .insertInto("comments")
+        .values({
+          author_id,
+          group_id,
+          day_number: 1,
+          body: "Well said",
+          state: "published",
+        })
+        .execute();
+      await down(trx as never);
+      await up(trx as never);
+      expect(await trx.selectFrom("comments").select("id").execute()).toEqual(
+        [],
+      );
+    }));
+
   it("leave a phone that was there wanting the verse of the day and no more, and a run counting from day 1", () =>
     undone(async (trx) => {
       await down(trx as never);
