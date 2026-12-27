@@ -1,11 +1,13 @@
 import { NotFoundError } from "../common/errors";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import type { FeatureFlagsService } from "../feature-flags/feature-flags.service";
+import type { Conn } from "../moderation/moderation.db";
 import {
   profileHidden,
   publicProfile,
 } from "../moderation/people/public-profile";
-import { addDays, dayDate } from "../reading-plans/plan-schedule";
+import { addDays, dayDate, dayDue } from "../reading-plans/plan-schedule";
+import type { ReadingPlansRepository } from "../reading-plans/repository/reading-plans.repository";
 import {
   type ReadingPlansService,
   alreadyFollowing,
@@ -19,18 +21,23 @@ import { isInviteCode } from "./invite-code";
 import {
   type Group,
   MOST_PEOPLE,
+  blockedWithAny,
+  enter,
   findGroup,
   findGroupByCode,
   groupOfRun,
   holdGroup,
+  holdGroupByCode,
   invitationCloses,
   isMember,
+  membershipsOf,
   openGroup,
   replaceCode,
 } from "./membership";
 import { GroupRefusal } from "./plan-groups.errors";
 
 const FURTHEST_FIRST_DAY = 14;
+const NEW_ACCOUNT_MS = 24 * 60 * 60 * 1000;
 
 const noSuchGroup = () => new NotFoundError("Shared plan not found");
 
@@ -83,7 +90,7 @@ export class PlanGroupsService {
       await this.runs.lockReader(userId, trx);
       const active = await this.runs.activeRun(userId, plan.plan_id, trx);
       if (active) throw alreadyFollowing(active.subscription_id);
-      const run = await this.runs.openRun(trx, {
+      const run = await this.openRun(trx, {
         user_id: userId,
         plan_id: plan.plan_id,
         start_date,
@@ -99,11 +106,7 @@ export class PlanGroupsService {
     return {
       group: await this.group(userId, opened.groupId, today),
       run: await this.plans.run(userId, opened.subscriptionId, today),
-      badges_earned: crossed(
-        "plan_started",
-        opened.started,
-        opened.started + 1,
-      ),
+      badges_earned: opened.badges,
     };
   }
 
@@ -169,17 +172,21 @@ export class PlanGroupsService {
     };
   }
 
-  async invitation(code: string, now = new Date()) {
-    const group = isInviteCode(code)
-      ? await findGroupByCode(this.conn, code)
-      : undefined;
+  private async opened(group: Group | undefined) {
     const plan = group && (await this.runs.planById(group.plan_id));
     if (
       !group ||
       !plan?.is_active ||
-      now >= invitationCloses(group.start_date, plan.duration_days)
+      new Date() >= invitationCloses(group.start_date, plan.duration_days)
     )
       throw new GroupRefusal("INVITE_UNAVAILABLE");
+    return { group, plan };
+  }
+
+  async invitation(code: string) {
+    const { group, plan } = await this.opened(
+      isInviteCode(code) ? await findGroupByCode(this.conn, code) : undefined,
+    );
     const people = await this.people(group);
     const host = people.find((person) => person.host);
     return {
@@ -190,6 +197,114 @@ export class PlanGroupsService {
       state:
         people.length < MOST_PEOPLE ? ("open" as const) : ("full" as const),
     };
+  }
+
+  async join(userId: string, code: string, today: string) {
+    checkToday(today);
+    const entered = await this.conn.transaction().execute(async (trx) => {
+      const { group, plan } = await this.opened(
+        isInviteCode(code) ? await holdGroupByCode(trx, code) : undefined,
+      );
+      await this.runs.lockReader(userId, trx);
+      const memberships = await membershipsOf(trx, group.id);
+      const past = memberships.find(({ user_id }) => user_id === userId);
+      if (past && !past.left_at)
+        return {
+          groupId: group.id,
+          subscriptionId: past.subscription_id,
+          joined: false,
+          badges: [],
+        };
+
+      const people = memberships
+        .filter(({ left_at }) => !left_at)
+        .map(({ user_id }) => user_id);
+      if (people.length >= MOST_PEOPLE) throw new GroupRefusal("GROUP_FULL");
+      if (past?.removed || (await blockedWithAny(trx, userId, people)))
+        throw new GroupRefusal("INVITE_UNAVAILABLE");
+
+      const dates = {
+        start_date: group.start_date,
+        counts_from_day: dayDue(group.start_date, today, plan.duration_days),
+      };
+      const own = await this.runToMove(
+        trx,
+        userId,
+        group.plan_id,
+        past?.subscription_id,
+      );
+      const { subscriptionId, badges } = own
+        ? await this.moveRun(trx, own, dates)
+        : await this.openRun(trx, {
+            user_id: userId,
+            plan_id: group.plan_id,
+            ...dates,
+          });
+      await enter(trx, {
+        group_id: group.id,
+        user_id: userId,
+        subscription_id: subscriptionId,
+      });
+      return { groupId: group.id, subscriptionId, joined: true, badges };
+    });
+    return {
+      group: await this.group(userId, entered.groupId, today),
+      run: await this.plans.run(userId, entered.subscriptionId, today),
+      badges_earned: entered.badges,
+      joined: entered.joined,
+      new_account: await this.isNewAccount(userId),
+    };
+  }
+
+  private async runToMove(
+    trx: Conn,
+    userId: string,
+    planId: number,
+    pastRun: string | undefined,
+  ) {
+    const active = await this.runs.activeRun(userId, planId, trx);
+    if (active) {
+      const other = await groupOfRun(trx, active.subscription_id);
+      if (other)
+        throw new GroupRefusal("IN_ANOTHER_GROUP", { group_id: other });
+      return active.subscription_id;
+    }
+    const past = pastRun && (await this.runs.run(userId, pastRun, trx));
+    if (!past || past.status !== "completed") return undefined;
+    return (await groupOfRun(trx, pastRun)) ? undefined : pastRun;
+  }
+
+  private async moveRun(
+    trx: Conn,
+    subscriptionId: string,
+    dates: { start_date: string; counts_from_day: number },
+  ) {
+    await trx
+      .updateTable("user_reading_plans")
+      .set(dates)
+      .where("subscription_id", "=", subscriptionId)
+      .execute();
+    return { subscriptionId, badges: [] };
+  }
+
+  private async openRun(
+    trx: Conn,
+    run: Parameters<ReadingPlansRepository["openRun"]>[1],
+  ) {
+    const { subscriptionId, started } = await this.runs.openRun(trx, run);
+    return {
+      subscriptionId,
+      badges: crossed("plan_started", started, started + 1),
+    };
+  }
+
+  private async isNewAccount(userId: string) {
+    const { createdAt } = await this.conn
+      .selectFrom("user")
+      .select("createdAt")
+      .where("id", "=", userId)
+      .executeTakeFirstOrThrow();
+    return Date.now() - createdAt.getTime() < NEW_ACCOUNT_MS;
   }
 
   private async people(group: Group) {

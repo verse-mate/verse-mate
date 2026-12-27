@@ -374,6 +374,7 @@ export class ReadingPlansService {
   ) {
     checkToday(today);
     return this.conn.transaction().execute(async (trx) => {
+      await this.repository.lockReader(userId, trx);
       const run = await this.ownRun(userId, subscriptionId, trx, true);
       this.refuseCompleted(run);
       const required = await this.repository.requiredPositions(
@@ -451,7 +452,6 @@ export class ReadingPlansService {
           await this.repository.ticks([subscriptionId], trx),
         );
         if (complete.size === required.size) {
-          await this.repository.lockReader(userId, trx);
           const before = await this.repository.badgeCounts(userId, trx);
           await trx
             .updateTable("user_reading_plans")
@@ -483,6 +483,7 @@ export class ReadingPlansService {
   async catchUp(userId: string, subscriptionId: string, today: string) {
     checkToday(today);
     const run = await this.conn.transaction().execute(async (trx) => {
+      await this.repository.lockReader(userId, trx);
       const run = await this.ownRun(userId, subscriptionId, trx, true);
       this.refuseCompleted(run);
       const plan = await this.repository.planById(run.plan_id);
@@ -512,6 +513,7 @@ export class ReadingPlansService {
   async stop(userId: string, subscriptionId: string, today: string) {
     checkToday(today);
     await this.conn.transaction().execute(async (trx) => {
+      await this.repository.lockReader(userId, trx);
       const run = await this.ownRun(userId, subscriptionId, trx, true);
       this.refuseCompleted(run);
       await trx

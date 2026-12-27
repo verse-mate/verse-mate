@@ -17,6 +17,7 @@ import {
   GroupResponse,
   InvitationParams,
   InvitationResponse,
+  JoinResponse,
   RunParams,
   StartWithFriendsBody,
   StartWithFriendsResponse,
@@ -106,6 +107,30 @@ const plugin = new Elysia()
               summary: "Invite friends to a plan already running",
               description:
                 "Turns the reader's own run into a shared plan with the same dates. 409 ALREADY_SHARED carries the group_id, 409 PLAN_OVER comes after the plan's last date, and 403 FEATURE_DISABLED when reading with friends is not turned on for the account.",
+            },
+          },
+        )
+        .post(
+          "/invitations/:code/join",
+          ({ body, currentUserId, params, store: { planGroupsService } }) =>
+            planGroupsService.join(
+              requireCurrentUser(currentUserId),
+              params.code,
+              body.today,
+            ),
+          {
+            params: InvitationParams,
+            body: TodayBody,
+            response: {
+              200: JoinResponse,
+              ...ConflictResponse,
+              ...Errors,
+            },
+            detail: {
+              tags: TAGS,
+              summary: "Join a shared plan",
+              description:
+                "Opens the plan on the shared dates, or moves the reader's own run of it there with its ticks. joined is false for someone already in it, and new_account is true for an account of less than a day. 404 INVITE_UNAVAILABLE, 409 GROUP_FULL, and 409 IN_ANOTHER_GROUP with that group_id. No feature flag is needed.",
             },
           },
         )

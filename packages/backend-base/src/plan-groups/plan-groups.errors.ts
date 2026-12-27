@@ -6,7 +6,9 @@ type RefusalCode =
   | "ALREADY_SHARED"
   | "PLAN_OVER"
   | "NOT_THE_HOST"
-  | "INVITE_UNAVAILABLE";
+  | "INVITE_UNAVAILABLE"
+  | "GROUP_FULL"
+  | "IN_ANOTHER_GROUP";
 
 const REFUSALS: Record<RefusalCode, [number, string]> = {
   FEATURE_DISABLED: [
@@ -21,6 +23,11 @@ const REFUSALS: Record<RefusalCode, [number, string]> = {
   PLAN_OVER: [409, "The last day of this plan has passed"],
   NOT_THE_HOST: [403, "Only the person who started this plan can do that"],
   INVITE_UNAVAILABLE: [404, "This invitation is no longer available"],
+  GROUP_FULL: [409, "This group is full"],
+  IN_ANOTHER_GROUP: [
+    409,
+    "You are reading this plan with other friends. Leave that group first",
+  ],
 };
 
 export class GroupRefusal extends UnreportedError {
