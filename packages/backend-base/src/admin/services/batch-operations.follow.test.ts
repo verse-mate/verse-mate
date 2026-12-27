@@ -572,6 +572,24 @@ describe("saving what a finished batch wrote", () => {
     expect(await statusesIn(parent)).toEqual(["cancelled", "failed"]);
   });
 
+  it("no longer asks for it to be followed once it ended with nothing to save", async () => {
+    const id = await aBatch({
+      openai_batch_id: "follow-one",
+      status: "failed",
+      error_file_content: NO_ANSWER_FOR_HOURS,
+    });
+
+    await serviceWith({
+      batchesRetrieve: async () =>
+        ({ id: "follow-one", status: "cancelled" }) as any,
+    }).checkBatch("follow-one");
+
+    expect(await saved(id)).toMatchObject({
+      status: "cancelled",
+      error_file_content: null,
+    });
+  });
+
   it("is not followed again when it holds others and all of them are saved", async () => {
     const over = await aBatch({
       batch_type: "bible",

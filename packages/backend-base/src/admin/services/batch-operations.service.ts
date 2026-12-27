@@ -1584,7 +1584,10 @@ export class BatchOperationService {
       batchJob.status === "cancelled" ||
       (batchJob.status === "failed" && !outputFileId && !errorFileId)
     ) {
-      await this.setByOpenaiId(batchId, { explanations_processed: true });
+      await this.setByOpenaiId(batchId, {
+        explanations_processed: true,
+        error_file_content: withReasons([]),
+      });
       return batchStatus;
     }
     if (
