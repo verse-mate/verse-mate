@@ -242,7 +242,7 @@ const plugin = new Elysia()
               tags: TAGS,
               summary: "Leave a shared plan",
               description:
-                "The caller keeps the plan with its dates and ticks, alone. Their comments stay for the others unless delete_comments is true. When the host leaves, the one who has been in it longest becomes the host, with a new link. The last one to leave erases it.",
+                "The caller keeps the plan with its dates and ticks, alone. Their comments stay for the others unless delete_comments is true. When the host leaves, the one who has been in it longest becomes the host, with a new link. The last one to leave erases it. With delete_comments it also deletes the comments of someone who had left before.",
             },
           },
         )
@@ -290,7 +290,7 @@ const plugin = new Elysia()
               tags: TAGS,
               summary: "The message about being removed was shown",
               description:
-                "For a run whose removed_from is set, which it clears. The one moment for a removed person to delete what they wrote there, with delete_comments. 404 after that.",
+                "For a run whose removed_from is set, which it clears. With delete_comments it deletes what the person wrote there, also when they had answered before. 404 for a second answer without it.",
             },
           },
         )
