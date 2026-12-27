@@ -18,18 +18,18 @@ beforeAll(() => {
 
 afterAll(() => rmSync(copy, { recursive: true, force: true }));
 
-const reportedFor = (name: string, code: string) => {
+const check = (name: string, code: string) => {
   const file = `${ADMIN}/Users/${name}`;
   mkdirSync(dirname(join(copy, file)), { recursive: true });
   writeFileSync(join(copy, file), code);
   const { stderr, exitCode } = Bun.spawnSync(["bun", CHECK], { cwd: copy });
   rmSync(join(copy, file));
-  expect(exitCode).toBe(1);
-  return stderr
+  const reported = stderr
     .toString()
     .split("\n")
     .filter((line) => line.startsWith(file))
     .map((line) => line.slice(file.length));
+  return { reported, exitCode };
 };
 
 it.each([
@@ -48,20 +48,33 @@ it.each([
     "var(--dust-90",
   ],
   [
+    "a colour on the line after its property",
+    "page.module.css",
+    ".a { background:\nred; }",
+    "red",
+    3,
+  ],
+  [
     "a colour in a component",
     "Page.tsx",
     'const a = { color: "white" };',
     "white",
   ],
-])("stops %s", (_what, name, code, written) => {
-  expect(reportedFor(name, `\n${code}\n`)).toEqual([`:2: ${written}`]);
-});
+] as [string, string, string, string, number?][])(
+  "stops %s",
+  (_what, name, code, written, line = 2) => {
+    expect(check(name, `\n${code}\n`)).toEqual({
+      reported: [`:${line}: ${written}`],
+      exitCode: 1,
+    });
+  },
+);
 
 it("lets the admin's own variables through, and words that only look like a colour", () => {
   expect(
-    reportedFor(
+    check(
       "Page.tsx",
       'const a = { color: "var(--admin-text)" };\nconst title = "Red Sea";\n',
-    ),
+    ).reported,
   ).toEqual([]);
 });

@@ -1,10 +1,28 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Button } from "../../Button/Button";
-import { Dialog } from "../../Dialog";
-import styles from "./DailyVerses.module.css";
+import { useQuery } from "@tanstack/react-query";
+import { type ChangeEvent, type FormEvent, useRef, useState } from "react";
+import { AdminButton } from "../frame/AdminButton";
+import { AdminSwitch } from "../frame/AdminSwitch";
+import { Check } from "../frame/Check";
+import { Field } from "../frame/Field";
+import { Listing } from "../frame/Listing";
+import {
+  type Attempt,
+  FollowedOutcome,
+  Message,
+  refusedOr,
+  useOutcome,
+} from "../frame/Outcome";
+import { Part } from "../frame/Part";
+import { Question } from "../frame/Question";
+import { SectionPage } from "../frame/SectionPage";
+import { WideTable } from "../frame/WideTable";
+import { calendarDay } from "../frame/dates";
+import parts from "../frame/parts.module.css";
+import { nameOf } from "../frame/sections";
+import { useChange } from "../frame/useChange";
+import { useWriting } from "../frame/useWriting";
 import {
   type DailyVerse,
   type DailyVerseInput,
@@ -17,418 +35,453 @@ import {
   updateDailyVerse,
 } from "./dailyVersesAdminApi";
 
-const emptyForm = {
-  book_id: 1,
-  chapter_number: 1,
-  verse_start: 1,
-  verse_end: "" as number | "",
+const VERSES_KEY = ["admin-daily-verses"];
+const TAGS_KEY = ["admin-daily-verse-tags"];
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+const NEW_VERSE = {
+  book: "1",
+  chapter: "1",
+  start: "1",
+  end: "",
   note: "",
-  is_active: true,
-  tag_ids: [] as string[],
+  active: true,
+  tags: [] as string[],
+};
+const NEW_TAG = { slug: "", label: "" };
+
+type WrittenVerse = typeof NEW_VERSE;
+
+type Reference = Pick<
+  DailyVerse,
+  "book_id" | "chapter_number" | "verse_start" | "verse_end"
+>;
+
+const referenceOf = (verse: Reference) =>
+  `${verse.book_id}:${verse.chapter_number}:${verse.verse_start}${
+    verse.verse_end ? `-${verse.verse_end}` : ""
+  }`;
+
+const writtenFrom = (verse: DailyVerse): WrittenVerse => ({
+  book: String(verse.book_id),
+  chapter: String(verse.chapter_number),
+  start: String(verse.verse_start),
+  end: String(verse.verse_end ?? ""),
+  note: verse.note ?? "",
+  active: verse.is_active,
+  tags: verse.tags.map(({ id }) => id),
+});
+
+const inputFrom = (written: WrittenVerse): DailyVerseInput => ({
+  book_id: Number(written.book),
+  chapter_number: Number(written.chapter),
+  verse_start: Number(written.start),
+  verse_end: written.end === "" ? null : Number(written.end),
+  note: written.note.trim() === "" ? null : written.note,
+  is_active: written.active,
+  tag_ids: written.tags,
+});
+
+const unsure = (what: string) =>
+  `We couldn’t confirm that ${what}. Check it here before you try again.`;
+
+const useTags = () =>
+  useQuery({ queryKey: TAGS_KEY, queryFn: getDailyVerseTags });
+
+const TagChoices = ({
+  chosen,
+  off,
+  onChange,
+}: {
+  chosen: string[];
+  off: boolean;
+  onChange: (chosen: string[]) => void;
+}) => {
+  const tags = useTags();
+  const missing = tags.isError
+    ? "The tags did not load. Try again under Manage Tags."
+    : tags.data
+      ? "No tags yet. Add one under Manage Tags."
+      : "Loading the tags.";
+
+  return (
+    <fieldset className={parts.choices}>
+      <legend>Tags</legend>
+      {tags.data?.length ? (
+        tags.data.map(({ id, label }) => (
+          <Check
+            key={id}
+            label={label}
+            on={chosen.includes(id)}
+            off={off}
+            onChange={(on) =>
+              onChange(
+                on ? [...chosen, id] : chosen.filter((one) => one !== id),
+              )
+            }
+          />
+        ))
+      ) : (
+        <p className={parts.note}>{missing}</p>
+      )}
+    </fieldset>
+  );
 };
 
-export const DailyVerses = () => {
-  const queryClient = useQueryClient();
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState({ ...emptyForm });
-  const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [newTag, setNewTag] = useState({ slug: "", label: "" });
-  const [message, setMessage] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+interface VerseFormProps {
+  editing: DailyVerse | null;
+  attempt: Attempt;
+  onDone: () => void;
+}
 
-  const flash = (type: "success" | "error", text: string) => {
-    setMessage({ type, text });
-    setTimeout(() => setMessage(null), type === "error" ? 5000 : 3000);
+const VerseForm = ({ editing, attempt, onDone }: VerseFormProps) => {
+  const {
+    written,
+    write: setWritten,
+    stillShows,
+  } = useWriting(editing ? writtenFrom(editing) : NEW_VERSE);
+  const [endsBefore, setEndsBefore] = useState(false);
+  const end = useRef<HTMLInputElement>(null);
+  const { saving, change } = useChange(attempt, VERSES_KEY);
+  const creating = saving && !editing;
+  const ready =
+    !saving && [written.book, written.chapter, written.start].every(Boolean);
+
+  const write = (more: Partial<WrittenVerse>) => {
+    if (creating) return;
+    setWritten((before) => ({ ...before, ...more }));
+    setEndsBefore(false);
   };
 
-  const { data: verses, isLoading } = useQuery({
-    queryKey: ["admin-daily-verses"],
-    queryFn: () => getDailyVerses(false),
+  const field = (name: "book" | "chapter" | "start" | "end" | "note") => ({
+    value: written[name],
+    readOnly: creating,
+    onChange: ({
+      target,
+    }: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      write({ [name]: target.value }),
   });
-  const { data: tags } = useQuery({
-    queryKey: ["admin-daily-verse-tags"],
-    queryFn: getDailyVerseTags,
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!ready) return;
+    const input = inputFrom(written);
+    if (input.verse_end !== null && input.verse_end < input.verse_start) {
+      setEndsBefore(true);
+      end.current?.focus();
+      return;
+    }
+    const reference = referenceOf(input);
+    const done = editing ? "saved" : "added";
+    const saved = await change(
+      () =>
+        editing ? updateDailyVerse(editing.id, input) : createDailyVerse(input),
+      {
+        done: `${reference} was ${done}.`,
+        failed: (error) =>
+          (error as { status?: number }).status === 400
+            ? `There is no ${reference} in the NASB 1995. Check the book, the chapter and the verses.`
+            : refusedOr(
+                `${reference} was not ${done}. Try again.`,
+                unsure(`${reference} was ${done}`),
+              )(error),
+      },
+    );
+    if (!saved || !stillShows(written)) return;
+    setWritten(NEW_VERSE);
+    onDone();
+  };
+
+  return (
+    <form className={parts.form} onSubmit={save}>
+      <div className={parts.numbers}>
+        <Field label="Book ID (1 to 66)">
+          <input type="number" min={1} max={66} {...field("book")} />
+        </Field>
+        <Field label="Chapter">
+          <input type="number" min={1} {...field("chapter")} />
+        </Field>
+        <Field label="Verse start">
+          <input type="number" min={1} {...field("start")} />
+        </Field>
+        <Field
+          label="Verse end (optional)"
+          error={endsBefore ? "This is before the first verse." : null}
+        >
+          <input ref={end} type="number" min={1} {...field("end")} />
+        </Field>
+      </div>
+      <Field label="Note (optional)">
+        <textarea rows={2} {...field("note")} />
+      </Field>
+      <TagChoices
+        chosen={written.tags}
+        off={creating}
+        onChange={(tags) => write({ tags })}
+      />
+      <AdminSwitch
+        label="Active"
+        effect="Only an active verse can be the verse of a day."
+        on={written.active}
+        off={creating}
+        onChange={(active) => write({ active })}
+      />
+      <div className={parts.pair}>
+        <AdminButton type="submit" kind="main" off={!ready}>
+          {editing ? "Save Verse" : "Add Verse"}
+        </AdminButton>
+        {editing ? <AdminButton onClick={onDone}>Cancel</AdminButton> : null}
+      </div>
+    </form>
+  );
+};
+
+const TagForm = ({ taken, attempt }: { taken: string[]; attempt: Attempt }) => {
+  const { written, write, stillShows } = useWriting(NEW_TAG);
+  const [wrong, setWrong] = useState<string | null>(null);
+  const slug = useRef<HTMLInputElement>(null);
+  const { saving, change } = useChange(attempt, TAGS_KEY);
+  const ready = !saving && written.slug !== "" && written.label.trim() !== "";
+
+  const field = (name: keyof typeof written) => ({
+    autoComplete: "off",
+    value: written[name],
+    onChange: ({ target }: ChangeEvent<HTMLInputElement>) => {
+      write((before) => ({ ...before, [name]: target.value }));
+      setWrong(null);
+    },
   });
-  const { data: history } = useQuery({
+
+  const add = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!ready) return;
+    const tag = { slug: written.slug.trim(), label: written.label.trim() };
+    const mistake = !SLUG.test(tag.slug)
+      ? "Use small letters, numbers and hyphens."
+      : taken.includes(tag.slug)
+        ? "There is already a tag with this slug."
+        : null;
+    if (mistake) {
+      setWrong(mistake);
+      slug.current?.focus();
+      return;
+    }
+    const added = await change(() => createDailyVerseTag(tag), {
+      done: `The tag ${tag.label} was added.`,
+      failed: refusedOr(
+        `The tag ${tag.label} was not added. Try again.`,
+        unsure(`the tag ${tag.label} was added`),
+      ),
+    });
+    if (added && stillShows(written)) write(NEW_TAG);
+  };
+
+  return (
+    <form className={parts.inline} onSubmit={add}>
+      <Field label="Slug" hint="Such as lament." error={wrong}>
+        <input ref={slug} autoCapitalize="none" {...field("slug")} />
+      </Field>
+      <Field label="Label" hint="Such as Lament.">
+        <input {...field("label")} />
+      </Field>
+      <AdminButton type="submit" off={!ready}>
+        Add Tag
+      </AdminButton>
+    </form>
+  );
+};
+
+const Tags = ({ attempt }: { attempt: Attempt }) => {
+  const tags = useTags();
+  return (
+    <Part title="Manage Tags">
+      <Listing
+        what="the tags"
+        empty="No tags yet."
+        items={tags.data}
+        failed={tags.isError}
+        onRetry={tags.refetch}
+      >
+        {(all) => (
+          <p>{all.map(({ label, slug }) => `${label} (${slug})`).join(", ")}</p>
+        )}
+      </Listing>
+      <TagForm
+        taken={tags.data?.map(({ slug }) => slug) ?? []}
+        attempt={attempt}
+      />
+    </Part>
+  );
+};
+
+const Picks = () => {
+  const history = useQuery({
     queryKey: ["admin-daily-verse-history"],
     queryFn: getDailyVerseHistory,
   });
+  return (
+    <Part title="Recent Picks">
+      <Listing
+        what="the recent picks"
+        empty="No verse was picked yet."
+        items={history.data}
+        failed={history.isError}
+        onRetry={history.refetch}
+      >
+        {(picks) => (
+          <table className={parts.table}>
+            <thead>
+              <tr>
+                <th scope="col">Date</th>
+                <th scope="col">Reference</th>
+              </tr>
+            </thead>
+            <tbody>
+              {picks.map((pick) => (
+                <tr key={pick.id}>
+                  <td>{calendarDay(pick.pick_date)}</td>
+                  <td className={parts.number}>{referenceOf(pick)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Listing>
+    </Part>
+  );
+};
 
-  const invalidateVerses = () =>
-    queryClient.invalidateQueries({ queryKey: ["admin-daily-verses"] });
+interface PoolProps {
+  attempt: Attempt;
+  onEdit: (verse: DailyVerse) => void;
+}
 
-  const buildInput = (): DailyVerseInput => ({
-    book_id: Number(form.book_id),
-    chapter_number: Number(form.chapter_number),
-    verse_start: Number(form.verse_start),
-    verse_end: form.verse_end === "" ? null : Number(form.verse_end),
-    note: form.note.trim() === "" ? null : form.note,
-    is_active: form.is_active,
-    tag_ids: form.tag_ids,
-  });
+const Pool = ({ attempt, onEdit }: PoolProps) => {
+  const [leaving, setLeaving] = useState<DailyVerse | null>(null);
+  const pool = useQuery({ queryKey: VERSES_KEY, queryFn: getDailyVerses });
+  const { saving, change } = useChange(attempt, VERSES_KEY);
 
-  const createMutation = useMutation({
-    mutationFn: createDailyVerse,
-    onSuccess: () => {
-      invalidateVerses();
-      resetForm();
-      flash("success", "Daily verse created.");
-    },
-    onError: (e: any) => flash("error", `Create failed: ${e.message}`),
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: ({ id, input }: { id: string; input: DailyVerseInput }) =>
-      updateDailyVerse(id, input),
-    onSuccess: () => {
-      invalidateVerses();
-      resetForm();
-      flash("success", "Daily verse updated.");
-    },
-    onError: (e: any) => flash("error", `Update failed: ${e.message}`),
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: deleteDailyVerse,
-    onSuccess: () => {
-      invalidateVerses();
-      setDeleteId(null);
-      flash("success", "Daily verse deactivated.");
-    },
-    onError: (e: any) => {
-      setDeleteId(null);
-      flash("error", `Delete failed: ${e.message}`);
-    },
-  });
-
-  const createTagMutation = useMutation({
-    mutationFn: createDailyVerseTag,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-daily-verse-tags"] });
-      setNewTag({ slug: "", label: "" });
-      flash("success", "Tag added.");
-    },
-    onError: (e: any) => flash("error", `Add tag failed: ${e.message}`),
-  });
-
-  const resetForm = () => {
-    setEditingId(null);
-    setForm({ ...emptyForm });
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (editingId) {
-      updateMutation.mutate({ id: editingId, input: buildInput() });
-    } else {
-      createMutation.mutate(buildInput());
-    }
-  };
-
-  const handleEdit = (v: DailyVerse) => {
-    setEditingId(v.id);
-    setForm({
-      book_id: v.book_id,
-      chapter_number: v.chapter_number,
-      verse_start: v.verse_start,
-      verse_end: v.verse_end ?? "",
-      note: v.note ?? "",
-      is_active: v.is_active,
-      tag_ids: v.tags.map((t) => t.id),
+  const takeOut = (verse: DailyVerse) => {
+    const reference = referenceOf(verse);
+    setLeaving(null);
+    change(() => deleteDailyVerse(verse.id), {
+      done: `${reference} left the rotation.`,
+      failed: refusedOr(
+        `${reference} is still in the rotation. Try again.`,
+        unsure(`${reference} left the rotation`),
+      ),
     });
   };
 
-  const toggleTag = (tagId: string) => {
-    setForm((prev) => ({
-      ...prev,
-      tag_ids: prev.tag_ids.includes(tagId)
-        ? prev.tag_ids.filter((id) => id !== tagId)
-        : [...prev.tag_ids, tagId],
-    }));
-  };
-
-  if (isLoading) return <div>Loading daily verses…</div>;
-
-  const saving = createMutation.isPending || updateMutation.isPending;
-
   return (
-    <div className={styles.container}>
-      <div className={styles.header}>
-        <h2>Daily Verses (Verse of the Day)</h2>
-      </div>
-
-      {/* D-26: editing today's verse takes effect on the next user refresh. */}
-      <div className={styles.banner}>
-        Changes to today's verse take effect on the next widget refresh — there
-        may be a brief inconsistency window.
-      </div>
-
-      {message && (
-        <div
-          className={
-            message.type === "success"
-              ? styles.successMessage
-              : styles.errorMessage
+    <Part
+      title="Curated Pool"
+      beside={pool.data ? pool.data.total.toLocaleString("en-US") : undefined}
+    >
+      <Listing
+        what="the verses"
+        empty="No verses yet."
+        items={pool.data?.items}
+        failed={pool.isError}
+        onRetry={pool.refetch}
+      >
+        {(verses) => (
+          <WideTable>
+            <thead>
+              <tr>
+                <th scope="col">Reference</th>
+                <th scope="col">Tags</th>
+                <th scope="col">Active</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {verses.map((verse) => (
+                <tr key={verse.id}>
+                  <td className={parts.number}>{referenceOf(verse)}</td>
+                  <td>{verse.tags.map(({ slug }) => slug).join(", ")}</td>
+                  <td>{verse.is_active ? "Yes" : "No"}</td>
+                  <td>
+                    <div className={parts.actions}>
+                      <AdminButton
+                        kind="link"
+                        aria-label={`Edit ${referenceOf(verse)}`}
+                        onClick={() => onEdit(verse)}
+                      >
+                        Edit
+                      </AdminButton>
+                      <AdminButton
+                        kind="link"
+                        off={saving || !verse.is_active}
+                        aria-label={`Delete ${referenceOf(verse)}`}
+                        onClick={() => setLeaving(verse)}
+                      >
+                        Delete
+                      </AdminButton>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </WideTable>
+        )}
+      </Listing>
+      {leaving ? (
+        <Question
+          title={`Delete ${referenceOf(leaving)}?`}
+          onClose={() => setLeaving(null)}
+          answers={
+            <>
+              <AdminButton onClick={() => setLeaving(null)}>Cancel</AdminButton>
+              <AdminButton kind="danger" onClick={() => takeOut(leaving)}>
+                Delete
+              </AdminButton>
+            </>
           }
         >
-          {message.text}
-        </div>
-      )}
+          <p>
+            It leaves the rotation and stays in this list. Edit it to make it
+            active again.
+          </p>
+        </Question>
+      ) : null}
+    </Part>
+  );
+};
 
-      <div className={styles.form}>
-        <h3>{editingId ? "Edit Verse" : "Add Verse"}</h3>
-        <form onSubmit={handleSubmit}>
-          <div className={styles.row}>
-            <div className={styles.formGroup}>
-              <label htmlFor="book_id">Book ID (1–66):</label>
-              <input
-                type="number"
-                id="book_id"
-                min={1}
-                max={66}
-                value={form.book_id}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, book_id: Number(e.target.value) }))
-                }
-                required
-              />
-            </div>
-            <div className={styles.formGroup}>
-              <label htmlFor="chapter_number">Chapter:</label>
-              <input
-                type="number"
-                id="chapter_number"
-                min={1}
-                value={form.chapter_number}
-                onChange={(e) =>
-                  setForm((p) => ({
-                    ...p,
-                    chapter_number: Number(e.target.value),
-                  }))
-                }
-                required
-              />
-            </div>
-            <div className={styles.formGroup}>
-              <label htmlFor="verse_start">Verse start:</label>
-              <input
-                type="number"
-                id="verse_start"
-                min={1}
-                value={form.verse_start}
-                onChange={(e) =>
-                  setForm((p) => ({
-                    ...p,
-                    verse_start: Number(e.target.value),
-                  }))
-                }
-                required
-              />
-            </div>
-            <div className={styles.formGroup}>
-              <label htmlFor="verse_end">Verse end (optional):</label>
-              <input
-                type="number"
-                id="verse_end"
-                min={1}
-                value={form.verse_end}
-                onChange={(e) =>
-                  setForm((p) => ({
-                    ...p,
-                    verse_end:
-                      e.target.value === "" ? "" : Number(e.target.value),
-                  }))
-                }
-              />
-            </div>
-          </div>
+export const DailyVerses = () => {
+  const { attempt, ...told } = useOutcome();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [editing, setEditing] = useState<DailyVerse | null>(null);
 
-          <div className={styles.formGroup}>
-            <label htmlFor="note">Note (optional):</label>
-            <textarea
-              id="note"
-              rows={2}
-              value={form.note}
-              onChange={(e) => setForm((p) => ({ ...p, note: e.target.value }))}
-            />
-          </div>
+  const edit = (verse: DailyVerse | null) => {
+    setEditing(verse);
+    heading.current?.focus();
+  };
 
-          <div className={styles.formGroup}>
-            <span className={styles.label}>Tags:</span>
-            <div className={styles.tagChecklist}>
-              {(tags ?? []).map((tag) => (
-                <label key={tag.id} className={styles.tagCheckbox}>
-                  <input
-                    type="checkbox"
-                    checked={form.tag_ids.includes(tag.id)}
-                    onChange={() => toggleTag(tag.id)}
-                  />
-                  {tag.label}
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div className={styles.formGroup}>
-            <label>
-              <input
-                type="checkbox"
-                checked={form.is_active}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, is_active: e.target.checked }))
-                }
-              />
-              Active
-            </label>
-          </div>
-
-          <div className={styles.formActions}>
-            <Button type="submit" disabled={saving}>
-              {editingId ? "Update" : "Add"} Verse
-            </Button>
-            {editingId && (
-              <Button type="button" variant="outlined" onClick={resetForm}>
-                Cancel
-              </Button>
-            )}
-          </div>
-        </form>
-      </div>
-
-      <div className={styles.list}>
-        <h3>Curated Pool ({verses?.length ?? 0})</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>Reference</th>
-              <th>Tags</th>
-              <th>Active</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(verses ?? []).map((v) => (
-              <tr key={v.id}>
-                <td>
-                  {v.book_id}:{v.chapter_number}:{v.verse_start}
-                  {v.verse_end ? `-${v.verse_end}` : ""}
-                </td>
-                <td>{v.tags.map((t) => t.slug).join(", ")}</td>
-                <td>{v.is_active ? "Yes" : "No"}</td>
-                <td>
-                  <Button
-                    type="button"
-                    variant="outlined"
-                    className={styles.smallButton}
-                    onClick={() => handleEdit(v)}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outlined"
-                    className={styles.smallButton}
-                    onClick={() => setDeleteId(v.id)}
-                  >
-                    Delete
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className={styles.manageTags}>
-        <h3>Manage Tags</h3>
-        <div className={styles.tagList}>
-          {(tags ?? []).map((tag) => (
-            <span key={tag.id} className={styles.tagPill}>
-              {tag.label} ({tag.slug})
-            </span>
-          ))}
-        </div>
-        <form
-          className={styles.tagForm}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (newTag.slug && newTag.label) createTagMutation.mutate(newTag);
-          }}
+  return (
+    <SectionPage title={nameOf("daily-verses")}>
+      <div className={parts.narrow}>
+        <FollowedOutcome {...told} />
+        <Message kind="notice">
+          A change to today’s verse shows the next time a widget refreshes, so
+          for a while some people still see the one from before.
+        </Message>
+        <Part
+          heading={heading}
+          title={editing ? `Edit ${referenceOf(editing)}` : "Add Verse"}
         >
-          <input
-            type="text"
-            placeholder="slug (e.g. lament)"
-            value={newTag.slug}
-            onChange={(e) =>
-              setNewTag((p) => ({ ...p, slug: e.target.value.trim() }))
-            }
-            pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
-            title="lowercase, hyphen-separated"
+          <VerseForm
+            key={editing?.id}
+            editing={editing}
+            attempt={attempt}
+            onDone={() => editing && edit(null)}
           />
-          <input
-            type="text"
-            placeholder="Label (e.g. Lament)"
-            value={newTag.label}
-            onChange={(e) =>
-              setNewTag((p) => ({ ...p, label: e.target.value }))
-            }
-          />
-          <Button type="submit" disabled={createTagMutation.isPending}>
-            Add Tag
-          </Button>
-        </form>
+        </Part>
+        <Pool attempt={attempt} onEdit={edit} />
+        <Tags attempt={attempt} />
+        <Picks />
       </div>
-
-      <div className={styles.history}>
-        <h3>Recent Picks</h3>
-        <table>
-          <thead>
-            <tr>
-              <th>Date</th>
-              <th>Reference</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(history ?? []).map((h) => (
-              <tr key={h.id}>
-                <td>{String(h.pick_date).slice(0, 10)}</td>
-                <td>
-                  {h.book_id}:{h.chapter_number}:{h.verse_start}
-                  {h.verse_end ? `-${h.verse_end}` : ""}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <Dialog
-        open={deleteId !== null}
-        onOpenChange={(open) => {
-          if (!open) setDeleteId(null);
-        }}
-      >
-        <Dialog.Content>
-          <Dialog.Head>Confirm Delete</Dialog.Head>
-          <Dialog.Description>
-            Deactivate this verse? It will be removed from the rotation (soft
-            delete).
-          </Dialog.Description>
-          <Dialog.Footer>
-            <Button variant="outlined" onClick={() => setDeleteId(null)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={() => deleteId && deleteMutation.mutate(deleteId)}
-              disabled={deleteMutation.isPending}
-            >
-              {deleteMutation.isPending ? "Deleting…" : "Delete"}
-            </Button>
-          </Dialog.Footer>
-        </Dialog.Content>
-      </Dialog>
-    </div>
+    </SectionPage>
   );
 };

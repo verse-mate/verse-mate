@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import {
   act,
   apiAnswers,
+  expectFocus,
   newTab,
   render,
   screen,
@@ -17,6 +18,7 @@ const { PathnameContext } = await import(
 );
 const { AdminGuard } = await import("../../AdminGuard/AdminGuard");
 const { AdminFrame } = await import("./AdminFrame");
+const { Question } = await import("./Question");
 const { SectionPage } = await import("./SectionPage");
 
 const STAFF = {
@@ -31,6 +33,7 @@ const refused = () => Response.json({ code: "UNAUTHORIZED" }, { status: 401 });
 
 function Description() {
   const [text, setText] = useState("");
+  const [asking, setAsking] = useState(false);
   const save = () => (api.admin as any).features.flag.put({ text });
   return (
     <>
@@ -42,6 +45,18 @@ function Description() {
       <button type="button" onClick={save}>
         Save Description
       </button>
+      <button type="button" onClick={() => setAsking(true)}>
+        Clear Description
+      </button>
+      {asking ? (
+        <Question
+          title="Clear it?"
+          onClose={() => setAsking(false)}
+          answers={null}
+        >
+          <p>It can’t be undone.</p>
+        </Question>
+      ) : null}
     </>
   );
 }
@@ -61,6 +76,7 @@ function Admin({ address, title }: { address: string; title: string }) {
 }
 
 let sessionAnswer: () => Response;
+let answer: () => Response;
 
 async function openAdmin(address: string, title: string) {
   const tab = newTab();
@@ -84,9 +100,8 @@ const current = () =>
 
 beforeEach(() => {
   sessionAnswer = () => Response.json(STAFF);
-  apiAnswers((path) =>
-    path === "/auth/session" ? sessionAnswer() : refused(),
-  );
+  answer = refused;
+  apiAnswers((path) => (path === "/auth/session" ? sessionAnswer() : answer()));
 });
 
 describe("the list of sections", () => {
@@ -119,6 +134,10 @@ describe("the list of sections", () => {
       "/admin/notifications",
       "/admin/feature-flags",
     ]);
+    within(within(list()).getByRole("list", { name: "Readers" })).getByRole(
+      "link",
+      { name: "Users" },
+    );
     expect(screen.getByText("Sam Ortiz")).toBeDefined();
     expect(
       screen
@@ -129,13 +148,11 @@ describe("the list of sections", () => {
 
   it("puts the focus on the title of the section that was chosen, not on the first one opened", async () => {
     const { moveTo } = await openAdmin("/admin/users", "Users");
-    expect(document.activeElement).toBe(document.body);
+    expectFocus(document.body);
 
     moveTo("/admin/topics", "Topics");
 
-    expect(document.activeElement).toBe(
-      screen.getByRole("heading", { level: 1, name: "Topics" }),
-    );
+    expectFocus(screen.getByRole("heading", { level: 1, name: "Topics" }));
   });
 });
 
@@ -174,9 +191,7 @@ describe("the list on a phone", () => {
     await close();
 
     await closed();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Admin sections" }),
-    );
+    expectFocus(screen.getByRole("button", { name: "Admin sections" }));
   });
 });
 
@@ -217,12 +232,133 @@ describe("a session that has ended", () => {
     await act(() => (api.admin as any).features.get());
 
     await screen.findByText(/Your session has ended/);
-    expect(document.activeElement).toBe(field);
+    expectFocus(field);
     expect(tab.leftFor()).toBeNull();
   });
 });
 
+describe("a session that has ended, later", () => {
+  const ended = () => screen.queryByText(/Your session has ended/);
+  const ask = () => act(() => (api.admin as any).features.get());
+
+  it("is no longer said once someone signs in from another tab", async () => {
+    await openAdmin("/admin/feature-flags", "Feature Flags");
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Description" }),
+      "A new description",
+    );
+    await ask();
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(ended()).not.toBeNull();
+
+    document.cookie = "accessToken=a-new-session; path=/";
+    act(() => void window.dispatchEvent(new Event("focus")));
+
+    expect(ended()).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Description" })).toHaveProperty(
+      "value",
+      "A new description",
+    );
+  });
+
+  it("is said inside a question too, where the page can’t be reached", async () => {
+    await openAdmin("/admin/feature-flags", "Feature Flags");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Clear Description" }),
+    );
+    await ask();
+
+    within(screen.getByRole("dialog")).getByRole("link", { name: "Sign In" });
+  });
+
+  it("is not said while the session can still be renewed", async () => {
+    const { tab } = await openAdmin("/admin/feature-flags", "Feature Flags");
+    document.cookie = "refreshToken=still-good; path=/";
+    apiAnswers((path, init) => {
+      if (path === "/auth/refresh")
+        return Response.json({ accessToken: "a-renewed-session" });
+      const { Authorization } = init?.headers as Record<string, string>;
+      return Authorization === "Bearer a-renewed-session"
+        ? Response.json([])
+        : refused();
+    });
+
+    await ask();
+
+    expect(ended()).toBeNull();
+    expect(tab.leftFor()).toBeNull();
+  });
+
+  it("leads out of a page that has no place to say it", async () => {
+    const tab = newTab();
+    tab.open("/topic/event/the-flood");
+
+    await (api.admin as any).features.get();
+
+    expect(tab.leftFor()).toBe("/logout");
+  });
+});
+
+describe("staff access that was taken away", () => {
+  const noStaff = (message: string) => () =>
+    Response.json({ name: "Error", message }, { status: 403 });
+
+  it("takes the section away and leads to signing in with another account", async () => {
+    await openAdmin("/admin/topics", "Topics");
+    answer = noStaff("Admin access required");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Save Description" }),
+    );
+
+    await screen.findByRole("heading", { name: "Staff access is required" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Sign In" }).getAttribute("href"),
+    ).toBe("/login?next=%2Fadmin%2Ftopics");
+    expectFocus(document.getElementById("main") as HTMLElement);
+  });
+
+  it("is not taken for a change the API refuses to staff", async () => {
+    await openAdmin("/admin/prompts", "Prompts");
+    answer = noStaff("This is a default prompt and cannot be edited");
+
+    await act(() => (api.admin as any).prompts.get());
+
+    screen.getByRole("heading", { name: "Prompts" });
+    screen.getByRole("textbox", { name: "Description" });
+  });
+});
+
+describe("the way past the list", () => {
+  it("is the first thing the keyboard reaches, and leads to the page", async () => {
+    await openAdmin("/admin/topics", "Topics");
+
+    await userEvent.tab();
+
+    const skip = screen.getByRole("link", { name: "Skip to the page" });
+    expectFocus(skip);
+    expect(document.querySelector(skip.getAttribute("href") as string)).toBe(
+      screen.getByRole("main"),
+    );
+  });
+});
+
 describe("the admin's guard", () => {
+  it("shows nothing to an account that is not staff, and sends it to sign in", async () => {
+    sessionAnswer = () => Response.json({ ...STAFF, is_admin: false });
+    const tab = newTab();
+    tab.open("/admin/topics");
+    document.cookie = "accessToken=a-reader; path=/";
+    render(<Admin address="/admin/topics" title="Topics" />);
+
+    await waitFor(() =>
+      expect(tab.leftFor()).toBe("/login?next=%2Fadmin%2Ftopics"),
+    );
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
   it("sends a session that cannot be read to sign in, and back to the same address", async () => {
     sessionAnswer = refused;
     const tab = newTab();
@@ -235,6 +371,7 @@ describe("the admin's guard", () => {
         "/login?next=%2Fadmin%2Ftopics%3Fcategory%3D2",
       ),
     );
+    expect(tab.wentThrough()).not.toContain("/logout");
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 });

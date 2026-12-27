@@ -23,7 +23,7 @@ button.button.button.button[aria-disabled="true"] {
   --admin-button-ink: var(--admin-red);
 }
 
-.link {
+.button.link {
   --admin-button-ink: var(--admin-gold-text);
   --admin-control: transparent;
   --admin-control-hover: var(--admin-gold-tint);
@@ -51,6 +51,10 @@ button.button.button.button[aria-disabled="true"] {
   z-index: 1;
   padding: 8px 0;
   background: var(--admin-page);
+}
+
+html:has(.followed .message) {
+  scroll-padding-top: 96px;
 }
 
 .message {
@@ -109,6 +113,23 @@ button.button.button.button[aria-disabled="true"] {
 
 .loadingRow:nth-child(odd)::before {
   width: 45%;
+}
+
+.scroller {
+  --admin-more: 12px 100% no-repeat scroll;
+  --admin-end: 36px 100% no-repeat local;
+
+  max-width: 100%;
+  overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--admin-page) 40%, transparent) left /
+      var(--admin-end),
+    linear-gradient(to left, var(--admin-page) 40%, transparent) right /
+      var(--admin-end),
+    linear-gradient(to right, var(--admin-line), transparent) left /
+      var(--admin-more),
+    linear-gradient(to left, var(--admin-line), transparent) right /
+      var(--admin-more);
 }
 
 .table {
@@ -206,6 +227,108 @@ button.button.button.button[aria-disabled="true"] {
   border-color: var(--admin-red);
 }
 
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 0 32px;
+}
+
+.part + .part {
+  border-top: 1px solid var(--admin-line);
+}
+
+.part > h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  color: var(--admin-ink);
+  font-size: var(--admin-heading);
+  line-height: var(--admin-heading-line);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.part > h2 span {
+  color: var(--admin-ink-2);
+  font-size: var(--admin-label);
+  font-weight: 400;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.group + .group {
+  margin-top: 32px;
+}
+
+.group > h3 {
+  color: var(--admin-ink);
+  font-size: var(--admin-body);
+  line-height: var(--admin-body-line);
+  font-weight: 600;
+}
+
+.several {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  align-items: start;
+  gap: 16px 12px;
+}
+
+.numbers.long {
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  padding: 0;
+  color: var(--admin-ink-2);
+  font-size: var(--admin-label);
+  line-height: var(--admin-label-line);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--admin-gold-text);
+}
+
+.actions {
+  display: flex;
+  gap: 16px;
+  white-space: nowrap;
+}
+
 .narrow {
   width: 100%;
   max-width: 720px;
@@ -247,7 +370,9 @@ button.button.button.button[aria-disabled="true"] {
   color: var(--admin-ink);
 }
 
-.switch:has([aria-disabled="true"]) {
+.check:has([aria-disabled="true"]),
+.switch:has([aria-disabled="true"]),
+.field select[aria-disabled="true"] {
   opacity: var(--admin-off);
 }
 
@@ -257,6 +382,11 @@ button.button.button.button[aria-disabled="true"] {
   gap: 16px;
   padding: 24px;
   overflow-y: auto;
+  container-type: inline-size;
+}
+
+.question > * {
+  flex: none;
 }
 
 .question > :empty {
@@ -265,6 +395,7 @@ button.button.button.button[aria-disabled="true"] {
 
 .question h2 {
   color: var(--admin-ink);
+  overflow-wrap: anywhere;
   font-size: var(--admin-heading);
   line-height: var(--admin-heading-line);
   font-weight: 600;
@@ -272,11 +403,21 @@ button.button.button.button[aria-disabled="true"] {
 
 .answers {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
 .answers > button {
   flex: 1 1 0;
+}
+
+.question[data-wide] .answers {
+  position: sticky;
+  bottom: -24px;
+  margin: 0 -24px -24px;
+  padding: 16px 24px 24px;
+  border-radius: 0 0 var(--admin-dialog-radius) var(--admin-dialog-radius);
+  background: var(--admin-page);
 }
 
 .answers[data-stacked] {
@@ -285,6 +426,38 @@ button.button.button.button[aria-disabled="true"] {
 
 .answers[data-stacked] > button {
   flex: none;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 24px;
+  margin: 0;
+}
+
+@container (max-width: 16rem) {
+  .facts.facts {
+    grid-template-columns: 1fr;
+  }
+
+  .facts dd + dt {
+    margin-top: 12px;
+  }
+}
+
+.facts dt {
+  color: var(--admin-ink-2);
+  font-weight: 400;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.whole {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .fieldError {
@@ -315,7 +488,11 @@ button.button.button.button[aria-disabled="true"] {
     top: 56px;
   }
 
-  .pageAction {
+  html:has(.followed .message) {
+    scroll-padding-top: 176px;
+  }
+
+  .button.pageAction {
     width: 44px;
     min-height: 44px;
     padding: 0;

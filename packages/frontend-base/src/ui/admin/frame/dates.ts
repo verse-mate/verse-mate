@@ -25,3 +25,11 @@ export const timeOf = (at: string) =>
 
 export const when = (at: string) =>
   `${isToday(at) ? "today" : dayOf(at)} at ${timeOf(at)}`;
+
+export const calendarDay = (date: string) =>
+  new Date(date).toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });

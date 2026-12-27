@@ -1,5 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { apiAnswers, screen, userEvent, waitFor } from "../../../test/dom";
+import {
+  apiAnswers,
+  expectFocus,
+  screen,
+  userEvent,
+  waitFor,
+} from "../../../test/dom";
 import { openSection } from "../frame/section.test-helpers";
 
 const { Notifications } = await import("./Notifications");
@@ -108,7 +114,7 @@ describe("Notifications", () => {
     await screen.findByText(/^This goes to 1,284 devices/);
     expect(isOff()).toBe(false);
     expect(field("Title").value).toBe("Read a plan");
-    expect(document.activeElement).toBe(field("Title"));
+    expectFocus(field("Title"));
   });
 
   it("points at a link the app cannot open, and sends nothing", async () => {
@@ -122,7 +128,7 @@ describe("Notifications", () => {
     await userEvent.click(send());
 
     screen.getByText("Start the link with versemate://, or leave it empty.");
-    expect(document.activeElement).toBe(link);
+    expectFocus(link);
     expect(backend.sent).toEqual([]);
   });
 

@@ -1,6 +1,8 @@
 import { db as Database } from "database";
 import type ExplanationTypeEnum from "database/src/models/public/ExplanationTypeEnum";
 import { ObjectStorageService } from "../../shared/storage/storage.service";
+import { oneChangeAtATime } from "../repository/explanations-lock";
+import { writeNextVersion } from "../repository/next-version";
 import {
   AudioService,
   type AudioVariant,
@@ -28,7 +30,6 @@ export async function replaceExplanationWithAudioHook(params: {
   type: ExplanationTypeEnum;
   language_code: string;
   new_explanation: string;
-  version: number;
   audioService?: AudioService;
 }): Promise<{ newExplanationId: number; enqueuedJobIds: string[] }> {
   const audioService =
@@ -38,6 +39,8 @@ export async function replaceExplanationWithAudioHook(params: {
   const { newExplanationId, variants } = await Database.getOrCreateConnection()
     .transaction()
     .execute(async (trx) => {
+      await oneChangeAtATime(trx, params.language_code);
+
       const toDeactivate = await trx
         .selectFrom("explanations")
         .select("explanation_id")
@@ -56,27 +59,12 @@ export async function replaceExplanationWithAudioHook(params: {
         allVariants.push(...vs);
       }
 
-      await trx
-        .updateTable("explanations")
-        .set({ is_active: false })
-        .where("chapter_id", "=", params.chapter_id)
-        .where("type", "=", params.type)
-        .where("language_code", "=", params.language_code)
-        .execute();
-
-      const inserted = await trx
-        .insertInto("explanations")
-        .values({
-          type: params.type,
-          explanation: params.new_explanation,
-          chapter_id: params.chapter_id,
-          language_code: params.language_code,
-          version: params.version,
-          is_active: true,
-          created_at: new Date(),
-        })
-        .returning("explanation_id")
-        .executeTakeFirstOrThrow();
+      const { explanation_id } = await writeNextVersion(trx, {
+        chapter_id: params.chapter_id,
+        type: params.type,
+        language_code: params.language_code,
+        explanation: params.new_explanation,
+      });
 
       const uniqueVariants = Array.from(
         new Map(
@@ -87,15 +75,20 @@ export async function replaceExplanationWithAudioHook(params: {
       );
 
       return {
-        newExplanationId: inserted.explanation_id,
+        newExplanationId: explanation_id,
         variants: uniqueVariants,
       };
     });
 
-  const enqueuedJobIds = await audioService.enqueueRegenForVariants(
-    newExplanationId,
-    variants,
-  );
+  const enqueuedJobIds = await audioService
+    .enqueueRegenForVariants(newExplanationId, variants)
+    .catch((error) => {
+      console.error(
+        `[AUDIO] Nothing regenerates the audio of ${newExplanationId}:`,
+        error,
+      );
+      return [];
+    });
 
   return { newExplanationId, enqueuedJobIds };
 }

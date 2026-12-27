@@ -1,4 +1,4 @@
-import { afterAll, afterEach, spyOn } from "bun:test";
+import { afterAll, afterEach, expect, spyOn } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 export const ADMIN_ORIGIN = "https://admin.example.test";
@@ -10,15 +10,15 @@ export const { act, cleanup, render, screen, waitFor, within } = await import(
 );
 export const { userEvent } = await import("@testing-library/user-event");
 
-let wentTo: string | null = null;
+let wentTo: string[] = [];
 
 function goTo(address: string) {
-  wentTo = address;
+  wentTo.push(address);
 }
 
 function show(address: string) {
   const url = new URL(address, ADMIN_ORIGIN);
-  wentTo = null;
+  wentTo = [];
   Object.defineProperty(globalThis, "location", {
     configurable: true,
     value: {
@@ -42,6 +42,7 @@ function show(address: string) {
 export interface Tab {
   open: (address: string) => void;
   leftFor: () => string | null;
+  wentThrough: () => string[];
 }
 
 export function newTab(): Tab {
@@ -65,7 +66,8 @@ export function newTab(): Tab {
       });
       show(address);
     },
-    leftFor: () => wentTo,
+    leftFor: () => wentTo.at(-1) ?? null,
+    wentThrough: () => wentTo,
   };
 }
 
@@ -91,6 +93,17 @@ export function apiAnswers(answer: Answer) {
     return response;
   }) as unknown as typeof fetch);
 }
+
+const inShort = (element: Element | null) =>
+  element && `<${element.tagName}> ${element.outerHTML.slice(0, 200)}`;
+
+export function expectFocus(element: Element) {
+  expect(inShort(document.activeElement)).toBe(inShort(element));
+  expect(document.activeElement === element).toBe(true);
+}
+
+export const expectNone = (element: Element | null) =>
+  expect(inShort(element)).toBeNull();
 
 afterEach(() => {
   cleanup();

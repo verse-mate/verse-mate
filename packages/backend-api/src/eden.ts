@@ -168,26 +168,40 @@ const fetcher = async (
   return response;
 };
 
-type SessionListener = () => void;
+export type LostAccess = "session" | "staff";
+type AccessListener = (lost: LostAccess) => void;
 
-let sessionListener: SessionListener | null = null;
+const STAFF_REFUSAL = "Admin access required";
+
+let accessListener: AccessListener | null = null;
+
+const wasRefusedAsStaff = async (response: Response) => {
+  if (response.status !== 403) return false;
+  const refusal = await response
+    .clone()
+    .json()
+    .catch(() => null);
+  return refusal?.message === STAFF_REFUSAL;
+};
 
 export const authFetch = async (url: string, init?: RequestInit) => {
   const response = await fetcher(url, init);
-  if (response.status === 401) sessionListener?.();
+  if (response.status === 401) accessListener?.("session");
+  else if (accessListener && (await wasRefusedAsStaff(response)))
+    accessListener?.("staff");
   return response;
 };
 
-export const whenSessionEnds = (listener: SessionListener) => {
-  sessionListener = listener;
+export const whenAccessIsLost = (listener: AccessListener) => {
+  accessListener = listener;
   return () => {
-    if (sessionListener === listener) sessionListener = null;
+    if (accessListener === listener) accessListener = null;
   };
 };
 
 export const api = treaty<App>($env.get().apiUrl, {
   fetcher: fetcher as typeof fetch,
-  onResponse(response) {
+  async onResponse(response) {
     // Skip redirect for auth endpoints to avoid loops
     const url = response.url || "";
     const isAuthEndpoint =
@@ -197,10 +211,15 @@ export const api = treaty<App>($env.get().apiUrl, {
       url.includes("/auth/forgot-password") ||
       url.includes("/auth/sso/exchange");
 
+    if (accessListener && (await wasRefusedAsStaff(response))) {
+      accessListener?.("staff");
+      return;
+    }
+
     if (response.status !== 401 || isAuthEndpoint) return;
 
-    if (sessionListener) {
-      sessionListener();
+    if (accessListener) {
+      accessListener("session");
       return;
     }
 

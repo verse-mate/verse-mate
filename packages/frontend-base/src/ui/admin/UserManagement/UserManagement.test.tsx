@@ -19,7 +19,7 @@ const aPerson = (firstName: string, lastName: string, is_admin = false) => ({
   createdAt: "2024-03-04T12:00:00.000Z",
 });
 
-const refused = (status = 500) =>
+const refused = (status = 400) =>
   Response.json({ code: "INTERNAL" }, { status });
 
 function aBackend() {
@@ -27,6 +27,7 @@ function aBackend() {
     people: [aPerson("Dana", "Whitfield"), aPerson("Sam", "Ortiz", true)],
     listFails: false,
     changeFails: null as number | null,
+    saves: () => Promise.resolve(),
     readsList: () => Promise.resolve(),
     changes: [] as { path: string; body: unknown }[],
   };
@@ -41,7 +42,8 @@ function aBackend() {
     if (init?.method !== "PATCH") return undefined;
     const body = JSON.parse(String(init.body));
     backend.changes.push({ path, body });
-    if (backend.changeFails === 500) return refused();
+    await backend.saves();
+    if (backend.changeFails === 400) return refused();
     backend.people = backend.people.map((one) =>
       path.includes(`/${one.id}/`) ? { ...one, ...body } : one,
     );
@@ -77,7 +79,9 @@ describe("Users", () => {
     open();
 
     await userEvent.click(await button("Make admin: Dana Whitfield"));
+    await screen.findByText("Dana Whitfield is now an admin.");
     await userEvent.click(await button("Remove admin: Dana Whitfield"));
+    await screen.findByText("Dana Whitfield is no longer an admin.");
     await button("Make admin: Dana Whitfield");
 
     expect(backend.changes).toEqual([
@@ -91,9 +95,39 @@ describe("Users", () => {
     expect(names).toEqual(["Dana Whitfield", "Sam Ortiz"]);
   });
 
+  it("asks for one change when the button is pressed twice", async () => {
+    const backend = aBackend();
+    let save = () => {};
+    backend.saves = () =>
+      new Promise((done) => {
+        save = done;
+      });
+    open();
+    const make = await button("Make admin: Dana Whitfield");
+
+    await userEvent.click(make);
+    expect(make.getAttribute("aria-disabled")).toBe("true");
+    await userEvent.click(make);
+    save();
+
+    await screen.findByText("Dana Whitfield is now an admin.");
+    expect(backend.changes).toHaveLength(1);
+  });
+
+  it("reads the list again with Refresh", async () => {
+    const backend = aBackend();
+    open();
+    await screen.findByText("Dana Whitfield");
+    backend.people = [...backend.people, aPerson("Teo", "Marsh")];
+
+    await userEvent.click(await button("Refresh"));
+
+    await screen.findByText("Teo Marsh");
+  });
+
   it("says that nothing changed for a person when the change is refused", async () => {
     const backend = aBackend();
-    backend.changeFails = 500;
+    backend.changeFails = 400;
     open();
 
     await userEvent.click(await button("Make admin: Dana Whitfield"));

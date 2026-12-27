@@ -32,13 +32,13 @@ export function SectionPage({ title, action, children }: SectionPageProps) {
 
   return (
     <>
-      <div className={styles.bar}>
+      <header className={styles.bar}>
         <SectionMenu />
         <h1 ref={heading} tabIndex={-1}>
           {title}
         </h1>
         {action}
-      </div>
+      </header>
       <main id="main" tabIndex={-1} className={styles.main}>
         <SessionEnded />
         {children}

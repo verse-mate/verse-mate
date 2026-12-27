@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import {
   apiAnswers,
+  expectFocus,
+  expectNone,
   screen,
   userEvent,
   waitFor,
@@ -141,9 +143,10 @@ describe("Feature Flags", () => {
     const flag = await flagOf("reading-plans");
     const rollout = flag.getByLabelText("Rollout, in %");
 
-    await retype(rollout, "101{Enter}");
+    await retype(rollout, "101");
+    await press(flag, "Save Rollout");
     flag.getByText("Write a whole number from 0 to 100.");
-    expect(document.activeElement).toBe(rollout);
+    expectFocus(rollout);
     expect(backend.sent).toEqual([]);
 
     await retype(rollout, "80{Enter}");
@@ -188,7 +191,7 @@ describe("Feature Flags", () => {
     for (const [status, sentence] of [
       [404, "No account has the email nobody@example.test."],
       [409, "More than one account has the email nobody@example.test."],
-      [500, "nobody@example.test was not pinned. Try again."],
+      [400, "nobody@example.test was not pinned. Try again."],
     ] as const) {
       backend.refuses[`PUT ${pins}`] = status;
       await userEvent.click(flag.getByRole("button", { name: "Pin On" }));
@@ -206,7 +209,20 @@ describe("Feature Flags", () => {
     await plans.findByText("No accounts pinned.");
     const coach = await flagOf("coach");
     await coach.findByText("Could not load the pinned accounts.");
-    expect(coach.queryByText("No accounts pinned.")).toBeNull();
+    expectNone(coach.queryByText("No accounts pinned."));
+
+    backend.refuses = {};
+    backend.pins.coach = [aPin("dana")];
+    await press(coach, "Try Again");
+    await coach.findByText("dana@example.test");
+  });
+
+  it("counts the accounts pinned on apart from the ones pinned off", async () => {
+    aBackend(aFlag("reading-plans", { pinned_on: 3, pinned_off: 1 }));
+    open();
+
+    const flag = await flagOf("reading-plans");
+    flag.getByText("3 on, 1 off");
   });
 
   it("does not lose the place on the page when an account is unpinned", async () => {
@@ -220,11 +236,9 @@ describe("Feature Flags", () => {
       await flag.findByRole("button", { name: "Unpin dana@example.test" }),
     );
 
+    await waitFor(() => expectNone(flag.queryByText("dana@example.test")));
     await waitFor(() =>
-      expect(flag.queryByText("dana@example.test")).toBeNull(),
-    );
-    expect(document.activeElement).toBe(
-      flag.getByRole("heading", { name: /Pinned accounts/ }),
+      expectFocus(flag.getByRole("heading", { name: /Pinned accounts/ })),
     );
     expect(told("status")).toEqual(["dana@example.test was unpinned."]);
   });
@@ -243,11 +257,11 @@ describe("Feature Flags", () => {
     await userEvent.click(old.getByRole("button", { name: "Delete Flag" }));
 
     await waitFor(() =>
-      expect(screen.queryByRole("region", { name: "old-one" })).toBeNull(),
+      expectNone(screen.queryByRole("region", { name: "old-one" })),
     );
     expect(backend.sent).toEqual(["DELETE /admin/features/old-one"]);
     expect(told("status")).toEqual(["old-one was deleted."]);
-    expect(document.activeElement).not.toBe(document.body);
+    await waitFor(() => expectFocus(screen.getByRole("main")));
   });
 
   it("says that the flags did not load", async () => {
@@ -266,15 +280,15 @@ describe("Feature Flags", () => {
     await userEvent.click(everyone(flag));
     await retype(flag.getByLabelText("Description"), "Plans with friends");
     await press(flag, "Save Description");
-    for (const name of ["Pin On", "Pin Off"]) {
-      await userEvent.type(
-        flag.getByLabelText("Account email"),
-        " dana@example.test ",
-      );
+    const email = flag.getByLabelText("Account email") as HTMLInputElement;
+    for (const [name, sentence] of [
+      ["Pin On", "dana@example.test was pinned on."],
+      ["Pin Off", "dana@example.test was pinned off."],
+    ]) {
+      await userEvent.type(email, " dana@example.test ");
       await press(flag, name);
-      await waitFor(() =>
-        expect(told("status").join()).toStartWith("dana@example.test was pin"),
-      );
+      await waitFor(() => expect(told("status")).toEqual([sentence]));
+      expect(email.value).toBe("");
     }
 
     expect(backend.sent).toEqual([
@@ -285,22 +299,102 @@ describe("Feature Flags", () => {
     ]);
   });
 
-  it("keeps what was typed when saving fails", async () => {
-    const backend = aBackend();
-    backend.refuses[`PUT ${FLAG}`] = 500;
+  it.each([
+    ["Description", "Plans with friends", "Save Description"],
+    ["Rollout, in %", "80", "Save Rollout"],
+  ])(
+    "keeps the %s that was typed when saving fails",
+    async (label, text, name) => {
+      const backend = aBackend();
+      backend.refuses[`PUT ${FLAG}`] = 400;
+      open();
+      const flag = await flagOf("reading-plans");
+      const field = flag.getByLabelText(label) as HTMLInputElement;
+      await retype(field, text);
+
+      await press(flag, name);
+
+      await waitFor(() =>
+        expect(told("alert")).toEqual([
+          "reading-plans was not saved. Try again.",
+        ]),
+      );
+      expect(field.value).toBe(text);
+    },
+  );
+
+  it("says what is still there when a deletion or an unpin is refused", async () => {
+    const backend = aBackend(aFlag("old-one", { declared: false }));
+    backend.pins["old-one"] = [aPin("dana")];
+    backend.refuses["DELETE /admin/features/old-one"] = 400;
+    backend.refuses["DELETE /admin/features/old-one/overrides/dana"] = 400;
     open();
-    const flag = await flagOf("reading-plans");
-    const description = flag.getByLabelText("Description") as HTMLInputElement;
-    await retype(description, "Plans with friends");
+    const old = await flagOf("old-one");
 
-    await press(flag, "Save Description");
-
+    await userEvent.click(
+      await old.findByRole("button", { name: "Unpin dana@example.test" }),
+    );
     await waitFor(() =>
       expect(told("alert")).toEqual([
-        "reading-plans was not saved. Try again.",
+        "dana@example.test is still pinned. Try again.",
       ]),
     );
-    expect(description.value).toBe("Plans with friends");
+    await press(old, "Delete Flag");
+    await waitFor(() =>
+      expect(told("alert")).toEqual(["old-one was not deleted. Try again."]),
+    );
+    old.getByText("dana@example.test");
+  });
+
+  it.each([
+    ["Save Rollout", `PUT ${FLAG}`, "Rollout, in %", "80"],
+    ["Save Description", `PUT ${FLAG}`, "Description", "Plans with friends"],
+    ["Pin On", `PUT ${FLAG}/overrides`, "Account email", "dana@example.test"],
+    ["Pin Off", `PUT ${FLAG}/overrides`, "Account email", "dana@example.test"],
+  ])(
+    "%s pressed twice asks for one change",
+    async (name, asks, label, text) => {
+      const backend = aBackend();
+      const { until, release } = held();
+      backend.holds[asks] = until;
+      open();
+      const flag = await flagOf("reading-plans");
+      await retype(flag.getByLabelText(label), text);
+
+      await press(flag, name);
+      await press(flag, name);
+      release();
+
+      await waitFor(() => expect(told("status")).toHaveLength(1));
+      expect(backend.sent).toHaveLength(1);
+    },
+  );
+
+  it("leaves the focus with who is typing when a slow deletion ends", async () => {
+    const backend = aBackend(
+      aFlag("reading-plans"),
+      aFlag("old-one", { declared: false }),
+    );
+    const { until, release } = held();
+    backend.holds["DELETE /admin/features/old-one"] = until;
+    open();
+    const plans = await flagOf("reading-plans");
+    const old = await flagOf("old-one");
+    await press(old, "Delete Flag");
+    await press(old, "Delete Flag");
+    const description = plans.getByLabelText("Description");
+    await userEvent.type(description, ", with friends");
+
+    release();
+
+    await waitFor(() =>
+      expectNone(screen.queryByRole("region", { name: "old-one" })),
+    );
+    await waitFor(() =>
+      expect(told("status")).toEqual(["old-one was deleted."]),
+    );
+    expectFocus(description);
+    expect(backend.sent).toEqual(["DELETE /admin/features/old-one"]);
   });
 
   it("does not say that a flag was not saved when nobody knows, and looks again", async () => {
@@ -400,7 +494,7 @@ describe("Feature Flags", () => {
     await waitFor(() => expect(told("status")).toHaveLength(1));
     await flag.findByText("No accounts pinned.");
     expect(description.value).toBe("Plans with friends");
-    expect(document.activeElement).toBe(description);
+    expectFocus(description);
   });
 
   it("offers nothing that cannot work on a flag nothing uses any more", async () => {

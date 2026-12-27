@@ -1,5 +1,7 @@
 import { CircleCheck, TriangleAlert } from "lucide-react";
+import { atom } from "nanostores";
 import { type ReactNode, useCallback, useState } from "react";
+import { useStore } from "../../../utils/use-store";
 import styles from "./parts.module.css";
 
 const SIGN = {
@@ -55,11 +57,9 @@ interface Sentences<T> {
   failed: string | ((error: unknown) => string);
 }
 
-const NO_ANSWER_FROM_US = 502;
-
 const wasRefused = (error: unknown) => {
   const { status } = error as { status?: number };
-  return status !== undefined && status < NO_ANSWER_FROM_US;
+  return status !== undefined && status < 500;
 };
 
 export const refusedOr =
@@ -76,26 +76,31 @@ const refusalOf = (result: unknown) =>
 
 export type Attempt = ReturnType<typeof useOutcome>["attempt"];
 
-export function useOutcome() {
-  const [told, setTold] = useState<Said>({});
+export const nothingSaid = () => atom<Said>({});
+
+export function useOutcome(kept?: ReturnType<typeof nothingSaid>) {
+  const [own] = useState(nothingSaid);
+  const said = kept ?? own;
+  const told = useStore(said);
 
   const attempt = useCallback(
     async <T,>(action: () => Promise<T>, { done, failed }: Sentences<T>) => {
-      setTold({});
+      said.set({});
       try {
         const result = await action();
         const refusal = refusalOf(result);
         if (refusal) throw refusal;
         const sentence = typeof done === "function" ? done(result) : done;
-        setTold((said) => ({ ...said, success: and(said.success, sentence) }));
+        const { success } = said.get();
+        said.set({ ...said.get(), success: and(success, sentence) });
         return true;
       } catch (error) {
         const sentence = typeof failed === "function" ? failed(error) : failed;
-        setTold((said) => ({ ...said, error: and(said.error, sentence) }));
+        said.set({ ...said.get(), error: and(said.get().error, sentence) });
         return false;
       }
     },
-    [],
+    [said],
   );
 
   return { ...told, attempt };
