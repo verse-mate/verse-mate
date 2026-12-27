@@ -99,6 +99,7 @@ describe("a notice about a friend", () => {
       to: anas,
       title: "Hope",
       body: "Bruno joined you",
+      channelId: "friends-activity",
       data: {
         type: "friends_activity",
         subscriptionId: ana.run,

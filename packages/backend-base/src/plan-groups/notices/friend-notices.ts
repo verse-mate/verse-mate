@@ -10,6 +10,7 @@ import type { News } from "./notice-jobs";
 import { type Happening, noticeText } from "./notice-texts";
 
 const A_DAY_MS = 24 * 60 * 60 * 1000;
+const ANDROID_CHANNEL = "friends-activity";
 
 type Place = { group_id: string; person_id: string; happening: Happening };
 
@@ -66,6 +67,7 @@ export class FriendNotices {
           friend.hidden ? null : friend.firstName,
           place.happening,
         ),
+        channelId: ANDROID_CHANNEL,
         data: {
           type: "friends_activity",
           subscriptionId: device.subscription_id,
