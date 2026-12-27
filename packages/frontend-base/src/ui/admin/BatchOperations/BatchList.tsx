@@ -18,6 +18,7 @@ import { useTryAgain } from "../frame/useTryAgain";
 import styles from "./BatchOperations.module.css";
 import {
   costOf,
+  isOver,
   isParent,
   isRunning,
   labelOf,
@@ -30,6 +31,7 @@ import {
   BATCHES_KEY,
   type Batch,
   PAGE,
+  type Stopped,
   cancel,
   check,
   checkAll,
@@ -57,10 +59,29 @@ const Across = ({ children }: { children: ReactNode }) => (
   </tr>
 );
 
+const nowKey = ({ openai_batch_id }: Batch) => [
+  ...BATCHES_KEY,
+  "now",
+  openai_batch_id,
+];
+
+const isNow = ({ queryKey }: { queryKey: readonly unknown[] }) =>
+  queryKey[BATCHES_KEY.length] === "now";
+
+const ErrorFile = ({ label, batch }: { label: string; batch: Batch }) =>
+  batch.error_file_content ? (
+    <Field label={label} className={styles.errors}>
+      <textarea readOnly value={batch.error_file_content} />
+    </Field>
+  ) : null;
+
 const Details = ({ batch }: { batch: Batch }) => {
   const now = useQuery({
-    queryKey: [...BATCHES_KEY, "now", batch.openai_batch_id],
+    queryKey: nowKey(batch),
     queryFn: () => getNow(batch),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
   });
   return (
     <Across>
@@ -88,11 +109,7 @@ const Details = ({ batch }: { batch: Batch }) => {
           </dl>
         )}
       </Listing>
-      {batch.error_file_content ? (
-        <Field label="Error File Content" className={styles.errors}>
-          <textarea readOnly value={batch.error_file_content} />
-        </Field>
-      ) : null}
+      <ErrorFile label="Error File Content" batch={batch} />
     </Across>
   );
 };
@@ -128,7 +145,11 @@ const Inside = ({ batch, ...actions }: ActionsProps & { batch: Batch }) => {
   if (inside.data.length === 0)
     return isParent(batch) ? (
       <Across>
-        <p className={parts.note}>There is nothing inside this batch yet.</p>
+        <p className={parts.note}>
+          {isOver(batch)
+            ? "Nothing inside this batch started."
+            : "There is nothing inside this batch yet."}
+        </p>
       </Across>
     ) : null;
   return (
@@ -158,6 +179,7 @@ const Row = ({ batch, inside, ...actions }: RowProps) => {
   const summary = useQuery({
     queryKey: [...BATCHES_KEY, "summary", batch.id],
     queryFn: () => getSummary(batch),
+    refetchOnWindowFocus: false,
     enabled: parent && batch.status !== "failed",
   });
   const { busy, onCheck, onCancel } = actions;
@@ -225,11 +247,24 @@ const Row = ({ batch, inside, ...actions }: RowProps) => {
         </td>
       </tr>
       {open && !parent ? <Details batch={batch} /> : null}
+      {open && parent && batch.error_file_content ? (
+        <Across>
+          <ErrorFile label="Parts That Did Not Start" batch={batch} />
+        </Across>
+      ) : null}
       {open && (parent || mayHaveTranslations(batch)) ? (
         <Inside batch={batch} {...actions} />
       ) : null}
     </>
   );
+};
+
+const cancelledWords = ({ id }: Batch, { stopped, refused }: Stopped) => {
+  if (refused)
+    return `Batch ${id} was cancelled in part: ${stopped} inside it ${stopped === 1 ? "is" : "are"} being cancelled, and ${refused} would not stop. Monitor it, then cancel it again.`;
+  return stopped === 0
+    ? `Nothing inside batch ${id} was running, and nothing more will start.`
+    : `Batch ${id} is being cancelled.`;
 };
 
 const CancelQuestion = ({
@@ -263,17 +298,27 @@ export const BatchList = ({ attempt }: { attempt: Attempt }) => {
     queryKey: [...BATCHES_KEY, "list", limit],
     queryFn: () => getBatches(limit),
     placeholderData: keepPreviousData,
+    refetchOnWindowFocus: false,
   });
 
   const act = async (...what: Parameters<Attempt>) => {
     setBusy(true);
     await attempt(...what);
-    queryClient.invalidateQueries({ queryKey: BATCHES_KEY });
+    queryClient.invalidateQueries({
+      queryKey: BATCHES_KEY,
+      predicate: (query) => !isNow(query),
+    });
     setBusy(false);
   };
 
+  const look = async (batch: Batch) => {
+    const found = await check(batch);
+    if (!isParent(batch)) queryClient.setQueryData(nowKey(batch), found);
+    return found;
+  };
+
   const monitor = (batch: Batch) =>
-    act(() => check(batch), {
+    act(() => look(batch), {
       done: (found) =>
         `Batch ${batch.id}: ${wordsFor(found as Awaited<ReturnType<typeof check>>)}.`,
       failed: `Batch ${batch.id} could not be checked. Try again.`,
@@ -287,8 +332,13 @@ export const BatchList = ({ attempt }: { attempt: Attempt }) => {
 
   const stop = (batch: Batch) => {
     setAsking(null);
-    act(() => cancel(batch), {
-      done: `Batch ${batch.id} is being cancelled.`,
+    const stopIt = async () => {
+      const stopped = await cancel(batch);
+      if (!isParent(batch)) await look(batch).catch(() => null);
+      return stopped;
+    };
+    act(stopIt, {
+      done: (stopped) => cancelledWords(batch, stopped as Stopped),
       failed: refusedOr(
         `Batch ${batch.id} was not cancelled. Monitor it, then try again.`,
         `We couldn’t confirm that batch ${batch.id} was cancelled. Monitor it before you try again.`,

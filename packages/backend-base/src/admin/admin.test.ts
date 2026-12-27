@@ -19,6 +19,7 @@ import { BYLINE_SUMMARY_REQUIREMENT } from "../shared/byline-chunking";
 import { getTestClient } from "../shared/test-client";
 import { createTestUser } from "../shared/test-helpers";
 import Backend from "./admin.plugin";
+import { BatchOperationService } from "./services/batch-operations.service";
 
 describe("Admin Plugin", () => {
   let adminUser: Awaited<ReturnType<typeof createTestUser>>;
@@ -38,25 +39,63 @@ describe("Admin Plugin", () => {
   });
 
   describe("Topics", () => {
-    it("PUT /admin/topics/:id - an empty place in the order is kept empty", async () => {
+    it("PUT /admin/topics/:id - an empty place in the order and an empty description are kept empty", async () => {
       const topics = testClient.admin.topics as any;
       const headers = { authorization: `Bearer ${adminUser.accessToken}` };
       const topic = {
         name: `Order ${crypto.randomUUID()}`,
         category: "THEME",
+        description: "On order",
         sort_order: 4,
       };
       const created = await topics.post(topic, { headers });
       const { topic_id } = created.data.topic;
 
       const saved = await topics[topic_id].put(
-        { ...topic, sort_order: null },
+        { ...topic, description: null, sort_order: null },
         { headers },
       );
       await topics[topic_id].delete(null, { headers });
 
       expect(saved.error).toBeFalsy();
-      expect(saved.data.topic.sort_order).toBeNull();
+      expect(saved.data.topic).toMatchObject({
+        description: null,
+        sort_order: null,
+      });
+    });
+
+    it("POST /admin/topics/translate-explanations - asks for the languages, the types and the topic that were sent", async () => {
+      const translate = spyOn(
+        BatchOperationService.prototype,
+        "generateTopicExplanationTranslationBatch",
+      ).mockResolvedValue({ id: "one" } as never);
+      const topics = testClient.admin.topics as any;
+
+      const { data } = await topics["translate-explanations"].post(
+        {
+          model: "a-model",
+          target_language_code: "es-MX",
+          explanation_types: ["byline"],
+          skip_existing: true,
+          topic_id: "the-flood",
+        },
+        { headers: { authorization: `Bearer ${adminUser.accessToken}` } },
+      );
+      const [asked] = translate.mock.calls;
+      translate.mockRestore();
+
+      expect(data.batchId).toBe("one");
+      expect(asked).toEqual([
+        "a-model",
+        adminUser.userId,
+        "en-US",
+        "es-MX",
+        ["byline"],
+        true,
+        "medium",
+        undefined,
+        "the-flood",
+      ]);
     });
   });
 
@@ -642,6 +681,29 @@ describe("Admin Plugin", () => {
       );
 
       expect([another.status, template.status]).toEqual([409, 409]);
+    });
+
+    it("creates the prompt of a topic type that has none", async () => {
+      const { data, status } = await prompts().user.post(
+        {
+          template_name: "Discovery",
+          explanation_type: "topic-discovery",
+          prompt_template: "Find the topics.",
+        },
+        { headers: headers() },
+      );
+      const { data: kept } = await prompts().user.get({ headers: headers() });
+      await prompts()
+        .user({ id: String(data.id) })
+        .delete(null, { headers: headers() });
+
+      expect(status).toBe(200);
+      expect(
+        kept.find(({ id }: { id: number }) => id === data.id),
+      ).toMatchObject({
+        explanation_type: "topic-discovery",
+        status: "inactive",
+      });
     });
 
     it("tells which ones are the defaults, that nobody can change", async () => {

@@ -1,14 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { CATEGORIES, getTopicsByCategory } from "../Topics/topicsAdminApi";
 import { Check } from "../frame/Check";
+import { CodeField, languageOf } from "../frame/CodeField";
 import { NotLoaded } from "../frame/Listing";
 import { Options } from "../frame/Options";
 import parts from "../frame/parts.module.css";
 import { useTryAgain } from "../frame/useTryAgain";
 import { TYPES, TypeChoice } from "./TypeChoice";
-import { languageOf } from "./batches";
 import type { Chosen, TopicBatch } from "./batchesAdminApi";
-import { CodeField, useLanguages } from "./languages";
+import { useLanguages } from "./languages";
 import { Facts, PaidFor, Start } from "./questions";
 
 const KINDS = [

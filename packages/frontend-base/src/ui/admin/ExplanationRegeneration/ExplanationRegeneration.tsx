@@ -4,7 +4,7 @@ import { api } from "backend-api";
 import { type ChangeEvent, type FormEvent, useState } from "react";
 import { AdminButton } from "../frame/AdminButton";
 import { Field } from "../frame/Field";
-import { FollowedOutcome, useOutcome } from "../frame/Outcome";
+import { FollowedOutcome, refusedOr, useOutcome } from "../frame/Outcome";
 import { SectionPage } from "../frame/SectionPage";
 import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
@@ -60,7 +60,10 @@ export const ExplanationRegeneration = () => {
         failed: (error) =>
           (error as { status?: number }).status === 404
             ? `There is no ${what} in ${VERSIONS[version]} to replace.`
-            : "Nothing was asked for. Try again.",
+            : refusedOr(
+                "Nothing was asked for. Try again.",
+                `We couldn’t confirm that a new ${what} was asked for. Look at it in Explanations in a few minutes before you try again.`,
+              )(error),
       },
     );
     setAsking(false);

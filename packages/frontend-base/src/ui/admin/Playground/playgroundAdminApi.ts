@@ -11,6 +11,8 @@ export interface Trial {
   effort: string;
   send_chapter_context: boolean;
   max_output_tokens: number;
+  target_language_code?: string;
+  explanation_type?: string;
 }
 
 export interface Shown {

@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from "bun:test";
+import type { ReactNode } from "react";
 import {
   act,
   expectFocus,
@@ -15,6 +16,10 @@ const { Listing } = await import("./Listing");
 const { Outcome, useOutcome } = await import("./Outcome");
 const { Question } = await import("./Question");
 const { WideTable } = await import("./WideTable");
+const { useChange } = await import("./useChange");
+const { QueryClient, QueryClientProvider } = await import(
+  "@tanstack/react-query"
+);
 
 const announced = (role: "alert" | "status") =>
   screen
@@ -22,14 +27,22 @@ const announced = (role: "alert" | "status") =>
     .map((region) => region.textContent)
     .filter(Boolean);
 
+const Queries = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient()}>
+    {children}
+  </QueryClientProvider>
+);
+
 function Saving({ save }: { save: () => Promise<unknown> }) {
   const outcome = useOutcome();
+  const { saving, change } = useChange(outcome.attempt, ["description"]);
   return (
     <>
       <Outcome {...outcome} />
       <AdminButton
+        off={saving}
         onClick={() =>
-          outcome.attempt(save, {
+          change(save, {
             done: "The description was saved.",
             failed: "The description was not saved.",
           })
@@ -99,7 +112,7 @@ describe("what became of an action", () => {
     const save = mock(async (): Promise<unknown> => {
       throw new Error("Bearer token not in redis");
     });
-    render(<Saving save={save} />);
+    render(<Saving save={save} />, { wrapper: Queries });
 
     await press();
     expect(announced("alert")).toEqual(["The description was not saved."]);
@@ -122,19 +135,27 @@ describe("what became of an action", () => {
 
   it("takes an answer the API refused as a failure", async () => {
     newTab().open("/admin/feature-flags");
-    render(<Saving save={async () => ({ error: { status: 500 } })} />);
+    render(<Saving save={async () => ({ error: { status: 500 } })} />, {
+      wrapper: Queries,
+    });
 
     await press();
 
     expect(announced("alert")).toEqual(["The description was not saved."]);
   });
 
-  it("leaves the focus on the button", async () => {
+  it("leaves the focus on the button, which does nothing while it saves", async () => {
     newTab().open("/admin/feature-flags");
-    render(<Saving save={async () => {}} />);
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const save = mock(() => promise);
+    render(<Saving save={save} />, { wrapper: Queries });
 
     await press();
+    await press();
+    expect(save).toHaveBeenCalledTimes(1);
+    expectFocus(screen.getByRole("button", { name: "Save Description" }));
 
+    await act(async () => resolve());
     expectFocus(screen.getByRole("button", { name: "Save Description" }));
   });
 });
@@ -179,26 +200,6 @@ describe("a list", () => {
     rerender(people({}));
     expect(screen.getByText("Nobody has signed up yet.")).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-  it("asks again when told to", async () => {
-    newTab().open("/admin/users");
-    const again = mock(async () => {});
-    render(
-      <Listing
-        what="the people"
-        empty=""
-        items={undefined}
-        failed
-        onRetry={again}
-      >
-        {() => null}
-      </Listing>,
-    );
-
-    await userEvent.click(screen.getByRole("button", { name: "Try Again" }));
-
-    expect(again).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the focus on Try Again while it loads, then moves it to the list", async () => {

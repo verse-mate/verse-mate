@@ -195,6 +195,8 @@ const adminTopicPlugin = new Elysia().group("/topics", (app) =>
           success: true,
           parentBatchId: result.parentBatchId,
           childBatches: result.childBatches,
+          results: result.results,
+          cancelled: result.cancelled,
           totalRequests: result.totalRequests,
           message: "Complete topic translation batch created successfully",
         };

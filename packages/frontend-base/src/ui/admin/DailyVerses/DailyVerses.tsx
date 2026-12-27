@@ -22,6 +22,7 @@ import { calendarDay } from "../frame/dates";
 import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
 import { useChange } from "../frame/useChange";
+import { useWriting } from "../frame/useWriting";
 import {
   type DailyVerse,
   type DailyVerseInput,
@@ -128,9 +129,11 @@ interface VerseFormProps {
 }
 
 const VerseForm = ({ editing, attempt, onDone }: VerseFormProps) => {
-  const [written, setWritten] = useState(
-    editing ? writtenFrom(editing) : NEW_VERSE,
-  );
+  const {
+    written,
+    write: setWritten,
+    stillShows,
+  } = useWriting(editing ? writtenFrom(editing) : NEW_VERSE);
   const [endsBefore, setEndsBefore] = useState(false);
   const end = useRef<HTMLInputElement>(null);
   const { saving, change } = useChange(attempt, VERSES_KEY);
@@ -175,7 +178,7 @@ const VerseForm = ({ editing, attempt, onDone }: VerseFormProps) => {
               )(error),
       },
     );
-    if (!saved) return;
+    if (!saved || !stillShows(written)) return;
     setWritten(NEW_VERSE);
     onDone();
   };
@@ -220,7 +223,7 @@ const VerseForm = ({ editing, attempt, onDone }: VerseFormProps) => {
 };
 
 const TagForm = ({ taken, attempt }: { taken: string[]; attempt: Attempt }) => {
-  const [written, setWritten] = useState(NEW_TAG);
+  const { written, write, stillShows } = useWriting(NEW_TAG);
   const [wrong, setWrong] = useState<string | null>(null);
   const slug = useRef<HTMLInputElement>(null);
   const { saving, change } = useChange(attempt, TAGS_KEY);
@@ -230,7 +233,7 @@ const TagForm = ({ taken, attempt }: { taken: string[]; attempt: Attempt }) => {
     autoComplete: "off",
     value: written[name],
     onChange: ({ target }: ChangeEvent<HTMLInputElement>) => {
-      setWritten((before) => ({ ...before, [name]: target.value }));
+      write((before) => ({ ...before, [name]: target.value }));
       setWrong(null);
     },
   });
@@ -256,7 +259,7 @@ const TagForm = ({ taken, attempt }: { taken: string[]; attempt: Attempt }) => {
         unsure(`the tag ${tag.label} was added`),
       ),
     });
-    if (added) setWritten(NEW_TAG);
+    if (added && stillShows(written)) write(NEW_TAG);
   };
 
   return (

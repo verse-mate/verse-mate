@@ -194,7 +194,10 @@ const Actions = ({ place, words, attempt, onTried }: ActionsProps) => {
   const act = async ({ send, done, failed }: Action, where: Place) => {
     setAsking(null);
     setSaving(true);
-    await attempt(() => send(where), { done, failed });
+    await attempt(() => send(where), {
+      done: (count) => `${words}: ${done(count)}`,
+      failed: (error) => `${words}: ${failed(error)}`,
+    });
     setSaving(false);
     onTried();
   };

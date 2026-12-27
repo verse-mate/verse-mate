@@ -1,7 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { atom } from "nanostores";
 import { useState } from "react";
 import { bibleVersions } from "../../../utils/bible-versions";
 import { testaments } from "../../../utils/testaments";
+import { useStore } from "../../../utils/use-store";
 import { EFFORTS, MODELS, isWholeNumber } from "../Playground/setup";
 import { AdminButton } from "../frame/AdminButton";
 import { Check } from "../frame/Check";
@@ -10,6 +12,7 @@ import { Options } from "../frame/Options";
 import { type Attempt, refusedOr } from "../frame/Outcome";
 import { Part } from "../frame/Part";
 import parts from "../frame/parts.module.css";
+import { counted } from "../frame/words";
 import { ChapterChoice } from "./ChapterChoice";
 import { NO_TOPIC_BATCH, TopicQuestion } from "./TopicQuestion";
 import { TYPES, TypeChoice } from "./TypeChoice";
@@ -83,27 +86,48 @@ const ACTIONS = [
   { kind: "highlight", name: "Create Auto-Highlight Batch", needs: [] },
 ];
 
-const said = ([{ name, reason }]: Missed[]) => `${name}: “${reason}”`;
+const reasonsIn = (missed: Missed[]) => [
+  ...new Set(missed.map(({ reason }) => reason)),
+];
+
+const said = (missed: Missed[]) =>
+  reasonsIn(missed)
+    .map((reason) => {
+      const names = missed
+        .filter((one) => one.reason === reason)
+        .map(({ name }) => name);
+      return `${names.join(", ")}: “${reason}”`;
+    })
+    .join(" ");
 
 const created =
   (what: string) =>
-  ({ asked, missed }: Started) =>
-    missed.length
-      ? `${what} was created, but ${missed.length} of its ${asked} parts did not start. ${said(missed)}`
-      : `${what} was created.`;
+  ({ asked, missed, kept, cancelled }: Started) =>
+    [
+      cancelled
+        ? `${what} was cancelled while it was being created.`
+        : missed.length
+          ? `${what} was created, but ${missed.length} of its ${counted(asked, "part")} did not start. ${said(missed)}`
+          : `${what} was created.`,
+      kept
+        ? `${counted(kept, "part")} had nothing new to write and ${kept === 1 ? "was" : "were"} left out.`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" ");
 
-const notCreated = (what: string, inParts: boolean) => (error: unknown) => {
+const notCreated = (what: string) => (error: unknown) => {
   const { status } = error as { status?: number };
-  if (error instanceof NoneStarted)
-    return `${what} did not start: none of its ${error.missed.length} parts did. ${said(error.missed)}`;
-  if (error === NOTHING_TO_WRITE || (status === 404 && !inParts))
+  if (error instanceof NoneStarted) {
+    const [reason, ...others] = reasonsIn(error.missed);
+    return `${what} did not start, not even in part. ${others.length ? said(error.missed) : `“${reason}”`}`;
+  }
+  if (error === NOTHING_TO_WRITE || status === 404)
     return `${what} was not created. There is nothing new to write, or no text to start from.`;
   if (status === 409)
     return `${what} was not created. No prompt is active for it. Look at Prompts.`;
   return refusedOr(
-    inParts
-      ? `${what} was not created in full. Look at the list for what did start before you try again.`
-      : `${what} was not created. Try again.`,
+    `${what} was not created. Try again.`,
     `We couldn’t confirm that ${what.charAt(0).toLowerCase()}${what.slice(1)} was created. Look at the list in a few minutes before you try again: each batch is paid for.`,
   )(error);
 };
@@ -190,13 +214,15 @@ const Settings = ({ chosen, onChange }: SettingsProps) => (
   </>
 );
 
+export const creatingNow = atom<string | null>(null);
+
 export const NewBatch = ({ attempt }: { attempt: Attempt }) => {
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState(FIRST);
   const [languages, setLanguages] = useState(NO_LANGUAGES);
   const [topicBatch, setTopicBatch] = useState(NO_TOPIC_BATCH);
   const [asking, setAsking] = useState<string | null>(null);
-  const [creating, setCreating] = useState<string | null>(null);
+  const creating = useStore(creatingNow);
   const wholeBible = chosen.book === "";
   const has: Record<string, boolean> = {
     tokens: isWholeNumber(chosen.maxTokens),
@@ -209,15 +235,15 @@ export const NewBatch = ({ attempt }: { attempt: Attempt }) => {
     inParts = wholeBible,
   ) => {
     setAsking(null);
-    setCreating(
+    creatingNow.set(
       `${what} is being created.${inParts ? " This takes a few minutes." : ""}`,
     );
     await attempt(send, {
       done: created(what),
-      failed: notCreated(what, inParts),
+      failed: notCreated(what),
     });
     queryClient.invalidateQueries({ queryKey: BATCHES_KEY });
-    setCreating(null);
+    creatingNow.set(null);
   };
 
   const startTopics = (batch: TopicBatch) =>

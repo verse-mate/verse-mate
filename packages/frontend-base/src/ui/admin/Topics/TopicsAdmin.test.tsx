@@ -32,19 +32,25 @@ const BIRTH = {
 function aBackend() {
   const backend = {
     status: 200,
+    listFails: false,
+    hold: Promise.resolve(),
     answer: { success: true } as object,
     sent: [] as [string, unknown][],
   };
-  apiAnswers((path, init) => {
+  apiAnswers(async (path, init) => {
     const { method = "GET", body } = init ?? {};
     if (method === "GET")
       return /^\/admin\/topics\/?$/.test(path)
-        ? Response.json({ topics: [HOPE, BIRTH] })
+        ? Response.json(
+            { topics: [HOPE, BIRTH] },
+            { status: backend.listFails ? 500 : 200 },
+          )
         : undefined;
     backend.sent.push([
       `${method} ${path}`,
       body ? JSON.parse(String(body)) : null,
     ]);
+    await backend.hold;
     return Response.json(backend.answer, { status: backend.status });
   });
   return backend;
@@ -101,7 +107,7 @@ describe("Topics", () => {
 
   it("creates a topic, and keeps it written when it is refused", async () => {
     const backend = aBackend();
-    backend.status = 500;
+    backend.status = 400;
     await open();
     await userEvent.type(field("Name"), "The Flood");
 
@@ -120,7 +126,7 @@ describe("Topics", () => {
       "POST /admin/topics",
       {
         name: "The Flood",
-        description: "",
+        description: null,
         category: "EVENT",
         sort_order: null,
         is_active: true,
@@ -148,7 +154,7 @@ describe("Topics", () => {
 
   it("asks before it sorts a category, and says how many were sorted", async () => {
     const backend = aBackend();
-    backend.answer = { success: true, sortedCount: 1 };
+    backend.answer = { success: true, sortedCount: 1, total: 1 };
     await open();
 
     await press("Sort Events Chronologically");
@@ -160,11 +166,65 @@ describe("Topics", () => {
       ["POST /admin/topics/sort-chronologically", { category: "EVENT" }],
     ]);
 
+    backend.answer = { success: true, sortedCount: 2, total: 3 };
+    await press("Sort Themes Alphabetically");
+    await answer("Sort");
+    await waitFor(() =>
+      expect(told("status")).toEqual([
+        "The AI placed 2 of 3 themes. The others keep the number they had.",
+      ]),
+    );
+
     backend.answer = { success: true, message: "No topics found in category" };
     await press("Sort Parables Chronologically");
     await answer("Sort");
     await waitFor(() =>
       expect(told("status")).toEqual(["There are no active parables to sort."]),
     );
+  });
+
+  it("saves once, and leaves alone the topic that was opened meanwhile", async () => {
+    const backend = aBackend();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await open();
+    await press("Edit Hope");
+    backend.hold = promise;
+    await press("Save Topic");
+    await press("Save Topic");
+
+    await press("Edit The Birth of Jesus");
+    await userEvent.type(field("Description (optional)"), "In Bethlehem");
+    resolve();
+
+    await waitFor(() => expect(told("status")).toEqual(["Hope was saved."]));
+    screen.getByRole("heading", { name: "Edit The Birth of Jesus" });
+    expect(field("Description (optional)").value).toBe("In Bethlehem");
+    expect(backend.sent).toHaveLength(1);
+  });
+
+  it("says that a topic was not deleted, or not sorted, when it is refused", async () => {
+    aBackend().status = 409;
+    await open();
+
+    await press("Delete Hope");
+    await answer("Delete");
+    await waitFor(() =>
+      expect(told("alert")).toEqual(["Hope was not deleted. Try again."]),
+    );
+    screen.getByRole("button", { name: "Edit Hope" });
+
+    await press("Sort Events Chronologically");
+    await answer("Sort");
+    await waitFor(() =>
+      expect(told("alert")).toEqual(["Events were not sorted. Try again."]),
+    );
+  });
+
+  it("does not take topics that did not load for no topics", async () => {
+    aBackend().listFails = true;
+    openSection("/admin/topics", <TopicsAdmin />);
+
+    await screen.findByText("Could not load the topics.");
+    expect(screen.queryByText("No topics yet.")).toBeNull();
   });
 });

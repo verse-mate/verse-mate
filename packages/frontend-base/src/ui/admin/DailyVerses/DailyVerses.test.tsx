@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import {
   apiAnswers,
   expectFocus,
@@ -26,8 +26,13 @@ const aVerse = (id: string, more = {}) => ({
 });
 
 function aBackend() {
-  const backend = { status: 200, sent: [] as [string, unknown][] };
-  apiAnswers((path, init) => {
+  const backend = {
+    status: 200,
+    listFails: false,
+    hold: Promise.resolve(),
+    sent: [] as [string, unknown][],
+  };
+  apiAnswers(async (path, init) => {
     const { method = "GET", body } = init ?? {};
     const [address] = path.split("?");
     if (method !== "GET") {
@@ -35,6 +40,7 @@ function aBackend() {
         `${method} ${address}`,
         body ? JSON.parse(String(body)) : null,
       ]);
+      await backend.hold;
       return Response.json({ success: true }, { status: backend.status });
     }
     if (/daily-verses\/history/.test(address))
@@ -43,6 +49,8 @@ function aBackend() {
       });
     if (/daily-verse-tags/.test(address))
       return Response.json({ tags: [HOPE] });
+    if (/daily-verses/.test(address) && backend.listFails)
+      return Response.json({}, { status: 500 });
     if (/daily-verses/.test(address))
       return Response.json({
         items: [
@@ -78,6 +86,11 @@ const open = async () => {
   await screen.findByRole("button", { name: "Edit 45:8:28-30" });
   await screen.findByLabelText("Hope");
 };
+
+const { TZ } = process.env;
+afterEach(() => {
+  process.env.TZ = TZ ?? "UTC";
+});
 
 describe("Daily Verses", () => {
   it("adds a verse and starts over", async () => {
@@ -119,7 +132,11 @@ describe("Daily Verses", () => {
         400,
         "There is no 1:99:1 in the NASB 1995. Check the book, the chapter and the verses.",
       ],
-      [500, "1:99:1 was not added. Try again."],
+      [422, "1:99:1 was not added. Try again."],
+      [
+        500,
+        "We couldn’t confirm that 1:99:1 was added. Check it here before you try again.",
+      ],
     ] as const) {
       backend.status = status;
       await press("Add Verse");
@@ -218,12 +235,72 @@ describe("Daily Verses", () => {
     ]);
   });
 
-  it("shows the day each verse was picked for", async () => {
+  it("shows the day each verse was picked for, west of Greenwich too", async () => {
+    process.env.TZ = "America/Los_Angeles";
     aBackend();
     await open();
 
     expect(
       (await screen.findByText("December 25, 2026")).closest("tr")?.textContent,
     ).toBe("December 25, 202645:8:28-30");
+  });
+
+  it("saves once, and leaves alone the verse that was opened meanwhile", async () => {
+    const backend = aBackend();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await open();
+    await press("Edit 45:8:28-30");
+    backend.hold = promise;
+    await press("Save Verse");
+    await press("Save Verse");
+
+    await press("Edit 45:9:28-30");
+    await fill("Note (optional)", "On mercy");
+    resolve();
+
+    await waitFor(() =>
+      expect(told("status")).toEqual(["45:8:28-30 was saved."]),
+    );
+    screen.getByRole("heading", { name: "Edit 45:9:28-30" });
+    expect(field("Note (optional)").value).toBe("On mercy");
+    expect(backend.sent).toHaveLength(1);
+  });
+
+  it("keeps what is typed while a verse is added", async () => {
+    const backend = aBackend();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    await open();
+    backend.hold = promise;
+    await press("Add Verse");
+    await fill("Note (optional)", "For the next one");
+    resolve();
+
+    await waitFor(() => expect(told("status")).toEqual(["1:1:1 was added."]));
+    expect(field("Note (optional)").value).toBe("For the next one");
+  });
+
+  it("says that a verse is still in the rotation when that is refused", async () => {
+    aBackend().status = 404;
+    await open();
+    await press("Delete 45:8:28-30");
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Delete",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(told("alert")).toEqual([
+        "45:8:28-30 is still in the rotation. Try again.",
+      ]),
+    );
+  });
+
+  it("does not take verses that did not load for no verses", async () => {
+    aBackend().listFails = true;
+    openSection("/admin/daily-verses", <DailyVerses />);
+
+    await screen.findByText("Could not load the verses.");
+    expect(screen.queryByText("No verses yet.")).toBeNull();
   });
 });

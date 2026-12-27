@@ -63,7 +63,11 @@ describe("Regeneration", () => {
     await open();
 
     for (const [status, sentence] of [
-      [500, "Nothing was asked for. Try again."],
+      [400, "Nothing was asked for. Try again."],
+      [
+        502,
+        "We couldn’t confirm that a new Detailed for book 19, chapter 23 was asked for. Look at it in Explanations in a few minutes before you try again.",
+      ],
       [404, "There is no Detailed for book 19, chapter 23 in KJV to replace."],
     ] as const) {
       backend.status = status;

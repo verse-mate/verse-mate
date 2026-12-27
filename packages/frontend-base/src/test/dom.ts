@@ -10,15 +10,15 @@ export const { act, cleanup, render, screen, waitFor, within } = await import(
 );
 export const { userEvent } = await import("@testing-library/user-event");
 
-let wentTo: string | null = null;
+let wentTo: string[] = [];
 
 function goTo(address: string) {
-  wentTo = address;
+  wentTo.push(address);
 }
 
 function show(address: string) {
   const url = new URL(address, ADMIN_ORIGIN);
-  wentTo = null;
+  wentTo = [];
   Object.defineProperty(globalThis, "location", {
     configurable: true,
     value: {
@@ -42,6 +42,7 @@ function show(address: string) {
 export interface Tab {
   open: (address: string) => void;
   leftFor: () => string | null;
+  wentThrough: () => string[];
 }
 
 export function newTab(): Tab {
@@ -65,7 +66,8 @@ export function newTab(): Tab {
       });
       show(address);
     },
-    leftFor: () => wentTo,
+    leftFor: () => wentTo.at(-1) ?? null,
+    wentThrough: () => wentTo,
   };
 }
 

@@ -191,7 +191,7 @@ describe("Feature Flags", () => {
     for (const [status, sentence] of [
       [404, "No account has the email nobody@example.test."],
       [409, "More than one account has the email nobody@example.test."],
-      [500, "nobody@example.test was not pinned. Try again."],
+      [400, "nobody@example.test was not pinned. Try again."],
     ] as const) {
       backend.refuses[`PUT ${pins}`] = status;
       await userEvent.click(flag.getByRole("button", { name: "Pin On" }));
@@ -306,7 +306,7 @@ describe("Feature Flags", () => {
     "keeps the %s that was typed when saving fails",
     async (label, text, name) => {
       const backend = aBackend();
-      backend.refuses[`PUT ${FLAG}`] = 500;
+      backend.refuses[`PUT ${FLAG}`] = 400;
       open();
       const flag = await flagOf("reading-plans");
       const field = flag.getByLabelText(label) as HTMLInputElement;
@@ -326,8 +326,8 @@ describe("Feature Flags", () => {
   it("says what is still there when a deletion or an unpin is refused", async () => {
     const backend = aBackend(aFlag("old-one", { declared: false }));
     backend.pins["old-one"] = [aPin("dana")];
-    backend.refuses["DELETE /admin/features/old-one"] = 500;
-    backend.refuses["DELETE /admin/features/old-one/overrides/dana"] = 500;
+    backend.refuses["DELETE /admin/features/old-one"] = 400;
+    backend.refuses["DELETE /admin/features/old-one/overrides/dana"] = 400;
     open();
     const old = await flagOf("old-one");
 

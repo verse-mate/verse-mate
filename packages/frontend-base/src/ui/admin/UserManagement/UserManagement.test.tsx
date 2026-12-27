@@ -19,7 +19,7 @@ const aPerson = (firstName: string, lastName: string, is_admin = false) => ({
   createdAt: "2024-03-04T12:00:00.000Z",
 });
 
-const refused = (status = 500) =>
+const refused = (status = 400) =>
   Response.json({ code: "INTERNAL" }, { status });
 
 function aBackend() {
@@ -43,7 +43,7 @@ function aBackend() {
     const body = JSON.parse(String(init.body));
     backend.changes.push({ path, body });
     await backend.saves();
-    if (backend.changeFails === 500) return refused();
+    if (backend.changeFails === 400) return refused();
     backend.people = backend.people.map((one) =>
       path.includes(`/${one.id}/`) ? { ...one, ...body } : one,
     );
@@ -127,7 +127,7 @@ describe("Users", () => {
 
   it("says that nothing changed for a person when the change is refused", async () => {
     const backend = aBackend();
-    backend.changeFails = 500;
+    backend.changeFails = 400;
     open();
 
     await userEvent.click(await button("Make admin: Dana Whitfield"));

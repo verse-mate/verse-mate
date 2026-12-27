@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   apiAnswers,
+  cleanup,
   expectFocus,
   expectNone,
   screen,
@@ -17,7 +18,7 @@ const batch = (id: number, batch_type: string, more: object = {}) => ({
   batch_type,
   openai_batch_id: `batch_${id}`,
   status: "completed",
-  created_at: "2026-06-03T12:00:00.000Z",
+  created_at: "2025-06-03T12:00:00.000Z",
   actual_cost: 0.5,
   book_name: null,
   bible_version: "NASB1995",
@@ -260,7 +261,8 @@ describe("Batches: starting one", () => {
   for (const [status, words] of [
     [404, "There is nothing new to write, or no text to start from."],
     [409, "No prompt is active for it."],
-    [500, "was not created. Try again."],
+    [400, "was not created. Try again."],
+    [500, "We couldn’t confirm that the batch for all of Genesis was created."],
     [504, "We couldn’t confirm that the batch for all of Genesis was created."],
   ] as const)
     it(`does not call it created when the answer is ${status}`, async () => {
@@ -275,32 +277,78 @@ describe("Batches: starting one", () => {
       expectNone(screen.queryByText(/was created\.$/));
     });
 
-  for (const status of [404, 500])
-    it(`warns that part of the whole Bible may have started when it is refused with ${status}`, async () => {
-      const backend = aBackend();
-      backend.status = status;
-      await open();
-      await press("Rephrase All Explanations");
-      await answer("Rephrase");
-
-      await told("alert", "was not created in full. Look at the list");
-    });
-
-  it("says which parts did not start, and never calls it created when none did", async () => {
+  it("does not say that nothing started when the whole Bible got no answer", async () => {
     const backend = aBackend();
-    const missed = { success: false, bookName: "Job", error: "Too long" };
-    backend.answers["POST batch-explanations"] = {
-      results: [{ success: true }, missed],
+    backend.status = 500;
+    await open();
+    await press("Rephrase All Explanations");
+    await answer("Rephrase");
+
+    await told(
+      "alert",
+      "We couldn’t confirm that the batch that rephrases the whole Bible was created.",
+    );
+  });
+
+  it("names every part that did not start, by reason, and never calls it created when none did", async () => {
+    const backend = aBackend();
+    const missed = (name: string, error: string) => ({
+      success: false,
+      name,
+      error,
+    });
+    const kept = { ...missed("Jude", "Already written."), skipped: true };
+    const started = { success: true };
+    const create = async (results: object[], more = {}) => {
+      backend.answers["POST batch-explanations"] = { results, ...more };
+      await press("Create New Batch");
+      await answer("Create Batch");
     };
+    await open();
+
+    await create([
+      started,
+      missed("Job", "Too long"),
+      missed("Ruth", "No verses"),
+      missed("Joel", "Too long"),
+      kept,
+    ]);
+    await told(
+      "status",
+      "was created, but 3 of its 4 parts did not start. Job, Joel: “Too long” Ruth: “No verses” 1 part had nothing new to write and was left out.",
+    );
+
+    await create([missed("Job", "Too long"), missed("Joel", "Too long"), kept]);
+    await told(
+      "alert",
+      /The batch for the whole Bible did not start, not even in part\. “Too long”$/,
+    );
+
+    await create([kept, kept]);
+    await told("alert", "There is nothing new to write");
+
+    await create([started], { cancelled: true });
+    await told("status", "was cancelled while it was being created.");
+  });
+
+  it("is still being created, and tells how it went, for someone who left and came back", async () => {
+    const backend = aBackend();
+    const answered = held(backend);
     await open();
     await press("Create New Batch");
     await answer("Create Batch");
-    await told("status", "1 of its 2 parts did not start. Job: “Too long”");
+    cleanup();
+    await open();
 
-    backend.answers["POST batch-explanations"] = { results: [missed] };
-    await press("Create New Batch");
-    await answer("Create Batch");
-    await told("alert", "did not start: none of its 1 parts did.");
+    await told("status", "is being created.");
+    expect(isOff("Create New Batch")).toBe(true);
+    answered();
+    await told("status", /The batch for the whole Bible was created\./);
+    expect(isOff("Create New Batch")).toBe(false);
+
+    cleanup();
+    await open();
+    expectNone(screen.queryByText(/was created/));
   });
 
   it("shows the translations a regeneration makes again, and always replaces", async () => {
@@ -337,6 +385,70 @@ describe("Batches: starting one", () => {
 
       await dialog().findByText("Could not load the translations.");
       expectNone(dialog().queryByText(/Nothing here has been translated/));
+    });
+
+  for (const [action, answerWith, route, more] of [
+    [
+      "Regenerate Content",
+      "Regenerate",
+      "batch-explanations",
+      {
+        bibleVersion: "NASB1995",
+        explanationTypes: ALL_TYPES,
+        chapters: [2],
+        skipExisting: false,
+        maxOutputTokens: 50000,
+        batchType: "regenerate-book",
+      },
+    ],
+    [
+      "Translate All Explanations",
+      "Translate to Spanish",
+      "batch-translate",
+      {
+        source_language_code: "en-US",
+        target_language_code: "es",
+        explanationTypes: ALL_TYPES,
+        chapters: [2],
+        skipExisting: true,
+        maxOutputTokens: 50000,
+      },
+    ],
+    [
+      "Create Auto-Highlight Batch",
+      "Create Batch",
+      "batch-auto-highlights",
+      { skipExisting: false },
+    ],
+  ] as const)
+    it(`pays only for what was chosen: ${action}`, async () => {
+      const backend = aBackend();
+      backend.answers["POST batch-auto-highlights"] = { data: { id: "b" } };
+      backend.answers["POST batch-explanations/impact-preview"] = [];
+      await open();
+      await choose("Book", "Ruth (OT)");
+      await press("All of Ruth");
+      await tick("2");
+      await tick("Don’t replace existing explanations");
+      await press(action);
+      if (action.startsWith("Translate")) {
+        await waitFor(() => expect(field("From").value).toBe("en-US"));
+        await choose("To", "Spanish (Español)");
+      }
+      await answer(answerWith);
+
+      await told("status", "was created.");
+      const paid = backend.sent.filter(([asked]) => asked === `POST ${route}`);
+      expect(paid.map(([, body]) => body)).toEqual([
+        { type: "book", bookName: "Ruth", ...SETTINGS, ...more },
+      ]);
+      const previews = backend.sent.filter(([asked]) =>
+        asked.endsWith("impact-preview"),
+      );
+      if (action === "Regenerate Content")
+        expect(previews.map(([, body]) => body)).toEqual([
+          { bookName: "Ruth", chapters: [2], explanationTypes: ALL_TYPES },
+        ]);
     });
 
   it("rephrases the whole book even with chapters chosen, and says so", async () => {
@@ -541,7 +653,10 @@ describe("Batches: topics and highlights", () => {
     expect(isOff("Create Batch")).toBe(true);
     await userEvent.type(field("Target Language Code"), "pt-br");
     await answer("Create Batch");
-    await told("alert", "The topic batch was not created in full.");
+    await told(
+      "alert",
+      "We couldn’t confirm that the topic batch was created.",
+    );
 
     backend.status = 200;
     backend.answers["POST topics/translate-names"] = { batchId: "batch_3" };
@@ -572,7 +687,9 @@ describe("Batches: topics and highlights", () => {
 
   it("does not call a translation created when there was nothing to translate", async () => {
     const backend = aBackend();
-    backend.answers["POST topics/translate-all"] = { childBatches: [] };
+    backend.answers["POST topics/translate-all"] = {
+      results: [{ success: false, skipped: true, name: "Topic names" }],
+    };
     await open();
     await (await start())("Translate");
     await userEvent.type(field("Target Language Code"), "uk");
@@ -595,7 +712,9 @@ describe("Batches: topics and highlights", () => {
       "The auto-highlight batch for the whole Bible was created.",
     );
 
-    backend.answers["POST batch-auto-highlights"] = { data: { results: [] } };
+    backend.answers["POST batch-auto-highlights"] = {
+      data: { results: [{ success: false, skipped: true, name: "Job" }] },
+    };
     await press("Create Auto-Highlight Batch");
     await tick("Skip the books that already have auto-highlights");
     await answer("Create Batch");
@@ -644,7 +763,7 @@ describe("Batches: the list", () => {
       "translate-bible",
       "In Progress (10/66 completed)",
       "$1.2346",
-      "June 3",
+      "June 3, 2025",
     ]);
     expect((await cells(7)).slice(1, 5)).toEqual([
       "Job (NASB1995)",
@@ -748,10 +867,7 @@ describe("Batches: the list", () => {
     expect(backend.sent).toEqual([]);
     await answer("Cancel Batch");
     await told("status", "Batch 8 is being cancelled.");
-    expect(backend.sent.map(([route]) => route)).toEqual([
-      "DELETE batch/8",
-      "POST monitor-bible-batch/8",
-    ]);
+    expect(backend.sent.map(([route]) => route)).toEqual(["DELETE batch/8"]);
 
     backend.answers["DELETE batch/8"] = { success: false };
     backend.reads["/admin/batch-history"] = [batch(8, "bible")];
@@ -766,6 +882,86 @@ describe("Batches: the list", () => {
       ),
     );
     expectFocus(button("Monitor: batch 8, Entire Bible (NASB1995)"));
+  });
+
+  it("tells what stopped inside a batch from what refused to", async () => {
+    const backend = aBackend();
+    backend.reads["/admin/batch-history"] = [
+      batch(8, "bible", { status: "in_progress" }),
+    ];
+    const stop = async (stopped: number, refused: number) => {
+      backend.answers["DELETE batch/8"] = { success: true, stopped, refused };
+      await press("Cancel: batch 8, Entire Bible (NASB1995)");
+      await answer("Cancel Batch");
+    };
+    await open();
+    await rowOf(8);
+
+    await stop(1, 2);
+    await told(
+      "status",
+      "Batch 8 was cancelled in part: 1 inside it is being cancelled, and 2 would not stop.",
+    );
+    button("Cancel: batch 8, Entire Bible (NASB1995)");
+    await stop(0, 0);
+    await told("status", "Nothing inside batch 8 was running");
+  });
+
+  it("does not say that it was not cancelled when no answer came", async () => {
+    const backend = aBackend();
+    backend.reads["/admin/batch-history"] = [
+      batch(7, "book", { status: "in_progress", book_name: "Job" }),
+    ];
+    backend.status = 502;
+    await open();
+    await rowOf(7);
+    await press("Cancel: batch 7, Job (NASB1995)");
+    await answer("Cancel Batch");
+
+    await told("alert", "We couldn’t confirm that batch 7 was cancelled.");
+  });
+
+  it("asks OpenAI once for each time someone looks", async () => {
+    const backend = aBackend();
+    backend.reads["/admin/batch-history"] = [
+      batch(7, "book", { status: "in_progress", book_name: "Job" }),
+    ];
+    backend.reads["/admin/batch/batch_7"] = running;
+    const looked = () =>
+      backend.asked.filter((path) => path === "/admin/batch/batch_7").length;
+    await open();
+    await rowOf(7);
+    await press("Details: batch 7, Job (NASB1995)");
+    await screen.findByText("2 of 4 done, 1 failed");
+    expect(looked()).toBe(1);
+
+    backend.reads["/admin/batch/batch_7"] = { ...running, completed: 3 };
+    await press("Monitor: batch 7, Job (NASB1995)");
+    await screen.findByText("3 of 4 done, 1 failed");
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() =>
+      expect(isOff("Monitor: batch 7, Job (NASB1995)")).toBe(false),
+    );
+
+    expect(looked()).toBe(2);
+  });
+
+  it("says which parts of the whole Bible did not start, after the page was left", async () => {
+    const backend = aBackend();
+    backend.reads["/admin/batch-history"] = [
+      batch(8, "bible", {
+        status: "failed",
+        error_file_content: "Job: Too long",
+      }),
+    ];
+    backend.reads["/admin/batch-children/8"] = [];
+    await open();
+    await rowOf(8);
+    await press("Details: batch 8, Entire Bible (NASB1995)");
+
+    expect(field("Parts That Did Not Start").value).toBe("Job: Too long");
+    await screen.findByText("Nothing inside this batch started.");
   });
 
   it("opens the batches inside a batch, each with its own actions", async () => {

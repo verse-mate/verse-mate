@@ -3,15 +3,17 @@ import styles from "./parts.module.css";
 export interface CheckProps {
   label: string;
   on: boolean;
+  off?: boolean;
   onChange: (on: boolean) => void;
 }
 
-export const Check = ({ label, on, onChange }: CheckProps) => (
+export const Check = ({ label, on, off, onChange }: CheckProps) => (
   <label className={styles.check}>
     <input
       type="checkbox"
       checked={on}
-      onChange={({ target }) => onChange(target.checked)}
+      aria-disabled={off || undefined}
+      onChange={({ target }) => off || onChange(target.checked)}
     />
     {label}
   </label>

@@ -191,7 +191,7 @@
   display: none;
 }
 
-.sessionEnded {
+.signInAgain {
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -202,17 +202,17 @@
   background: var(--admin-card);
 }
 
-.sessionEnded svg {
+.signInAgain svg {
   flex: none;
   margin-top: 2px;
 }
 
-.sessionEnded p {
+.signInAgain p {
   margin: 0;
   max-inline-size: none;
 }
 
-.sessionEnded a {
+.signInAgain a {
   display: inline-block;
   margin: -10px 0;
   padding: 10px 0;

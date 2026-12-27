@@ -11,7 +11,7 @@ const PARENTS = [
 
 const REMADE_IN_OTHER_LANGUAGES = ["book", "regenerate-book"];
 
-const RUNNING = ["validating", "in_progress", "finalizing"];
+const RUNNING = ["validating", "in_progress", "finalizing", "failed_to_cancel"];
 
 export const isParent = ({ batch_type }: Batch) => PARENTS.includes(batch_type);
 
@@ -19,6 +19,9 @@ export const mayHaveTranslations = ({ batch_type }: Batch) =>
   REMADE_IN_OTHER_LANGUAGES.includes(batch_type);
 
 export const isRunning = (status: string) => RUNNING.includes(status);
+
+export const isOver = ({ status }: Batch) =>
+  ["failed", "cancelled"].includes(status);
 
 export const labelOf = (status: string) => {
   const words = status.replaceAll("_", " ");
@@ -71,20 +74,6 @@ export const wordsFor = (found: Now | Summary | null) => {
   return "status_progress_text" in found
     ? found.status_progress_text
     : [labelOf(found.status), requestsOf(found)].filter(Boolean).join(", ");
-};
-
-export const languageOf = (written: string) => {
-  try {
-    const [code] = Intl.getCanonicalLocales(written.trim());
-    const names = new Intl.DisplayNames(["en"], {
-      type: "language",
-      fallback: "none",
-    });
-    const name = code && names.of(code);
-    return name ? { code, name } : null;
-  } catch {
-    return null;
-  }
 };
 
 export const inOrder = (chapters: number[]) =>

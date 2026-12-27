@@ -11,7 +11,7 @@ export interface Topic {
 
 export interface TopicInput {
   name: string;
-  description: string;
+  description: string | null;
   category: string;
   sort_order: number | null;
   is_active: boolean;
@@ -44,9 +44,14 @@ export const updateTopic = (id: string, topic: TopicInput) =>
 
 export const deleteTopic = (id: string) => topicsApi()[id].delete();
 
+export interface Sorted {
+  sortedCount?: number;
+  total?: number;
+}
+
 export const sortTopics = (
   category: string,
-): Promise<{ data: { sortedCount?: number }; error: unknown }> =>
+): Promise<{ data: Sorted; error: unknown }> =>
   topicsApi()["sort-chronologically"].post({ category });
 
 export interface TopicOfCategory {

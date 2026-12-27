@@ -370,7 +370,9 @@ html:has(.followed .message) {
   color: var(--admin-ink);
 }
 
-.switch:has([aria-disabled="true"]) {
+.check:has([aria-disabled="true"]),
+.switch:has([aria-disabled="true"]),
+.field select[aria-disabled="true"] {
   opacity: var(--admin-off);
 }
 

@@ -221,7 +221,7 @@ describe("Playground", () => {
     await press("Run");
     await screen.findByRole("heading", { name: "A result" });
 
-    backend.status = 500;
+    backend.status = 400;
     await press("Run");
     await waitFor(() =>
       expect(told("alert")).toEqual([
@@ -265,7 +265,13 @@ describe("Playground", () => {
     await answer("Save");
     await waitFor(() => expect(told("status")).toEqual(["system was saved."]));
     expect(backend.sent).toEqual([
-      ["PUT system/5", { prompt: "What to do for everyone." }],
+      [
+        "PUT system/5",
+        {
+          prompt: "What to do for everyone.",
+          started_from: "What to do for system.",
+        },
+      ],
     ]);
     expect(isOff("Save system")).toBe(true);
     expect(isOff("Reset system")).toBe(true);
@@ -292,7 +298,13 @@ describe("Playground", () => {
       ]),
     );
     expect(backend.sent).toEqual([
-      ["PUT user/8", { prompt_template: "In one line." }],
+      [
+        "PUT user/8",
+        {
+          prompt_template: "In one line.",
+          started_from: "Write the summary of {bookName}.",
+        },
+      ],
     ]);
     expect(field("User Prompt Text").value).toBe("In one line.");
     expect(isOff("Save Shorter")).toBe(false);
@@ -391,6 +403,8 @@ describe("Playground", () => {
       expect(field("Text").value).toBe("The Son is greater."),
     );
     await userEvent.type(field("Text"), " Amen.");
+    expect(isOff("Run")).toBe(true);
+    await userEvent.type(field("Translate to"), "pt-br");
     expectNone(screen.queryByRole("button", { name: /^Save summary/ }));
     expectNone(screen.queryByLabelText("Send Chapter Context"));
     await press("Run");
@@ -399,6 +413,8 @@ describe("Playground", () => {
       system_prompt: "What to do for translate.",
       user_prompt: "The Son is greater. Amen.",
       prompt_type: "translate",
+      target_language_code: "pt-BR",
+      explanation_type: "summary",
     });
 
     expect(
@@ -454,5 +470,66 @@ describe("Playground", () => {
     backend.system = [system(5, "system")];
     await press("Try Again");
     await screen.findByLabelText("System Prompt Name");
+  });
+
+  it("does not take for a change what the old page kept as it was", async () => {
+    localStorage.setItem(
+      KEPT_AT,
+      JSON.stringify({
+        selectedPromptType: "system",
+        selectedSystemPrompt: 5,
+        selectedUserPrompt: 8,
+        editableSystemPrompt: "What to do for system.\r\n",
+        editableUserPrompt: "Write the summary of {bookName}.",
+      }),
+    );
+    const backend = aBackend();
+    await open();
+    expect(isOff("Reset system")).toBe(true);
+
+    backend.system = [system(5, "system", { prompt: "New from Prompts." })];
+    await open();
+    expect(field("System Prompt Text").value).toBe("New from Prompts.");
+  });
+
+  it("does not open as a prompt the explanation the old page was translating", async () => {
+    localStorage.setItem(
+      KEPT_AT,
+      JSON.stringify({
+        selectedPromptType: "translate",
+        selectedSystemPrompt: 4,
+        selectedUserPrompt: 8,
+        editableSystemPrompt: "Translate it well.",
+        editableUserPrompt: "The Son is greater.",
+      }),
+    );
+    aBackend();
+    await open();
+    expect(field("System Prompt Text").value).toBe("Translate it well.");
+
+    await choose("System Prompt Name", "system");
+    expect(field("User Prompt Name").value).toBe("8");
+    expect(field("User Prompt Text").value).toBe(
+      "Write the summary of {bookName}.",
+    );
+  });
+
+  it("shows what a text changes now when someone else changed the prompt first", async () => {
+    const backend = aBackend();
+    await open();
+    await rewrite("System Prompt Text", "Mine.");
+    backend.status = 409;
+    backend.system = [system(5, "system", { prompt: "Theirs." })];
+    await press("Save system");
+    await answer("Save");
+
+    await waitFor(() =>
+      expect(told("alert")).toEqual([
+        "Someone else changed system after you opened it, so it was not saved. Your text is still here. Press Save again to see what it changes now.",
+      ]),
+    );
+    expect(field("System Prompt Text").value).toBe("Mine.");
+    await press("Save system");
+    expect(screen.getByRole("dialog").textContent).toContain("Theirs.");
   });
 });

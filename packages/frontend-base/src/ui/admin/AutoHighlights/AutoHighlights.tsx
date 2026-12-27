@@ -56,14 +56,16 @@ const Mark = ({ color }: { color: string }) => (
 interface RelevanceProps
   extends Omit<ComponentProps<"select">, "value" | "onChange"> {
   value: number;
+  off: boolean;
   onChange: (relevance: number) => void;
 }
 
-const Relevance = ({ value, onChange, ...props }: RelevanceProps) => (
+const Relevance = ({ value, off, onChange, ...props }: RelevanceProps) => (
   <select
     {...props}
     value={value}
-    onChange={({ target }) => onChange(Number(target.value))}
+    aria-disabled={off || undefined}
+    onChange={({ target }) => off || onChange(Number(target.value))}
   >
     {RELEVANCES.map((relevance, index) => (
       <option key={relevance} value={index + 1}>
@@ -75,14 +77,15 @@ const Relevance = ({ value, onChange, ...props }: RelevanceProps) => (
 
 const Themes = ({ attempt }: { attempt: Attempt }) => {
   const themes = useQuery({ queryKey: THEMES_KEY, queryFn: getThemes });
-  const { saving, change } = useChange<HighlightTheme[]>(attempt, THEMES_KEY);
+  const { saving, change } = useChange<HighlightTheme[]>(attempt, THEMES_KEY, {
+    andWhatFollows: true,
+  });
 
   const save = (
     { theme_id, name }: HighlightTheme,
     changes: ThemeChanges,
     done: string,
-  ) => {
-    if (saving) return;
+  ) =>
     change(
       () => updateTheme(theme_id, changes),
       { done, failed: nothingChanged(name) },
@@ -91,7 +94,6 @@ const Themes = ({ attempt }: { attempt: Attempt }) => {
           one.theme_id === theme_id ? { ...one, ...changes } : one,
         ),
     );
-  };
 
   return (
     <Part title="Highlight Themes">
@@ -134,6 +136,7 @@ const Themes = ({ attempt }: { attempt: Attempt }) => {
                     <div className={`${parts.field} ${styles.relevance}`}>
                       <Relevance
                         aria-label={`Default relevance of ${theme.name}`}
+                        off={saving}
                         value={theme.default_relevance_threshold}
                         onChange={(default_relevance_threshold) =>
                           save(
@@ -207,6 +210,7 @@ const DefaultSettings = ({ attempt }: { attempt: Attempt }) => {
               <Check
                 label="Enable Auto-Highlights by Default"
                 on={on}
+                off={saving}
                 onChange={setChosen}
               />
               <p className={parts.note}>
@@ -239,8 +243,7 @@ const ThemesOfUser = ({ user, attempt }: { user: User; attempt: Attempt }) => {
   const save = (
     { theme_id, theme_name }: ThemeOfUser,
     changes: ThemeOfUserChanges,
-  ) => {
-    if (saving) return;
+  ) =>
     change(
       () => updateThemeOfUser(user.id, theme_id, changes),
       {
@@ -252,7 +255,6 @@ const ThemesOfUser = ({ user, attempt }: { user: User; attempt: Attempt }) => {
           one.theme_id === theme_id ? { ...one, ...changes } : one,
         ),
     );
-  };
 
   return (
     <Listing
@@ -274,16 +276,19 @@ const ThemesOfUser = ({ user, attempt }: { user: User; attempt: Attempt }) => {
                 <Check
                   label="Enabled"
                   on={theme.is_enabled}
+                  off={saving}
                   onChange={(is_enabled) => save(theme, { is_enabled })}
                 />
                 <Check
                   label="Use Custom Relevance"
                   on={theme.admin_override}
+                  off={saving}
                   onChange={(admin_override) => save(theme, { admin_override })}
                 />
                 <Field label="Relevance">
                   <Relevance
                     disabled={!theme.is_enabled}
+                    off={saving}
                     value={
                       theme.admin_override
                         ? theme.relevance_threshold

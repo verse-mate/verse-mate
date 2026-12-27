@@ -69,8 +69,16 @@ export const createPrompt = ({ kind, name, type, text }: NewPrompt) =>
     ...written(kind, text),
   });
 
+const CHANGED_MEANWHILE = 409;
+
+export const changedMeanwhile = (error: unknown) =>
+  (error as { status?: number }).status === CHANGED_MEANWHILE;
+
 export const savePrompt = (prompt: Prompt, text: string) =>
-  oneOf(prompt).put(written(prompt.kind, text));
+  oneOf(prompt).put({
+    ...written(prompt.kind, text),
+    started_from: prompt.text,
+  });
 
 export const deletePrompt = (prompt: Prompt) => oneOf(prompt).delete();
 

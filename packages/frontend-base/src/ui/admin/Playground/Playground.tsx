@@ -8,11 +8,13 @@ import { testaments } from "../../../utils/testaments";
 import {
   PROMPTS_KEY,
   type Prompt,
+  changedMeanwhile,
   getPrompts,
   savePrompt,
 } from "../PromptManagement/promptsAdminApi";
 import { AdminButton } from "../frame/AdminButton";
 import { Check } from "../frame/Check";
+import { CodeField, languageOf } from "../frame/CodeField";
 import { Field } from "../frame/Field";
 import { Listing, LoadingRows, NotLoaded } from "../frame/Listing";
 import { Options } from "../frame/Options";
@@ -155,7 +157,9 @@ const TranslatedFields = ({
   const { trying, tryAgain } = useTryAgain(explanation.refetch);
   return (
     <Part title="Text to Translate">
-      <div className={parts.narrow}>{children}</div>
+      <div className={`${parts.numbers} ${parts.long} ${parts.narrow}`}>
+        {children}
+      </div>
       {explanation.isError || trying ? (
         <NotLoaded what={`the ${words}`} trying={trying} onRetry={tryAgain} />
       ) : null}
@@ -295,7 +299,7 @@ const Bench = ({
   prompts,
   attempt,
 }: { prompts: Prompt[]; attempt: Attempt }) => {
-  const [setup, setSetup] = useState(keptSetup);
+  const [setup, setSetup] = useState(() => keptSetup(prompts));
   const [asking, setAsking] = useState<[Prompt, Written] | null>(null);
   const [running, setRunning] = useState(false);
   const [ran, setRan] = useState<Ran | null>(null);
@@ -317,6 +321,7 @@ const Bench = ({
     !running &&
     template !== undefined &&
     userText.text.trim() !== "" &&
+    (!translates || languageOf(setup.translateTo) !== null) &&
     isWholeNumber(setup.maxOutputTokens);
 
   const alter = (more: Partial<Setup>) => setSetup({ ...setup, ...more });
@@ -332,10 +337,13 @@ const Bench = ({
       () => savePrompt(prompt, text),
       {
         done: `${prompt.name} was saved.`,
-        failed: refusedOr(
-          `${prompt.name} was not saved. Your text is still here. Try again.`,
-          `We couldn’t confirm that ${prompt.name} was saved. Check it in Prompts before you try again.`,
-        ),
+        failed: (error) =>
+          changedMeanwhile(error)
+            ? `Someone else changed ${prompt.name} after you opened it, so it was not saved. Your text is still here. Press Save again to see what it changes now.`
+            : refusedOr(
+                `${prompt.name} was not saved. Your text is still here. Try again.`,
+                `We couldn’t confirm that ${prompt.name} was saved. Check it in Prompts before you try again.`,
+              )(error),
       },
       (known) =>
         known.map((one) =>
@@ -401,6 +409,12 @@ const Bench = ({
             }))}
             value={String(template?.id)}
             onChange={(id) => chooseTemplate(Number(id))}
+          />
+          <CodeField
+            label="Translate to"
+            hint="A code, such as pt-BR."
+            code={setup.translateTo}
+            onChange={(translateTo) => alter({ translateTo })}
           />
         </TranslatedFields>
       ) : (
