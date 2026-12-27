@@ -96,8 +96,12 @@ const getUserPrompt = ({
 
 const LARGEST_FILE = 100 * 1024 * 1024;
 
-const wasRefused = (error: unknown) =>
-  error instanceof APIError && error.status !== undefined && error.status < 500;
+const sayRefused = (error: unknown): never => {
+  if (!(error instanceof APIError) || !error.status || error.status >= 500)
+    throw error;
+  console.error("[BATCH] OpenAI refused a batch:", error);
+  throw new ValidationError(`OpenAI refused it (${error.status}).`);
+};
 
 const AT_ONCE = 6;
 
@@ -459,18 +463,21 @@ export class BatchOperationService {
       throw new ValidationError(
         `Batch file size (${Math.round(buffer.length / (1024 * 1024))}MB) exceeds OpenAI's 100MB limit. Please reduce the number of requests in this batch.`,
       );
-    const file = await this.ai.filesCreate({
-      file: new File([new Uint8Array(buffer)], fileName),
-      purpose: "batch",
-    });
+    const file = await this.ai
+      .filesCreate({
+        file: new File([new Uint8Array(buffer)], fileName),
+        purpose: "batch",
+      })
+      .catch(sayRefused);
     const batch = await this.ai
       .batchesCreate({
         inputFileId: file.id,
         endpoint: "/v1/responses",
         completionWindow: "24h",
       })
+      .catch(sayRefused)
       .catch((error) => {
-        if (wasRefused(error)) throw error;
+        if (error instanceof ValidationError) throw error;
         console.error(`[BATCH] No answer for ${fileName}:`, error);
         throw new UnconfirmedStart();
       });

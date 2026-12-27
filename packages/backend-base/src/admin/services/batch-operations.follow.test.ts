@@ -300,7 +300,7 @@ describe("sending a batch to the provider", () => {
       discovering(
         answers(new APIError(400, undefined, "No such model", new Headers())),
       ),
-    ).rejects.toThrow("No such model");
+    ).rejects.toThrow("OpenAI refused it (400).");
   });
 
   it("stops at the provider a batch that could not be saved here, or names it", async () => {

@@ -210,6 +210,7 @@ describe("Topics", () => {
     backend.hold = promise;
     await press("Create Topic");
     await userEvent.type(field("Name"), " and Peace");
+    await userEvent.selectOptions(field("Category"), "Parable");
     resolve();
 
     await waitFor(() => expect(told("status")).toEqual(["Joy was created."]));
