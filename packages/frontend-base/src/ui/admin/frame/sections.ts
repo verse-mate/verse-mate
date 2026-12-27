@@ -9,6 +9,7 @@ import {
   type LucideIcon,
   MessageSquareText,
   RefreshCw,
+  ShieldAlert,
   Sun,
   Tags,
   Users,
@@ -23,7 +24,10 @@ export interface AdminSection {
 export const SECTION_GROUPS: { name: string; sections: AdminSection[] }[] = [
   {
     name: "Readers",
-    sections: [{ slug: "users", name: "Users", Icon: Users }],
+    sections: [
+      { slug: "moderation", name: "Moderation", Icon: ShieldAlert },
+      { slug: "users", name: "Users", Icon: Users },
+    ],
   },
   {
     name: "Content",
