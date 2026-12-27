@@ -1,541 +1,363 @@
 "use client";
-import { api } from "backend-api";
-import { useEffect, useState } from "react";
-import { Button } from "../../Button/Button";
-import { Table, type TableColumn } from "../../Table/Table";
-import styles from "./AutoHighlights.module.css";
 
-interface HighlightTheme {
-  theme_id: number;
-  name: string;
-  color: string;
-  description: string | null;
-  is_system: boolean;
-  priority: number;
-  is_active: boolean;
-  default_relevance_threshold: number;
-  created_at: Date;
-  updated_at: Date;
+import { useQuery } from "@tanstack/react-query";
+import { type ComponentProps, useState } from "react";
+import {
+  USERS_KEY,
+  type User,
+  getUsers,
+  nameOf,
+} from "../UserManagement/usersAdminApi";
+import { AdminButton } from "../frame/AdminButton";
+import { Check } from "../frame/Check";
+import { Field } from "../frame/Field";
+import { Listing } from "../frame/Listing";
+import {
+  type Attempt,
+  FollowedOutcome,
+  refusedOr,
+  useOutcome,
+} from "../frame/Outcome";
+import { Part } from "../frame/Part";
+import { SectionPage } from "../frame/SectionPage";
+import { WideTable } from "../frame/WideTable";
+import parts from "../frame/parts.module.css";
+import { nameOf as sectionName } from "../frame/sections";
+import { useChange } from "../frame/useChange";
+import styles from "./AutoHighlights.module.css";
+import {
+  type HighlightTheme,
+  type ThemeChanges,
+  type ThemeOfUser,
+  type ThemeOfUserChanges,
+  getDefaultEnabled,
+  getThemes,
+  getThemesOfUser,
+  saveDefaultEnabled,
+  updateTheme,
+  updateThemeOfUser,
+} from "./autoHighlightsAdminApi";
+
+const THEMES_KEY = ["admin-highlight-themes"];
+const DEFAULT_KEY = ["admin-auto-highlights-default"];
+
+const RELEVANCES = ["1, the most relevant", "2", "3", "4", "5, all of them"];
+
+const nothingChanged = (name: string) =>
+  refusedOr(
+    `Nothing changed for ${name}. Try again.`,
+    `We couldn’t confirm the change for ${name}. Check it here before you try again.`,
+  );
+
+const Mark = ({ color }: { color: string }) => (
+  <span className={styles.mark} data-mark={color} aria-hidden />
+);
+
+interface RelevanceProps
+  extends Omit<ComponentProps<"select">, "value" | "onChange"> {
+  value: number;
+  off: boolean;
+  onChange: (relevance: number) => void;
 }
 
-export const AutoHighlights = () => {
-  // Theme management state
-  const [themes, setThemes] = useState<HighlightTheme[]>([]);
-  const [loadingThemes, setLoadingThemes] = useState(true);
-  const [themesError, setThemesError] = useState<string | null>(null);
-  const [updatingTheme, setUpdatingTheme] = useState<number | null>(null);
-  const [createSuccess, setCreateSuccess] = useState<string | null>(null); // Kept for global settings update success message
+const Relevance = ({ value, off, onChange, ...props }: RelevanceProps) => (
+  <select
+    {...props}
+    value={value}
+    aria-disabled={off || undefined}
+    onChange={({ target }) => off || onChange(Number(target.value))}
+  >
+    {RELEVANCES.map((relevance, index) => (
+      <option key={relevance} value={index + 1}>
+        {relevance}
+      </option>
+    ))}
+  </select>
+);
 
-  // Global settings state
-  const [defaultEnabled, setDefaultEnabled] = useState<boolean>(false);
-  const [loadingSettings, setLoadingSettings] = useState(true);
-  const [settingsError, setSettingsError] = useState<string | null>(null);
-  const [updatingEnabled, setUpdatingEnabled] = useState(false);
-  const [tempEnabled, setTempEnabled] = useState<boolean>(false);
+const Themes = ({ attempt }: { attempt: Attempt }) => {
+  const themes = useQuery({ queryKey: THEMES_KEY, queryFn: getThemes });
+  const { saving, change } = useChange<HighlightTheme[]>(attempt, THEMES_KEY, {
+    andWhatFollows: true,
+  });
 
-  // User management state
-  const [users, setUsers] = useState<any[]>([]);
-  const [selectedUserId, setSelectedUserId] = useState<string>("");
-  const [userPreferences, setUserPreferences] = useState<any[]>([]);
-  const [loadingUsers, setLoadingUsers] = useState(false);
-  const [loadingUserPrefs, setLoadingUserPrefs] = useState(false);
-  const [userManagementError, setUserManagementError] = useState<string | null>(
-    null,
-  );
-  const [updatingUserPref, setUpdatingUserPref] = useState<number | null>(null);
-
-  // Fetch themes on mount
-  useEffect(() => {
-    fetchThemes();
-    fetchSettings();
-    fetchUsers();
-  }, []);
-
-  const fetchThemes = async () => {
-    try {
-      setLoadingThemes(true);
-      setThemesError(null);
-      const response = await api.admin["highlight-themes"].all.get();
-      if (response.data?.data) {
-        const themesWithDates = response.data.data.map((theme: any) => ({
-          ...theme,
-          created_at: new Date(theme.created_at),
-          updated_at: new Date(theme.updated_at),
-        }));
-        setThemes(themesWithDates);
-      }
-    } catch (error) {
-      setThemesError("Failed to load highlight themes");
-      console.error("Failed to fetch themes:", error);
-    } finally {
-      setLoadingThemes(false);
-    }
-  };
-
-  const fetchSettings = async () => {
-    try {
-      setLoadingSettings(true);
-      setSettingsError(null);
-
-      // Fetch enabled setting
-      const enabledResponse =
-        await api.admin["auto-highlight-settings"]["default-enabled"].get();
-      if (enabledResponse.data?.data?.default_enabled !== undefined) {
-        setDefaultEnabled(enabledResponse.data.data.default_enabled);
-        setTempEnabled(enabledResponse.data.data.default_enabled);
-      }
-    } catch (error) {
-      setSettingsError("Failed to load settings");
-      console.error("Failed to fetch settings:", error);
-    } finally {
-      setLoadingSettings(false);
-    }
-  };
-
-  const handleToggleTheme = async (themeId: number, currentStatus: boolean) => {
-    try {
-      setUpdatingTheme(themeId);
-      // @ts-expect-error - Dynamic path parameter
-      await api.admin["highlight-themes"][themeId].patch({
-        is_active: !currentStatus,
-      });
-
-      // Update local state
-      setThemes((prev) =>
-        prev.map((theme) =>
-          theme.theme_id === themeId
-            ? { ...theme, is_active: !currentStatus }
-            : theme,
+  const save = (
+    { theme_id, name }: HighlightTheme,
+    changes: ThemeChanges,
+    done: string,
+  ) =>
+    change(
+      () => updateTheme(theme_id, changes),
+      { done, failed: nothingChanged(name) },
+      (known) =>
+        known.map((one) =>
+          one.theme_id === theme_id ? { ...one, ...changes } : one,
         ),
-      );
-    } catch (error) {
-      setThemesError("Failed to update theme status");
-      console.error("Failed to toggle theme:", error);
-    } finally {
-      setUpdatingTheme(null);
-    }
-  };
-
-  const handleRelevanceChange = async (
-    themeId: number,
-    newRelevance: number,
-  ) => {
-    try {
-      // Optimistically update local state
-      setThemes((prev) =>
-        prev.map((theme) =>
-          theme.theme_id === themeId
-            ? { ...theme, default_relevance_threshold: newRelevance }
-            : theme,
-        ),
-      );
-
-      // @ts-expect-error - Dynamic path parameter
-      await api.admin["highlight-themes"][themeId].patch({
-        default_relevance_threshold: newRelevance,
-      });
-
-      setCreateSuccess("Theme default relevance updated successfully");
-      setTimeout(() => setCreateSuccess(null), 2000);
-    } catch (error) {
-      setThemesError("Failed to update theme relevance");
-      console.error("Failed to update relevance:", error);
-      // Revert on error
-      fetchThemes();
-    }
-  };
-
-  const handleUpdateEnabled = async () => {
-    try {
-      setUpdatingEnabled(true);
-      setSettingsError(null);
-      await api.admin["auto-highlight-settings"]["default-enabled"].patch({
-        default_enabled: tempEnabled,
-      });
-
-      setDefaultEnabled(tempEnabled);
-      setCreateSuccess("Default auto-highlights setting updated successfully");
-    } catch (error) {
-      setSettingsError("Failed to update enabled setting");
-      console.error("Failed to update enabled setting:", error);
-    } finally {
-      setUpdatingEnabled(false);
-    }
-  };
-
-  const fetchUsers = async () => {
-    try {
-      setLoadingUsers(true);
-      const response = await api.admin.users.get();
-      if (response.data) {
-        setUsers(response.data);
-      }
-    } catch (error) {
-      console.error("Failed to fetch users:", error);
-      setUserManagementError("Failed to load users");
-    } finally {
-      setLoadingUsers(false);
-    }
-  };
-
-  const fetchUserPreferences = async (userId: string) => {
-    try {
-      setLoadingUserPrefs(true);
-      setUserManagementError(null);
-      // @ts-expect-error - Dynamic path parameter
-      const response = await api.admin["user-theme-preferences"][userId].get();
-      if (response.data?.data) {
-        setUserPreferences(response.data.data);
-      }
-    } catch (error) {
-      console.error("Failed to fetch user preferences:", error);
-      setUserManagementError("Failed to load user preferences");
-    } finally {
-      setLoadingUserPrefs(false);
-    }
-  };
-
-  const handleUserSelect = (userId: string) => {
-    setSelectedUserId(userId);
-    if (userId) {
-      fetchUserPreferences(userId);
-    } else {
-      setUserPreferences([]);
-    }
-  };
-
-  const handleUserPrefUpdate = async (
-    themeId: number,
-    updates: {
-      relevance_threshold?: number;
-      admin_override?: boolean;
-      is_enabled?: boolean;
-    },
-  ) => {
-    if (!selectedUserId) return;
-
-    try {
-      setUpdatingUserPref(themeId);
-      setUserManagementError(null);
-
-      // @ts-expect-error - Dynamic path parameter
-      await api.admin["user-theme-preferences"][selectedUserId][themeId].patch(
-        updates,
-      );
-
-      // Update local state
-      setUserPreferences((prev) =>
-        prev.map((pref) =>
-          pref.theme_id === themeId ? { ...pref, ...updates } : pref,
-        ),
-      );
-
-      setCreateSuccess("User preference updated successfully");
-      setTimeout(() => setCreateSuccess(null), 2000);
-    } catch (error) {
-      console.error("Failed to update user preference:", error);
-      setUserManagementError("Failed to update user preference");
-    } finally {
-      setUpdatingUserPref(null);
-    }
-  };
-
-  const themeColumns: TableColumn<HighlightTheme & { id: string }>[] = [
-    {
-      title: "Name",
-      property: "name",
-      className: styles.nameColumn,
-      render: (theme) => (
-        <div className={styles.themeNameCell}>
-          <span
-            className={styles.colorBadge}
-            style={{
-              backgroundColor:
-                theme.color === "yellow"
-                  ? "#fef08a"
-                  : theme.color === "blue"
-                    ? "#bfdbfe"
-                    : theme.color === "green"
-                      ? "#bbf7d0"
-                      : theme.color === "orange"
-                        ? "#fed7aa"
-                        : theme.color === "pink"
-                          ? "#fbcfe8"
-                          : "#e9d5ff",
-            }}
-          />
-          <span>{theme.name}</span>
-        </div>
-      ),
-    },
-    {
-      title: "Description",
-      property: "description",
-      className: styles.descriptionColumn,
-      render: (theme) => theme.description || "-",
-    },
-    {
-      title: "Priority",
-      property: "priority",
-      className: styles.priorityColumn,
-    },
-    {
-      title: "Status",
-      property: "is_active",
-      className: styles.statusColumn,
-      render: (theme) => (
-        <span
-          className={`${styles.statusBadge} ${theme.is_active ? styles.active : styles.inactive}`}
-        >
-          {theme.is_active ? "Active" : "Inactive"}
-        </span>
-      ),
-    },
-    {
-      title: "Default Relevance",
-      property: "default_relevance_threshold",
-      className: styles.relevanceColumn,
-      render: (theme) => (
-        <div className={styles.relevanceCell}>
-          <input
-            type="range"
-            min="1"
-            max="5"
-            value={theme.default_relevance_threshold}
-            onChange={(e) =>
-              handleRelevanceChange(theme.theme_id, Number(e.target.value))
-            }
-            className={styles.slider}
-            disabled={updatingTheme !== null}
-          />
-          <span className={styles.relevanceValue}>
-            {theme.default_relevance_threshold}
-          </span>
-        </div>
-      ),
-    },
-    {
-      title: "Actions",
-      property: "theme_id",
-      className: styles.actionsColumn,
-      render: (theme) => (
-        <Button
-          variant="outlined"
-          onClick={() => handleToggleTheme(theme.theme_id, theme.is_active)}
-          loading={updatingTheme === theme.theme_id}
-          disabled={updatingTheme !== null}
-        >
-          {theme.is_active ? "Deactivate" : "Activate"}
-        </Button>
-      ),
-    },
-  ];
+    );
 
   return (
-    <div className={styles.container}>
-      <div className={styles.header}>
-        <h2>Auto-Highlights Management</h2>
-      </div>
+    <Part title="Highlight Themes">
+      <p className={parts.note}>
+        Which themes people can use, and how relevant a verse has to be before
+        it is highlighted for someone who is not signed in.
+      </p>
+      <Listing
+        what="the themes"
+        empty="No themes yet."
+        items={themes.data}
+        failed={themes.isError}
+        onRetry={themes.refetch}
+      >
+        {(all) => (
+          <WideTable>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Description</th>
+                <th scope="col">Priority</th>
+                <th scope="col">Status</th>
+                <th scope="col">Default Relevance</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {all.map((theme) => (
+                <tr key={theme.theme_id}>
+                  <td>
+                    <span className={styles.name}>
+                      <Mark color={theme.color} />
+                      {theme.name}
+                    </span>
+                  </td>
+                  <td>{theme.description}</td>
+                  <td className={parts.number}>{theme.priority}</td>
+                  <td>{theme.is_active ? "Active" : "Inactive"}</td>
+                  <td>
+                    <div className={`${parts.field} ${styles.relevance}`}>
+                      <Relevance
+                        aria-label={`Default relevance of ${theme.name}`}
+                        off={saving}
+                        value={theme.default_relevance_threshold}
+                        onChange={(default_relevance_threshold) =>
+                          save(
+                            theme,
+                            { default_relevance_threshold },
+                            `The default relevance of ${theme.name} is now ${default_relevance_threshold}.`,
+                          )
+                        }
+                      />
+                    </div>
+                  </td>
+                  <td>
+                    <AdminButton
+                      kind="link"
+                      off={saving}
+                      aria-label={`${theme.is_active ? "Deactivate" : "Activate"} ${theme.name}`}
+                      onClick={() =>
+                        save(
+                          theme,
+                          { is_active: !theme.is_active },
+                          `${theme.name} is ${theme.is_active ? "no longer" : "now"} active.`,
+                        )
+                      }
+                    >
+                      {theme.is_active ? "Deactivate" : "Activate"}
+                    </AdminButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </WideTable>
+        )}
+      </Listing>
+    </Part>
+  );
+};
 
-      {/* Theme Management Section */}
-      <section className={styles.section}>
-        <h3 className={styles.sectionTitle}>Highlight Themes</h3>
-        <p className={styles.sectionDescription}>
-          Manage which highlight themes are active, available to users, and set
-          the default relevance threshold for each theme (for logged-out users)
-        </p>
+const DefaultSettings = ({ attempt }: { attempt: Attempt }) => {
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const enabled = useQuery({
+    queryKey: DEFAULT_KEY,
+    queryFn: getDefaultEnabled,
+  });
+  const { saving, change } = useChange<boolean>(attempt, DEFAULT_KEY);
 
-        {themesError && <div className={styles.error}>{themesError}</div>}
+  const save = async (on: boolean) => {
+    const saved = await change(
+      () => saveDefaultEnabled(on),
+      {
+        done: `Auto-highlights are now ${on ? "on" : "off"} by default.`,
+        failed: nothingChanged("the default"),
+      },
+      () => on,
+    );
+    if (saved) setChosen(null);
+  };
 
-        <div className={styles.tableContainer}>
-          <Table
-            columns={themeColumns}
-            data={themes.map((t) => ({ ...t, id: t.theme_id.toString() }))}
-            isLoading={loadingThemes}
-            zebra
-          />
-        </div>
-      </section>
-
-      {/* Global Settings Section */}
-      <section className={styles.section}>
-        <h3 className={styles.sectionTitle}>Default Settings</h3>
-        <p className={styles.sectionDescription}>
-          Configure default auto-highlights behavior for logged-out users and
-          new users
-        </p>
-
-        {settingsError && <div className={styles.error}>{settingsError}</div>}
-        {createSuccess && <div className={styles.success}>{createSuccess}</div>}
-
-        <div className={styles.settingsCard}>
-          <div className={styles.settingRow}>
-            <div className={styles.settingInfo}>
-              <label className={styles.settingLabel}>
-                Enable Auto-Highlights by Default
-              </label>
-              <p className={styles.settingDescription}>
-                When enabled, auto-highlights will be shown by default for
-                logged-out users and new users. Users can toggle this in their
-                settings.
-              </p>
-            </div>
-            <div className={styles.settingControl}>
-              <input
-                type="checkbox"
-                checked={tempEnabled}
-                onChange={(e) => setTempEnabled(e.target.checked)}
-                disabled={loadingSettings}
-                className={styles.checkbox}
+  return (
+    <Part title="Default Settings">
+      <Listing
+        what="the default"
+        empty=""
+        items={enabled.data === undefined ? undefined : [enabled.data]}
+        failed={enabled.isError}
+        onRetry={enabled.refetch}
+      >
+        {([known]) => {
+          const on = chosen ?? known;
+          return (
+            <div className={parts.form}>
+              <Check
+                label="Enable Auto-Highlights by Default"
+                on={on}
+                off={saving}
+                onChange={setChosen}
               />
-              <Button
-                variant="contained"
-                onClick={handleUpdateEnabled}
-                loading={updatingEnabled}
-                disabled={
-                  updatingEnabled ||
-                  loadingSettings ||
-                  tempEnabled === defaultEnabled
-                }
+              <p className={parts.note}>
+                For new people and for those who are not signed in. Each person
+                can change it in their settings.
+              </p>
+              <AdminButton
+                kind="main"
+                off={saving || on === known}
+                onClick={() => save(on)}
               >
                 Save
-              </Button>
+              </AdminButton>
             </div>
-          </div>
-        </div>
-      </section>
+          );
+        }}
+      </Listing>
+    </Part>
+  );
+};
 
-      {/* User Theme Management Section */}
-      <section className={styles.section}>
-        <h3 className={styles.sectionTitle}>User Theme Management</h3>
-        <p className={styles.sectionDescription}>
-          Manage theme preferences for specific users with custom relevance
-          thresholds
-        </p>
+const ThemesOfUser = ({ user, attempt }: { user: User; attempt: Attempt }) => {
+  const queryKey = [...THEMES_KEY, "of", user.id];
+  const themes = useQuery({
+    queryKey,
+    queryFn: () => getThemesOfUser(user.id),
+  });
+  const { saving, change } = useChange<ThemeOfUser[]>(attempt, queryKey);
 
-        {userManagementError && (
-          <div className={styles.error}>{userManagementError}</div>
-        )}
+  const save = (
+    { theme_id, theme_name }: ThemeOfUser,
+    changes: ThemeOfUserChanges,
+  ) =>
+    change(
+      () => updateThemeOfUser(user.id, theme_id, changes),
+      {
+        done: `${theme_name} was saved for ${user.email}.`,
+        failed: nothingChanged(`${theme_name} of ${user.email}`),
+      },
+      (known) =>
+        known.map((one) =>
+          one.theme_id === theme_id ? { ...one, ...changes } : one,
+        ),
+    );
 
-        <div className={styles.settingsCard}>
-          <div className={styles.formField}>
-            <label className={styles.label}>Select User</label>
-            <select
-              value={selectedUserId}
-              onChange={(e) => handleUserSelect(e.target.value)}
-              className={styles.userSelect}
-              disabled={loadingUsers}
-            >
-              <option value="">-- Select a user --</option>
-              {users.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.email} ({user.firstName} {user.lastName})
-                </option>
-              ))}
-            </select>
-          </div>
+  return (
+    <Listing
+      what="the themes of this person"
+      empty="No active themes."
+      items={themes.data}
+      failed={themes.isError}
+      onRetry={themes.refetch}
+    >
+      {(all) => (
+        <ul className={styles.themes}>
+          {all.map((theme) => (
+            <li key={theme.theme_id}>
+              <fieldset className={styles.theme}>
+                <legend className={styles.name}>
+                  <Mark color={theme.theme_color} />
+                  {theme.theme_name}
+                </legend>
+                <Check
+                  label="Enabled"
+                  on={theme.is_enabled}
+                  off={saving}
+                  onChange={(is_enabled) => save(theme, { is_enabled })}
+                />
+                <Check
+                  label="Use Custom Relevance"
+                  on={theme.admin_override}
+                  off={saving}
+                  onChange={(admin_override) => save(theme, { admin_override })}
+                />
+                <Field label="Relevance">
+                  <Relevance
+                    disabled={!theme.is_enabled}
+                    off={saving}
+                    value={
+                      theme.admin_override
+                        ? theme.relevance_threshold
+                        : theme.default_relevance_threshold
+                    }
+                    onChange={(relevance_threshold) =>
+                      save(theme, { relevance_threshold, admin_override: true })
+                    }
+                  />
+                </Field>
+              </fieldset>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Listing>
+  );
+};
 
-          {selectedUserId && (
-            <>
-              {loadingUserPrefs ? (
-                <p>Loading user preferences...</p>
-              ) : (
-                <div className={styles.userPrefsContainer}>
-                  {userPreferences.map((pref) => (
-                    <div key={pref.theme_id} className={styles.userPrefItem}>
-                      <div className={styles.userPrefHeader}>
-                        <span
-                          className={styles.colorBadge}
-                          style={{
-                            backgroundColor:
-                              pref.theme_color === "yellow"
-                                ? "#fef08a"
-                                : pref.theme_color === "blue"
-                                  ? "#bfdbfe"
-                                  : pref.theme_color === "green"
-                                    ? "#bbf7d0"
-                                    : pref.theme_color === "orange"
-                                      ? "#fed7aa"
-                                      : pref.theme_color === "pink"
-                                        ? "#fbcfe8"
-                                        : "#e9d5ff",
-                          }}
-                        />
-                        <strong>{pref.theme_name}</strong>
-                        <label className={styles.checkboxLabel}>
-                          <input
-                            type="checkbox"
-                            checked={pref.is_enabled}
-                            onChange={(e) =>
-                              handleUserPrefUpdate(pref.theme_id, {
-                                is_enabled: e.target.checked,
-                              })
-                            }
-                            disabled={updatingUserPref === pref.theme_id}
-                            className={styles.checkbox}
-                          />
-                          Enabled
-                        </label>
-                      </div>
+const UserThemes = ({ attempt }: { attempt: Attempt }) => {
+  const [chosen, setChosen] = useState("");
+  const users = useQuery({ queryKey: USERS_KEY, queryFn: getUsers });
 
-                      <div className={styles.userPrefControls}>
-                        <div className={styles.relevanceControl}>
-                          <label className={styles.label}>
-                            Relevance:{" "}
-                            {pref.admin_override
-                              ? pref.relevance_threshold
-                              : pref.default_relevance_threshold}
-                            {pref.admin_override ? " (Custom)" : " (Default)"}
-                          </label>
-                          <input
-                            type="range"
-                            min="1"
-                            max="5"
-                            value={pref.relevance_threshold}
-                            onChange={(e) =>
-                              handleUserPrefUpdate(pref.theme_id, {
-                                relevance_threshold: Number(e.target.value),
-                                admin_override: true,
-                              })
-                            }
-                            disabled={
-                              updatingUserPref === pref.theme_id ||
-                              !pref.is_enabled
-                            }
-                            className={styles.slider}
-                          />
-                          <div className={styles.relevanceLabels}>
-                            <span>1</span>
-                            <span>2</span>
-                            <span>3</span>
-                            <span>4</span>
-                            <span>5</span>
-                          </div>
-                        </div>
-
-                        <label className={styles.checkboxLabel}>
-                          <input
-                            type="checkbox"
-                            checked={pref.admin_override}
-                            onChange={(e) =>
-                              handleUserPrefUpdate(pref.theme_id, {
-                                admin_override: e.target.checked,
-                              })
-                            }
-                            disabled={updatingUserPref === pref.theme_id}
-                            className={styles.checkbox}
-                          />
-                          Use Custom Relevance
-                        </label>
-                      </div>
-                    </div>
+  return (
+    <Part title="User Theme Management">
+      <Listing
+        what="the people"
+        empty="Nobody has an account yet."
+        items={users.data}
+        failed={users.isError}
+        onRetry={users.refetch}
+      >
+        {(all) => {
+          const user = all.find(({ id }) => id === chosen);
+          return (
+            <div className={parts.narrow}>
+              <Field label="Select User">
+                <select
+                  value={chosen}
+                  onChange={({ target }) => setChosen(target.value)}
+                >
+                  <option value="">Nobody selected</option>
+                  {all.map((one) => (
+                    <option key={one.id} value={one.id}>
+                      {`${one.email} (${nameOf(one)})`}
+                    </option>
                   ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </section>
-    </div>
+                </select>
+              </Field>
+              {user ? (
+                <ThemesOfUser key={user.id} user={user} attempt={attempt} />
+              ) : null}
+            </div>
+          );
+        }}
+      </Listing>
+    </Part>
+  );
+};
+
+export const AutoHighlights = () => {
+  const { attempt, ...told } = useOutcome();
+
+  return (
+    <SectionPage title={sectionName("auto-highlights")}>
+      <FollowedOutcome {...told} />
+      <Themes attempt={attempt} />
+      <DefaultSettings attempt={attempt} />
+      <UserThemes attempt={attempt} />
+    </SectionPage>
   );
 };

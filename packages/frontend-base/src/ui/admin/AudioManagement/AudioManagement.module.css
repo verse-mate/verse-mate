@@ -1,0 +1,19 @@
+.filters {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  max-width: 25rem;
+  margin-bottom: 24px;
+}
+
+.filters > :not(button) {
+  width: 100%;
+}
+
+.details {
+  position: sticky;
+  left: 0;
+  width: min(100%, calc(100vw - 32px));
+  padding: 8px 0;
+}

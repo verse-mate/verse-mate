@@ -166,6 +166,9 @@ jobs:
       - name: Check font files are fonts
         run: bun scripts/check-font-files.ts
 
+      - name: Check the admin's colors come from its variables
+        run: bun scripts/check-admin-colors.ts
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
@@ -176,6 +179,11 @@ jobs:
       - name: Run type checking
         working-directory: ./apps/frontend-next
         run: bun run tsc
+
+      - name: Run the admin's tests
+        run: |
+          (cd packages/frontend-base && bun run test)
+          (cd apps/frontend-next && bun run test)
 
       - name: Build frontend
         working-directory: ./apps/frontend-next

@@ -268,13 +268,16 @@ export class OpenAiProvider implements AiProvider {
       expires_after: BATCH_FILE_EXPIRY,
     });
     try {
-      const batch = await this.client.batches.create({
-        input_file_id: file.id,
-        endpoint: "/v1/responses",
-        completion_window: "24h",
-        metadata,
-        output_expires_after: BATCH_FILE_EXPIRY,
-      });
+      const batch = await this.client.batches.create(
+        {
+          input_file_id: file.id,
+          endpoint: "/v1/responses",
+          completion_window: "24h",
+          metadata,
+          output_expires_after: BATCH_FILE_EXPIRY,
+        },
+        ONCE,
+      );
       return batch.id;
     } catch (error) {
       await this.client.files.delete(file.id).catch(() => undefined);
@@ -315,12 +318,15 @@ export class OpenAiProvider implements AiProvider {
   }
 
   async batchesCreate(opts: AiBatchCreateOptions): Promise<AiBatchResult> {
-    const batch = await this.client.batches.create({
-      input_file_id: opts.inputFileId,
-      endpoint: opts.endpoint,
-      completion_window: opts.completionWindow ?? "24h",
-      ...(opts.metadata && { metadata: opts.metadata }),
-    });
+    const batch = await this.client.batches.create(
+      {
+        input_file_id: opts.inputFileId,
+        endpoint: opts.endpoint,
+        completion_window: opts.completionWindow ?? "24h",
+        ...(opts.metadata && { metadata: opts.metadata }),
+      },
+      ONCE,
+    );
     return mapOpenAiBatch(batch);
   }
 
@@ -364,6 +370,8 @@ interface BatchRow {
   } | null;
   error?: { message?: string } | null;
 }
+
+const ONCE = { maxRetries: 0 };
 
 const BATCH_FILE_EXPIRY = {
   anchor: "created_at" as const,

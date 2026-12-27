@@ -168,12 +168,40 @@ const fetcher = async (
   return response;
 };
 
-export const authFetch = (url: string, init?: RequestInit) =>
-  fetcher(url, init);
+export type LostAccess = "session" | "staff";
+type AccessListener = (lost: LostAccess) => void;
+
+const STAFF_REFUSAL = "Admin access required";
+
+let accessListener: AccessListener | null = null;
+
+const wasRefusedAsStaff = async (response: Response) => {
+  if (response.status !== 403) return false;
+  const refusal = await response
+    .clone()
+    .json()
+    .catch(() => null);
+  return refusal?.message === STAFF_REFUSAL;
+};
+
+export const authFetch = async (url: string, init?: RequestInit) => {
+  const response = await fetcher(url, init);
+  if (response.status === 401) accessListener?.("session");
+  else if (accessListener && (await wasRefusedAsStaff(response)))
+    accessListener?.("staff");
+  return response;
+};
+
+export const whenAccessIsLost = (listener: AccessListener) => {
+  accessListener = listener;
+  return () => {
+    if (accessListener === listener) accessListener = null;
+  };
+};
 
 export const api = treaty<App>($env.get().apiUrl, {
   fetcher: fetcher as typeof fetch,
-  onResponse(response) {
+  async onResponse(response) {
     // Skip redirect for auth endpoints to avoid loops
     const url = response.url || "";
     const isAuthEndpoint =
@@ -183,8 +211,19 @@ export const api = treaty<App>($env.get().apiUrl, {
       url.includes("/auth/forgot-password") ||
       url.includes("/auth/sso/exchange");
 
-    // Only redirect to logout if refresh also failed (fetcher already tried refresh)
-    if (response.status === 401 && !getRefreshToken() && !isAuthEndpoint) {
+    if (accessListener && (await wasRefusedAsStaff(response))) {
+      accessListener?.("staff");
+      return;
+    }
+
+    if (response.status !== 401 || isAuthEndpoint) return;
+
+    if (accessListener) {
+      accessListener("session");
+      return;
+    }
+
+    if (!getRefreshToken()) {
       const currentPath =
         typeof window !== "undefined" ? window.location.pathname : "";
       if (currentPath !== "/logout") {

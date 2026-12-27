@@ -6,6 +6,10 @@ import {
   getSSOErrorMessage,
   startSSOSignIn,
 } from "frontend-base/src/auth/lib";
+import {
+  keptReturnAddress,
+  signInAddress,
+} from "frontend-base/src/auth/return-address";
 import { $env } from "frontend-envs";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -69,7 +73,10 @@ function ErrorDisplay({
           Try Again with Google
         </button>
 
-        <a href="/login" className={styles.backLink}>
+        <a
+          href={signInAddress(keptReturnAddress())}
+          className={styles.backLink}
+        >
           Back to Login
         </a>
       </div>

@@ -1,5 +1,6 @@
 import "frontend-base/styles/global.css";
-import { Notifications, QueryProvider } from "frontend-base/admin";
+import { QueryProvider } from "frontend-base/src/Main/Providers/useQueryProvider";
+import { Notifications } from "frontend-base/src/notification";
 import { $env, type Env, StoreInitializer } from "frontend-envs";
 import type { Metadata } from "next";
 

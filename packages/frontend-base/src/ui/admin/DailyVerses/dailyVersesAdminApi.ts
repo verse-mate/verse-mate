@@ -4,7 +4,6 @@ export interface DailyVerseTag {
   id: string;
   slug: string;
   label: string;
-  is_active: boolean;
 }
 
 export interface DailyVerse {
@@ -15,7 +14,7 @@ export interface DailyVerse {
   verse_end: number | null;
   note: string | null;
   is_active: boolean;
-  tags: { id: string; slug: string; label: string }[];
+  tags: DailyVerseTag[];
 }
 
 export interface DailyVerseHistoryRow {
@@ -38,57 +37,40 @@ export interface DailyVerseInput {
   tag_ids: string[];
 }
 
-// Eden Treaty accesses hyphenated route segments via bracket notation. Admin
-// endpoints are loosely typed (`as any`) to match the existing TopicsAdmin
-// pattern and avoid coupling to the generated App type's exact shape.
-const adminApi = () => api.admin as any;
+export interface DailyVersePool {
+  items: DailyVerse[];
+  total: number;
+}
 
-export const getDailyVerses = async (
-  activeOnly = false,
-): Promise<DailyVerse[]> => {
-  const response = await adminApi()["daily-verses"].get({
-    query: { active: activeOnly ? "true" : undefined, limit: "200" },
-  });
-  return response.data?.items ?? [];
+const versesApi = () => (api.admin as any)["daily-verses"];
+const tagsApi = () => (api.admin as any)["daily-verse-tags"];
+
+const read = async <T>(request: Promise<{ data: T; error: unknown }>) => {
+  const { data, error } = await request;
+  if (error) throw error;
+  return data;
 };
 
-export const createDailyVerse = async (
-  input: DailyVerseInput,
-): Promise<DailyVerse> => {
-  const response = await adminApi()["daily-verses"].post(input);
-  return response.data?.verse;
-};
+export const getDailyVerses = () =>
+  read<DailyVersePool>(versesApi().get({ query: { limit: "200" } }));
 
-export const updateDailyVerse = async (
-  id: string,
-  input: DailyVerseInput,
-): Promise<DailyVerse> => {
-  const response = await adminApi()["daily-verses"][id].put(input);
-  return response.data?.verse;
-};
+export const createDailyVerse = (input: DailyVerseInput) =>
+  versesApi().post(input);
 
-export const deleteDailyVerse = async (id: string): Promise<void> => {
-  await adminApi()["daily-verses"][id].delete();
-};
+export const updateDailyVerse = (id: string, input: DailyVerseInput) =>
+  versesApi()[id].put(input);
 
-export const getDailyVerseHistory = async (): Promise<
-  DailyVerseHistoryRow[]
-> => {
-  const response = await adminApi()["daily-verses"].history.get({
-    query: { limit: "50" },
-  });
-  return response.data?.history ?? [];
-};
+export const deleteDailyVerse = (id: string) => versesApi()[id].delete();
 
-export const getDailyVerseTags = async (): Promise<DailyVerseTag[]> => {
-  const response = await adminApi()["daily-verse-tags"].get();
-  return response.data?.tags ?? [];
-};
+export const getDailyVerseHistory = async () =>
+  (
+    await read<{ history: DailyVerseHistoryRow[] }>(
+      versesApi().history.get({ query: { limit: "50" } }),
+    )
+  ).history;
 
-export const createDailyVerseTag = async (input: {
-  slug: string;
-  label: string;
-}): Promise<DailyVerseTag> => {
-  const response = await adminApi()["daily-verse-tags"].post(input);
-  return response.data?.tag;
-};
+export const getDailyVerseTags = async () =>
+  (await read<{ tags: DailyVerseTag[] }>(tagsApi().get())).tags;
+
+export const createDailyVerseTag = (tag: Omit<DailyVerseTag, "id">) =>
+  tagsApi().post(tag);

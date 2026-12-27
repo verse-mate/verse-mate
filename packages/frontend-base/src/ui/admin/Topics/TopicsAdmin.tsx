@@ -1,485 +1,400 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { Button } from "../../Button/Button";
-import { Dialog } from "../../Dialog";
-import styles from "./TopicsAdmin.module.css";
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import { type ChangeEvent, type FormEvent, useRef, useState } from "react";
+import { AdminButton } from "../frame/AdminButton";
+import { AdminSwitch } from "../frame/AdminSwitch";
+import { Field } from "../frame/Field";
+import { Listing } from "../frame/Listing";
+import { Options } from "../frame/Options";
 import {
+  type Attempt,
+  FollowedOutcome,
+  refusedOr,
+  useOutcome,
+} from "../frame/Outcome";
+import { Part } from "../frame/Part";
+import { Question } from "../frame/Question";
+import { SectionPage } from "../frame/SectionPage";
+import { WideTable } from "../frame/WideTable";
+import { whileFocusStays } from "../frame/focus";
+import parts from "../frame/parts.module.css";
+import { nameOf } from "../frame/sections";
+import { useChange } from "../frame/useChange";
+import { useWriting } from "../frame/useWriting";
+import {
+  CATEGORIES,
+  type Sorted,
+  type Topic,
+  type TopicInput,
   createTopic,
   deleteTopic,
   getTopics,
-  sortTopicsChronologically,
+  sortTopics,
   updateTopic,
 } from "./topicsAdminApi";
 
-interface Topic {
-  topic_id: string;
-  name: string;
-  description: string;
-  category: string;
-  sort_order: number | undefined;
-  is_active: boolean;
+const TOPICS_KEY = ["admin-topics"];
+
+type Category = (typeof CATEGORIES)[number];
+
+const NEW_TOPIC = {
+  name: "",
+  description: "",
+  category: CATEGORIES[0].id,
+  order: "",
+  active: true,
+};
+
+type WrittenTopic = typeof NEW_TOPIC;
+
+const writtenFrom = (topic: Topic): WrittenTopic => ({
+  name: topic.name,
+  description: topic.description ?? "",
+  category: topic.category,
+  order: String(topic.sort_order ?? ""),
+  active: topic.is_active,
+});
+
+const inputFrom = (written: WrittenTopic): TopicInput => ({
+  name: written.name.trim(),
+  description: written.description.trim() || null,
+  category: written.category,
+  sort_order: written.order === "" ? null : Number(written.order),
+  is_active: written.active,
+});
+
+const unsure = (what: string) =>
+  `We couldn’t confirm that ${what}. Check it here before you try again.`;
+
+interface TopicFormProps {
+  editing: Topic | null;
+  attempt: Attempt;
+  onDone: () => void;
 }
 
-export const TopicsAdmin = () => {
-  const queryClient = useQueryClient();
-  const [isEditing, setIsEditing] = useState(false);
-  const [currentTopic, setCurrentTopic] = useState<Topic | null>(null);
-  const [formData, setFormData] = useState({
-    name: "",
-    description: "",
-    category: "EVENT",
-    sort_order: undefined as number | undefined,
-    is_active: true,
-  });
-
-  // State for confirmation dialogs
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
-  const [deleteTopicId, setDeleteTopicId] = useState<string | null>(null);
-  const [sortConfirmOpen, setSortConfirmOpen] = useState(false);
-  const [sortCategory, setSortCategory] = useState<string | null>(null);
-
-  // State for success/error messages
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
+const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
   const {
-    data: topics,
-    isLoading,
-    error,
-  } = useQuery({
-    queryKey: ["admin-topics"],
-    queryFn: getTopics,
+    written,
+    write: setWritten,
+    stillShows,
+  } = useWriting(editing ? writtenFrom(editing) : NEW_TOPIC);
+  const { saving, change } = useChange(attempt, TOPICS_KEY);
+  const creating = saving && !editing;
+  const ready = !saving && written.name.trim() !== "";
+
+  const write = (more: Partial<typeof written>) =>
+    creating || setWritten((before) => ({ ...before, ...more }));
+
+  const field = (name: "name" | "description" | "order") => ({
+    value: written[name],
+    readOnly: creating,
+    onChange: ({
+      target,
+    }: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      write({ [name]: target.value }),
   });
 
-  const createMutation = useMutation({
-    mutationFn: createTopic,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-topics"] });
-      resetForm();
-      setSuccessMessage("Topic created successfully!");
-      setTimeout(() => setSuccessMessage(null), 3000);
-    },
-    onError: (error: any) => {
-      setErrorMessage(`Error creating topic: ${error.message}`);
-      setTimeout(() => setErrorMessage(null), 5000);
-    },
-  });
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!ready) return;
+    const input = inputFrom(written);
+    const done = editing ? "saved" : "created";
+    const saved = await change(
+      () =>
+        editing ? updateTopic(editing.topic_id, input) : createTopic(input),
+      {
+        done: `${input.name} was ${done}.`,
+        failed: refusedOr(
+          `${input.name} was not ${done}. Try again.`,
+          unsure(`${input.name} was ${done}`),
+        ),
+      },
+    );
+    if (!saved || !stillShows(written)) return;
+    setWritten(NEW_TOPIC);
+    onDone();
+  };
 
-  const updateMutation = useMutation({
-    mutationFn: updateTopic,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-topics"] });
-      resetForm();
-      setSuccessMessage("Topic updated successfully!");
-      setTimeout(() => setSuccessMessage(null), 3000);
-    },
-    onError: (error: any) => {
-      setErrorMessage(`Error updating topic: ${error.message}`);
-      setTimeout(() => setErrorMessage(null), 5000);
-    },
-  });
+  return (
+    <form className={parts.form} onSubmit={save}>
+      <Field label="Name">
+        <input autoComplete="off" {...field("name")} />
+      </Field>
+      <Field label="Description (optional)">
+        <textarea rows={3} {...field("description")} />
+      </Field>
+      <Options
+        label="Category"
+        options={CATEGORIES.map(({ id, one }) => ({ key: id, value: one }))}
+        value={written.category}
+        off={creating}
+        onChange={(category) => write({ category })}
+      />
+      <Field label="Sort Order (optional)">
+        <input type="number" {...field("order")} />
+      </Field>
+      <AdminSwitch
+        label="Active"
+        effect="Readers see only the topics that are active."
+        on={written.active}
+        off={creating}
+        onChange={(active) => write({ active })}
+      />
+      <div className={parts.pair}>
+        <AdminButton type="submit" kind="main" off={!ready}>
+          {editing ? "Save Topic" : "Create Topic"}
+        </AdminButton>
+        {editing ? <AdminButton onClick={onDone}>Cancel</AdminButton> : null}
+      </div>
+    </form>
+  );
+};
 
-  const deleteMutation = useMutation({
-    mutationFn: deleteTopic,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["admin-topics"] });
-      setDeleteConfirmOpen(false);
-      setDeleteTopicId(null);
-      setSuccessMessage("Topic deleted successfully!");
-      setTimeout(() => setSuccessMessage(null), 3000);
-    },
-    onError: (error: any) => {
-      setDeleteConfirmOpen(false);
-      setDeleteTopicId(null);
-      setErrorMessage(`Error deleting topic: ${error.message}`);
-      setTimeout(() => setErrorMessage(null), 5000);
-    },
-  });
+const sortedWords = (many: string, { sortedCount = 0, total = 0 }: Sorted) => {
+  if (total === 0) return `There are no active ${many.toLowerCase()} to sort.`;
+  if (sortedCount === total) return `${many} were sorted, ${total} in all.`;
+  return `The AI placed ${sortedCount} of ${total} ${many.toLowerCase()}. The others keep the number they had.`;
+};
 
-  const sortChronologicallyMutation = useMutation({
-    mutationFn: sortTopicsChronologically,
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["admin-topics"] });
-      setSortConfirmOpen(false);
-      setSortCategory(null);
-      setSuccessMessage(
-        `Topics sorted chronologically successfully! ${data.sortedCount} topics reordered.`,
-      );
-      setTimeout(() => setSuccessMessage(null), 5000);
-    },
-    onError: (error: any) => {
-      setSortConfirmOpen(false);
-      setSortCategory(null);
-      setErrorMessage(`Error sorting topics: ${error.message}`);
-      setTimeout(() => setErrorMessage(null), 5000);
-    },
-  });
+const Sorting = ({ attempt }: { attempt: Attempt }) => {
+  const [asking, setAsking] = useState<Category | null>(null);
+  const [sorted, setSorted] = useState<Category | null>(null);
+  const { saving, change } = useChange(attempt, TOPICS_KEY);
 
-  const resetForm = () => {
-    setIsEditing(false);
-    setCurrentTopic(null);
-    setFormData({
-      name: "",
-      description: "",
-      category: "EVENT",
-      sort_order: undefined,
-      is_active: true,
+  const sort = (category: Category) => {
+    const { id, many } = category;
+    setAsking(null);
+    setSorted(category);
+    change(() => sortTopics(id), {
+      done: (result) =>
+        sortedWords(
+          many,
+          (result as Awaited<ReturnType<typeof sortTopics>>).data,
+        ),
+      failed: refusedOr(
+        `${many} were not sorted. Try again.`,
+        unsure(`the ${many.toLowerCase()} were sorted`),
+      ),
     });
   };
 
-  const handleCreate = () => {
-    const newTopic = {
-      name: formData.name,
-      description: formData.description,
-      category: formData.category,
-      sort_order: formData.sort_order,
-      is_active: formData.is_active,
-    };
-    createMutation.mutate(newTopic);
-  };
-
-  const handleUpdate = () => {
-    if (!currentTopic) return;
-
-    const updatedTopic = {
-      topic_id: currentTopic.topic_id,
-      name: formData.name,
-      description: formData.description,
-      category: formData.category,
-      sort_order: formData.sort_order,
-      is_active: formData.is_active,
-    };
-    updateMutation.mutate(updatedTopic);
-  };
-
-  const handleDeleteClick = (topicId: string) => {
-    setDeleteTopicId(topicId);
-    setDeleteConfirmOpen(true);
-  };
-
-  const handleDeleteConfirm = () => {
-    if (deleteTopicId) {
-      deleteMutation.mutate(deleteTopicId);
-    }
-  };
-
-  const handleSortClick = (category: string) => {
-    setSortCategory(category);
-    setSortConfirmOpen(true);
-  };
-
-  const handleSortConfirm = () => {
-    if (sortCategory) {
-      sortChronologicallyMutation.mutate({ category: sortCategory });
-    }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isEditing) {
-      handleUpdate();
-    } else {
-      handleCreate();
-    }
-  };
-
-  const handleEdit = (topic: Topic) => {
-    setCurrentTopic(topic);
-    setIsEditing(true);
-  };
-
-  const handleInputChange = (
-    e: React.ChangeEvent<
-      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-    >,
-  ) => {
-    const { name, value, type } = e.target;
-    const checked =
-      type === "checkbox" ? (e.target as HTMLInputElement).checked : undefined;
-
-    setFormData((prev) => ({
-      ...prev,
-      [name]:
-        type === "checkbox"
-          ? checked
-          : name === "sort_order" && value === ""
-            ? undefined
-            : name === "sort_order"
-              ? Number(value)
-              : value,
-    }));
-  };
-
-  if (isLoading) return <div>Loading topics...</div>;
-  if (error) return <div>Error loading topics: {(error as Error).message}</div>;
-
-  // Group topics by category for easier management
-  const topicsByCategory =
-    topics?.reduce(
-      (acc: Record<string, Topic[]>, topic) => {
-        if (!acc[topic.category]) {
-          acc[topic.category] = [];
-        }
-        acc[topic.category].push(topic);
-        return acc;
-      },
-      {} as Record<string, Topic[]>,
-    ) || {};
-
   return (
-    <div className={styles.container}>
-      <div className={styles.header}>
-        <h2>Topics Management</h2>
-      </div>
-
-      {/* Success/Error Messages */}
-      {successMessage && (
-        <div className={styles.successMessage}>{successMessage}</div>
-      )}
-      {errorMessage && (
-        <div className={styles.errorMessage}>{errorMessage}</div>
-      )}
-
-      <div className={styles.topicsForm}>
-        <h3>{isEditing ? "Edit Topic" : "Create New Topic"}</h3>
-        <form onSubmit={handleSubmit}>
-          <div className={styles.formGroup}>
-            <label htmlFor="name">Name:</label>
-            <input
-              type="text"
-              id="name"
-              name="name"
-              value={formData.name}
-              onChange={handleInputChange}
-              required
-            />
-          </div>
-
-          <div className={styles.formGroup}>
-            <label htmlFor="description">Description:</label>
-            <textarea
-              id="description"
-              name="description"
-              value={formData.description}
-              onChange={handleInputChange}
-              rows={3}
-            />
-          </div>
-
-          <div className={styles.formGroup}>
-            <label htmlFor="category">Category:</label>
-            <select
-              id="category"
-              name="category"
-              value={formData.category}
-              onChange={handleInputChange}
-            >
-              <option value="EVENT">Event</option>
-              <option value="PROPHECY">Prophecy</option>
-              <option value="PARABLE">Parable</option>
-            </select>
-          </div>
-
-          <div className={styles.formGroup}>
-            <label htmlFor="sort_order">Sort Order:</label>
-            <input
-              type="number"
-              id="sort_order"
-              name="sort_order"
-              value={formData.sort_order || ""}
-              onChange={handleInputChange}
-            />
-          </div>
-
-          <div className={styles.formGroup}>
-            <label>
-              <input
-                type="checkbox"
-                name="is_active"
-                checked={formData.is_active}
-                onChange={handleInputChange}
-              />
-              Active
-            </label>
-          </div>
-
-          <div className={styles.formActions}>
-            <Button
-              type="submit"
-              disabled={createMutation.isPending || updateMutation.isPending}
-            >
-              {isEditing ? "Update" : "Create"} Topic
-            </Button>
-            {isEditing && (
-              <Button type="button" onClick={resetForm} variant="outlined">
-                Cancel
-              </Button>
-            )}
-          </div>
-        </form>
-      </div>
-
-      <div className={styles.topicsList}>
-        <h3>Existing Topics</h3>
-
-        {/* Add sort buttons for each category */}
-        <div className={styles.categorySortActions}>
-          <h4>Sort by Chronological Order</h4>
-          <div>
-            <Button
-              type="button"
-              onClick={() => handleSortClick("EVENT")}
-              disabled={sortChronologicallyMutation.isPending}
-              variant="outlined"
-              className={styles.actionButton}
-            >
-              Sort Events Chronologically
-            </Button>
-            <Button
-              type="button"
-              onClick={() => handleSortClick("PROPHECY")}
-              disabled={sortChronologicallyMutation.isPending}
-              variant="outlined"
-              className={styles.actionButton}
-            >
-              Sort Prophecies Chronologically
-            </Button>
-            <Button
-              type="button"
-              onClick={() => handleSortClick("PARABLE")}
-              disabled={sortChronologicallyMutation.isPending}
-              variant="outlined"
-              className={styles.actionButton}
-            >
-              Sort Parables Chronologically
-            </Button>
-            <Button
-              type="button"
-              onClick={() => handleSortClick("THEME")}
-              disabled={sortChronologicallyMutation.isPending}
-              variant="outlined"
-              className={styles.actionButton}
-            >
-              Sort Themes Alphabetically
-            </Button>
-          </div>
-        </div>
-
-        {/* Display topics grouped by category */}
-        {Object.entries(topicsByCategory).map(([category, categoryTopics]) => (
-          <div key={category} className={styles.categorySection}>
-            <h4>{category} Topics</h4>
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Description</th>
-                  <th>Sort Order</th>
-                  <th>Active</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {categoryTopics.map((topic) => (
-                  <tr key={topic.topic_id}>
-                    <td>{topic.name}</td>
-                    <td>{topic.description}</td>
-                    <td>{topic.sort_order}</td>
-                    <td>{topic.is_active ? "Yes" : "No"}</td>
-                    <td>
-                      <Button
-                        type="button"
-                        onClick={() => handleEdit(topic)}
-                        variant="outlined"
-                        className={styles.smallButton}
-                      >
-                        Edit
-                      </Button>
-                      <Button
-                        type="button"
-                        onClick={() => handleDeleteClick(topic.topic_id)}
-                        variant="outlined"
-                        className={styles.smallButton}
-                      >
-                        Delete
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+    <>
+      <div className={parts.several}>
+        {CATEGORIES.map((category) => (
+          <AdminButton
+            key={category.id}
+            off={saving}
+            onClick={() => setAsking(category)}
+          >
+            {saving && sorted === category
+              ? `Sorting ${category.many}…`
+              : `Sort ${category.many} ${category.order}`}
+          </AdminButton>
         ))}
       </div>
+      {asking ? (
+        <Question
+          title={`Sort ${asking.many.toLowerCase()} ${asking.order.toLowerCase()}?`}
+          onClose={() => setAsking(null)}
+          answers={
+            <>
+              <AdminButton onClick={() => setAsking(null)}>Cancel</AdminButton>
+              <AdminButton kind="main" onClick={() => sort(asking)}>
+                Sort
+              </AdminButton>
+            </>
+          }
+        >
+          <p>
+            AI chooses the order, which takes a while, and the sort order of
+            each active one is written again.
+          </p>
+        </Question>
+      ) : null}
+    </>
+  );
+};
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog
-        open={deleteConfirmOpen}
-        onOpenChange={(open) => {
-          setDeleteConfirmOpen(open);
-          if (!open) setDeleteTopicId(null);
-        }}
-      >
-        <Dialog.Content>
-          <Dialog.Head>Confirm Delete</Dialog.Head>
-          <Dialog.Description>
-            Are you sure you want to delete this topic? This action cannot be
-            undone.
-          </Dialog.Description>
-          <Dialog.Footer>
-            <Button
-              onClick={() => {
-                setDeleteConfirmOpen(false);
-                setDeleteTopicId(null);
-              }}
-              variant="outlined"
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleDeleteConfirm}
-              disabled={deleteMutation.isPending}
-            >
-              {deleteMutation.isPending ? "Deleting..." : "Delete"}
-            </Button>
-          </Dialog.Footer>
-        </Dialog.Content>
-      </Dialog>
+interface TopicTableProps {
+  topics: Topic[];
+  saving: boolean;
+  onEdit: (topic: Topic) => void;
+  onDelete: (topic: Topic) => void;
+}
 
-      {/* Sort Confirmation Dialog */}
-      <Dialog
-        open={sortConfirmOpen}
-        onOpenChange={(open) => {
-          setSortConfirmOpen(open);
-          if (!open) setSortCategory(null);
-        }}
+const TopicTable = ({ topics, saving, onEdit, onDelete }: TopicTableProps) => (
+  <WideTable>
+    <thead>
+      <tr>
+        <th scope="col">Name</th>
+        <th scope="col">Description</th>
+        <th scope="col">Sort Order</th>
+        <th scope="col">Active</th>
+        <th scope="col">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {topics.map((topic) => (
+        <tr key={topic.topic_id}>
+          <td>{topic.name}</td>
+          <td>{topic.description}</td>
+          <td className={parts.number}>{topic.sort_order}</td>
+          <td>{topic.is_active ? "Yes" : "No"}</td>
+          <td>
+            <div className={parts.actions}>
+              <AdminButton
+                kind="link"
+                aria-label={`Edit ${topic.name}`}
+                onClick={() => onEdit(topic)}
+              >
+                Edit
+              </AdminButton>
+              <AdminButton
+                kind="link"
+                off={saving}
+                aria-label={`Delete ${topic.name}`}
+                onClick={() => onDelete(topic)}
+              >
+                Delete
+              </AdminButton>
+            </div>
+          </td>
+        </tr>
+      ))}
+    </tbody>
+  </WideTable>
+);
+
+const byCategory = (topics: Topic[]) => {
+  const groups = new Map<string, Topic[]>();
+  for (const topic of topics) {
+    const group = groups.get(topic.category);
+    if (group) group.push(topic);
+    else groups.set(topic.category, [topic]);
+  }
+  return [...groups];
+};
+
+interface TopicsProps {
+  attempt: Attempt;
+  onEdit: (topic: Topic) => void;
+  onDeleted: (topic: Topic) => void;
+}
+
+const Topics = ({ attempt, onEdit, onDeleted }: TopicsProps) => {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const fromHere = useRef(whileFocusStays());
+  const [leaving, setLeaving] = useState<Topic | null>(null);
+  const topics = useQuery({ queryKey: TOPICS_KEY, queryFn: getTopics });
+  const { saving, change } = useChange<Topic[]>(attempt, TOPICS_KEY);
+
+  const ask = (topic: Topic) => {
+    fromHere.current = whileFocusStays();
+    setLeaving(topic);
+  };
+
+  const remove = async (topic: Topic) => {
+    setLeaving(null);
+    const deleted = await change(
+      () => deleteTopic(topic.topic_id),
+      {
+        done: `${topic.name} was deleted.`,
+        failed: refusedOr(
+          `${topic.name} was not deleted. Try again.`,
+          unsure(`${topic.name} was deleted`),
+        ),
+      },
+      (known) => known.filter(({ topic_id }) => topic_id !== topic.topic_id),
+    );
+    if (!deleted) return;
+    onDeleted(topic);
+    fromHere.current(() => heading.current?.focus());
+  };
+
+  return (
+    <Part heading={heading} title="Existing Topics">
+      <Sorting attempt={attempt} />
+      <Listing
+        what="the topics"
+        empty="No topics yet."
+        items={topics.data}
+        failed={topics.isError}
+        onRetry={topics.refetch}
       >
-        <Dialog.Content>
-          <Dialog.Head>Confirm Sort</Dialog.Head>
-          <Dialog.Description>
-            {sortCategory
-              ? `Sort all ${sortCategory.toLowerCase()} topics chronologically?`
-              : "Sort topics chronologically?"}
-          </Dialog.Description>
-          <Dialog.Footer>
-            <Button
-              onClick={() => {
-                setSortConfirmOpen(false);
-                setSortCategory(null);
-              }}
-              variant="outlined"
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleSortConfirm}
-              disabled={sortChronologicallyMutation.isPending}
-            >
-              {sortChronologicallyMutation.isPending ? "Sorting..." : "Sort"}
-            </Button>
-          </Dialog.Footer>
-        </Dialog.Content>
-      </Dialog>
-    </div>
+        {(all) =>
+          byCategory(all).map(([category, group]) => (
+            <div key={category} className={parts.group}>
+              <h3>
+                {CATEGORIES.find(({ id }) => id === category)?.many ?? category}
+              </h3>
+              <TopicTable
+                topics={group}
+                saving={saving}
+                onEdit={onEdit}
+                onDelete={ask}
+              />
+            </div>
+          ))
+        }
+      </Listing>
+      {leaving ? (
+        <Question
+          title={`Delete ${leaving.name}?`}
+          onClose={() => setLeaving(null)}
+          answers={
+            <>
+              <AdminButton onClick={() => setLeaving(null)}>Cancel</AdminButton>
+              <AdminButton kind="danger" onClick={() => remove(leaving)}>
+                Delete
+              </AdminButton>
+            </>
+          }
+        >
+          <p>
+            Its explanations, references and translations go with it. This can’t
+            be undone.
+          </p>
+        </Question>
+      ) : null}
+    </Part>
+  );
+};
+
+export const TopicsAdmin = () => {
+  const { attempt, ...told } = useOutcome();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [editing, setEditing] = useState<Topic | null>(null);
+
+  const edit = (topic: Topic | null) => {
+    setEditing(topic);
+    heading.current?.focus();
+  };
+
+  return (
+    <SectionPage title={nameOf("topics")}>
+      <FollowedOutcome {...told} />
+      <Part
+        heading={heading}
+        title={editing ? `Edit ${editing.name}` : "Create New Topic"}
+      >
+        <div className={parts.narrow}>
+          <TopicForm
+            key={editing?.topic_id}
+            editing={editing}
+            attempt={attempt}
+            onDone={() => editing && edit(null)}
+          />
+        </div>
+      </Part>
+      <Topics
+        attempt={attempt}
+        onEdit={edit}
+        onDeleted={({ topic_id }) =>
+          setEditing((now) => (now?.topic_id === topic_id ? null : now))
+        }
+      />
+    </SectionPage>
   );
 };
