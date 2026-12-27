@@ -1,4 +1,5 @@
 import { eraseComments } from "../moderation/comments/erase-comments";
+import { holdPeople } from "../moderation/moderation.db";
 import { lockReader } from "../reading-plans/reader-lock";
 import type { Conn } from "../shared/shared.plugin";
 import { newInviteCode } from "./invite-code";
@@ -8,12 +9,15 @@ export async function eraseWords(
   trx: Conn,
   place: { group_id: string; author_id?: string },
 ) {
-  let words = trx
-    .selectFrom("comments")
-    .select("id")
-    .where("group_id", "=", place.group_id);
+  let words = trx.selectFrom("comments").where("group_id", "=", place.group_id);
   if (place.author_id) words = words.where("author_id", "=", place.author_id);
-  await eraseComments(trx, await words.orderBy("id").forUpdate().execute());
+  const writers = await words.select("author_id").distinct().execute();
+  if (writers.length === 0) return;
+  await holdPeople(trx, ...writers.map(({ author_id }) => author_id));
+  await eraseComments(
+    trx,
+    await words.select("id").orderBy("id").forUpdate().execute(),
+  );
 }
 
 export async function takeOut(

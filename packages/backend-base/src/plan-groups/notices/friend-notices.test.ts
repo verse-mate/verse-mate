@@ -343,7 +343,7 @@ describe("a notice about a friend", () => {
     expect(bodies()).toEqual(["Bruno read Day 1"]);
   });
 
-  it("reaches no phone of an account that signed out everywhere, until it asks again", async () => {
+  it("reaches no phone of an account that signed out everywhere", async () => {
     const { ana, others } = await together("Bruno");
     const [bruno] = others;
     await phoneOf(ana.reader);

@@ -56,22 +56,29 @@ const names = async (reader: Friend, group: string) =>
       host ? `${first_name} (host)` : first_name,
   );
 
+type InTransaction = (trx: ReturnType<typeof conn>) => Promise<unknown>;
+
+const theGroup =
+  (id: string): InTransaction =>
+  (trx) =>
+    trx
+      .selectFrom("plan_groups")
+      .select("id")
+      .where("id", "=", id)
+      .forUpdate()
+      .execute();
+
 const whileHeld = async <Answer>(
-  group: string,
+  hold: InTransaction,
   act: () => Promise<Answer>,
-  then: (trx: ReturnType<typeof conn>) => Promise<unknown> = async () => {},
+  then: InTransaction = async () => {},
 ) => {
   let answered = false;
   let acting: Promise<Answer> | undefined;
   await conn()
     .transaction()
     .execute(async (trx) => {
-      await trx
-        .selectFrom("plan_groups")
-        .select("id")
-        .where("id", "=", group)
-        .forUpdate()
-        .execute();
+      await hold(trx);
       acting = act().finally(() => {
         answered = true;
       });
@@ -300,7 +307,7 @@ describe("removing a person", () => {
     const [bruno] = others;
     await remove(ana.reader, group.id, bruno.reader);
     const answer = await whileHeld(
-      group.id,
+      theGroup(group.id),
       () => removalSeen(bruno.reader, group.id, true),
       (trx) =>
         trx.deleteFrom("plan_groups").where("id", "=", group.id).execute(),
@@ -340,6 +347,36 @@ describe("removing a person", () => {
     const run = await runOf(bruno.reader, bruno.run);
     expect(JSON.stringify(run)).not.toContain("block");
     expect(run.removed_from).toBe(group.id);
+  });
+
+  it("does not cross with staff stopping from commenting the person whose words go", async () => {
+    const { group, others } = await together("Bruno");
+    const [{ reader }] = others;
+    const [first, last] = [
+      await say(reader, group.id, "One"),
+      await say(reader, group.id, "Two"),
+    ].sort();
+    const own = (trx: ReturnType<typeof conn>, id: string) =>
+      trx
+        .updateTable("comments")
+        .set({ state: "unsent" })
+        .where("id", "=", id)
+        .execute();
+    const { status } = await whileHeld(
+      async (trx) => {
+        await trx
+          .selectFrom("user")
+          .select("id")
+          .where("id", "=", reader.id)
+          .forNoKeyUpdate()
+          .execute();
+        await own(trx, last);
+      },
+      () => leave(reader, group.id, true),
+      (trx) => own(trx, first),
+    );
+    expect(status).toBe(200);
+    expect(await commentsBy(reader.id)).toEqual([]);
   });
 
   it("does not cross with a comment that person is sending", async () => {
@@ -417,7 +454,7 @@ describe("deleting an account", () => {
     const { group, others } = await together("Bruno");
     const [bruno] = others;
     await leave(bruno.reader, group.id);
-    const { status } = await whileHeld(group.id, () =>
+    const { status } = await whileHeld(theGroup(group.id), () =>
       deleteAccount(bruno.reader),
     );
     expect(status).toBe(200);
