@@ -7,6 +7,14 @@ import {
 } from "../../common/errors";
 import { FEATURE_FLAGS } from "../../feature-flags/feature-flags.registry";
 import type { FeatureFlagsService } from "../../feature-flags/feature-flags.service";
+import type { Conn } from "../../moderation/moderation.db";
+import {
+  groupOfRun,
+  holdGroup,
+  moveDates,
+  peopleIn,
+} from "../../plan-groups/membership";
+import { GroupRefusal } from "../../plan-groups/plan-groups.errors";
 import type { db } from "../../shared/shared.plugin";
 import { passageLabel } from "../passage-label";
 import {
@@ -18,6 +26,7 @@ import {
   lastSevenDays,
   missedDays,
   scheduleStatus,
+  startsOn,
   streaks,
 } from "../plan-schedule";
 import {
@@ -234,22 +243,24 @@ export class ReadingPlansService {
     const { complete, byDay } = completedDays(required, ticks);
     const active = run.status === "active";
     const duration = plan.duration_days;
+    const dates = [run.start_date, today, duration] as const;
     const titles = new Map(days.map((day) => [day.day_number, day.title]));
     return {
       subscription_id: run.subscription_id,
       ...card(plan),
       status: active ? ("active" as const) : ("completed" as const),
       start_date: run.start_date,
+      starts_on: active ? startsOn(run.start_date, today) : null,
       end_date: dayDate(run.start_date, duration),
       today,
-      day_due: active ? dayDue(run.start_date, today, duration) : duration,
+      day_due: active ? dayDue(...dates) : duration,
       completed_days: complete.size,
       progress_percent: percent(complete.size, duration),
       schedule: active
-        ? scheduleStatus(run.start_date, today, duration, complete)
+        ? scheduleStatus(...dates, complete, run.counts_from_day)
         : null,
       missed_days: active
-        ? missedDays(run.start_date, today, duration, complete).map((day) => ({
+        ? missedDays(...dates, complete, run.counts_from_day).map((day) => ({
             day_number: day,
             date: dayDate(run.start_date, day),
             title: titles.get(day) ?? "",
@@ -291,13 +302,20 @@ export class ReadingPlansService {
         ...card(run),
         status: isActive ? ("active" as const) : ("completed" as const),
         start_date: run.start_date,
+        starts_on: isActive ? startsOn(run.start_date, today) : null,
         day_due: isActive
           ? dayDue(run.start_date, today, run.duration_days)
           : run.duration_days,
         completed_days: done,
         progress_percent: percent(done, run.duration_days),
         schedule: complete
-          ? scheduleStatus(run.start_date, today, run.duration_days, complete)
+          ? scheduleStatus(
+              run.start_date,
+              today,
+              run.duration_days,
+              complete,
+              run.counts_from_day,
+            )
           : null,
         last_read_at: run.last_read_at?.toISOString() ?? null,
         completed_at: run.completed_at?.toISOString() ?? null,
@@ -480,42 +498,71 @@ export class ReadingPlansService {
     });
   }
 
-  async catchUp(userId: string, subscriptionId: string, today: string) {
-    checkToday(today);
-    const run = await this.conn.transaction().execute(async (trx) => {
+  private async changeRun<Result>(
+    userId: string,
+    subscriptionId: string,
+    change: (trx: Conn, run: RunRow, groupId?: string) => Promise<Result>,
+  ): Promise<Result> {
+    const groupId = await groupOfRun(this.conn, subscriptionId);
+    const changed = await this.conn.transaction().execute(async (trx) => {
+      if (groupId) await holdGroup(trx, groupId);
       await this.repository.lockReader(userId, trx);
+      if ((await groupOfRun(trx, subscriptionId)) !== groupId) return null;
       const run = await this.ownRun(userId, subscriptionId, trx, true);
       this.refuseCompleted(run);
-      const plan = await this.repository.planById(run.plan_id);
-      const { complete } = completedDays(
-        await this.repository.requiredPositions(run.plan_id, trx),
-        await this.repository.ticks([subscriptionId], trx),
-      );
-      if (
-        missedDays(run.start_date, today, plan.duration_days, complete)
-          .length === 0
-      )
-        throw withCode(
-          new ConflictError("No day of this plan is missed"),
-          "NOTHING_MISSED",
-        );
-      const startDate = catchUpStartDate(today, complete);
-      await trx
-        .updateTable("user_reading_plans")
-        .set({ start_date: startDate })
-        .where("subscription_id", "=", subscriptionId)
-        .execute();
-      return { ...run, start_date: startDate };
+      return { result: await change(trx, run, groupId) };
     });
+    return changed
+      ? changed.result
+      : this.changeRun(userId, subscriptionId, change);
+  }
+
+  async catchUp(userId: string, subscriptionId: string, today: string) {
+    checkToday(today);
+    const run = await this.changeRun(
+      userId,
+      subscriptionId,
+      async (trx, run, groupId) => {
+        if (groupId && (await peopleIn(trx, groupId)) > 1)
+          throw new GroupRefusal("SHARED_DATES");
+        const plan = await this.repository.planById(run.plan_id);
+        const { complete } = completedDays(
+          await this.repository.requiredPositions(run.plan_id, trx),
+          await this.repository.ticks([subscriptionId], trx),
+        );
+        if (
+          missedDays(
+            run.start_date,
+            today,
+            plan.duration_days,
+            complete,
+            run.counts_from_day,
+          ).length === 0
+        )
+          throw withCode(
+            new ConflictError("No day of this plan is missed"),
+            "NOTHING_MISSED",
+          );
+        const startDate = catchUpStartDate(
+          today,
+          complete,
+          run.counts_from_day,
+        );
+        if (groupId) await moveDates(trx, groupId, startDate);
+        await trx
+          .updateTable("user_reading_plans")
+          .set({ start_date: startDate })
+          .where("subscription_id", "=", subscriptionId)
+          .execute();
+        return { ...run, start_date: startDate };
+      },
+    );
     return this.runDetail(run, today);
   }
 
   async stop(userId: string, subscriptionId: string, today: string) {
     checkToday(today);
-    await this.conn.transaction().execute(async (trx) => {
-      await this.repository.lockReader(userId, trx);
-      const run = await this.ownRun(userId, subscriptionId, trx, true);
-      this.refuseCompleted(run);
+    await this.changeRun(userId, subscriptionId, async (trx) => {
       await trx
         .deleteFrom("user_reading_plan_progress")
         .where("subscription_id", "=", subscriptionId)

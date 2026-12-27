@@ -100,6 +100,16 @@ export const isMember = async (conn: Conn, groupId: string, userId: string) =>
     .where("left_at", "is", null)
     .executeTakeFirst()) !== undefined;
 
+export const peopleIn = async (conn: Conn, groupId: string) =>
+  (await membershipsOf(conn, groupId)).filter(({ left_at }) => !left_at).length;
+
+export const moveDates = (trx: Conn, groupId: string, startDate: string) =>
+  trx
+    .updateTable("plan_groups")
+    .set({ start_date: startDate })
+    .where("id", "=", groupId)
+    .execute();
+
 export const groupOfRun = async (conn: Conn, subscriptionId: string) =>
   (
     await conn

@@ -8,7 +8,8 @@ type RefusalCode =
   | "NOT_THE_HOST"
   | "INVITE_UNAVAILABLE"
   | "GROUP_FULL"
-  | "IN_ANOTHER_GROUP";
+  | "IN_ANOTHER_GROUP"
+  | "SHARED_DATES";
 
 const REFUSALS: Record<RefusalCode, [number, string]> = {
   FEATURE_DISABLED: [
@@ -28,6 +29,7 @@ const REFUSALS: Record<RefusalCode, [number, string]> = {
     409,
     "You are reading this plan with other friends. Leave that group first",
   ],
+  SHARED_DATES: [409, "The dates of this plan belong to everyone reading it"],
 };
 
 export class GroupRefusal extends UnreportedError {

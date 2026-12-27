@@ -6,6 +6,7 @@ import {
   lastSevenDays,
   missedDays,
   scheduleStatus,
+  startsOn,
   streaks,
 } from "./plan-schedule";
 
@@ -85,6 +86,39 @@ describe("Catch Me Up", () => {
 
   it("dates day 1 on today when day 1 is not complete", () => {
     expect(catchUpStartDate("2026-12-07", done(2, 3))).toBe("2026-12-07");
+  });
+});
+
+describe("a plan joined on its day 4", () => {
+  const START = "2027-01-05";
+  const status = (today: string, ...days: number[]) =>
+    scheduleStatus(START, today, 7, done(...days), 4);
+
+  it("misses only days from there on", () => {
+    expect(status("2027-01-08")).toEqual({ kind: "on_track" });
+    expect(status("2027-01-10", 4)).toEqual({ kind: "behind", count: 1 });
+    expect(missedDays(START, "2027-01-10", 7, done(4), 4)).toEqual([5]);
+  });
+
+  it("catches up from the first day that counts", () => {
+    const today = "2027-01-12";
+    const start = catchUpStartDate(today, done(4, 5, 6), 4);
+    expect(dayDate(start, 6)).toBe("2027-01-11");
+    expect(dayDue(start, today, 7)).toBe(7);
+    expect(scheduleStatus(start, today, 7, done(4, 5, 6), 4)).toEqual({
+      kind: "on_track",
+    });
+    expect(dayDate(catchUpStartDate(today, done(1, 5), 4), 4)).toBe(today);
+  });
+});
+
+describe("a plan that has not started", () => {
+  it("says its first day until that day comes where the reader is", () => {
+    expect(startsOn("2027-01-05", "2027-01-03")).toBe("2027-01-05");
+    expect(startsOn("2027-01-05", "2027-01-05")).toBeNull();
+    expect(scheduleStatus("2027-01-05", "2027-01-03", 7, done())).toEqual({
+      kind: "on_track",
+    });
   });
 });
 
