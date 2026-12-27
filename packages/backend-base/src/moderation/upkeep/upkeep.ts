@@ -32,8 +32,15 @@ export class Upkeep {
     await this.conn
       .updateTable("comments")
       .set({ state: "unsent" })
-      .where("state", "=", "waiting")
-      .where("created_at", "<=", new Date(now.getTime() - WAIT_LIMIT_MS))
+      .where("id", "in", (eb) =>
+        eb
+          .selectFrom("comments")
+          .select("id")
+          .where("state", "=", "waiting")
+          .where("created_at", "<=", new Date(now.getTime() - WAIT_LIMIT_MS))
+          .forUpdate()
+          .skipLocked(),
+      )
       .execute();
     const waiting = await this.conn
       .selectFrom("comments")

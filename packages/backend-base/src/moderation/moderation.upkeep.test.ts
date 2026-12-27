@@ -252,21 +252,23 @@ const upkeep = () => {
 };
 
 describe("the regular upkeep", () => {
-  it("ends a comment waiting for a day as not sent, and queues the others again", async () => {
+  const waitingFor = async (ms: number) => {
     const ana = await writer();
-    const waiting = async (ms: number) =>
-      conn()
-        .insertInto("comments")
-        .values({
-          ...(await somewhere()),
-          author_id: ana.id,
-          body: "words",
-          state: "waiting",
-          created_at: ago(ms),
-        })
-        .returning("id")
-        .executeTakeFirstOrThrow();
-    const [old, recent] = [await waiting(DAY), await waiting(HOUR)];
+    return conn()
+      .insertInto("comments")
+      .values({
+        ...(await somewhere()),
+        author_id: ana.id,
+        body: "words",
+        state: "waiting",
+        created_at: ago(ms),
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+  };
+
+  it("ends a comment waiting for a day as not sent, and queues the others again", async () => {
+    const [old, recent] = [await waitingFor(DAY), await waitingFor(HOUR)];
     const { keeping, queued } = upkeep();
 
     await keeping.run();
@@ -275,6 +277,31 @@ describe("the regular upkeep", () => {
     expect((await commentRow(recent.id))?.state).toBe("waiting");
     expect(queued.filter(([, id]) => id === old.id)).toEqual([]);
     expect(queued).toContainEqual(["checkAgain", recent.id]);
+  });
+
+  it("ends the others when someone else holds a comment that waited a day, and comes back to it", async () => {
+    const [held, free] = [await waitingFor(DAY), await waitingFor(DAY)];
+    const stateOf = async ({ id }: typeof held) =>
+      (await commentRow(id))?.state;
+
+    await conn()
+      .transaction()
+      .execute(async (trx) => {
+        await trx
+          .selectFrom("comments")
+          .select("id")
+          .where("id", "=", held.id)
+          .forUpdate()
+          .execute();
+        await upkeep().keeping.run();
+        expect([await stateOf(held), await stateOf(free)]).toEqual([
+          "waiting",
+          "unsent",
+        ]);
+      });
+
+    await upkeep().keeping.run();
+    expect(await stateOf(held)).toBe("unsent");
   });
 
   it("erases the copies 90 days after the last decision, and keeps what was decided", async () => {
