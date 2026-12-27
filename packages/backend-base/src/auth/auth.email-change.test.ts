@@ -12,6 +12,7 @@ import SsoProviderEnum from "database/src/models/public/SsoProviderEnum";
 
 import { CoachService } from "../coach/coach.service";
 import cacheConstants from "../shared/cache.constants";
+import { withPoolOf } from "../shared/pool.test-helpers";
 import { getTestClient } from "../shared/test-client";
 import Backend, { type AuthPlugin } from "./auth.plugin";
 import { AuthService } from "./auth.service";
@@ -695,9 +696,9 @@ describe("confirming an email change", () => {
     };
     const service = Backend.store.authService;
     const logoutAll = service.logoutAll.bind(service);
-    spyOn(service, "logoutAll").mockImplementationOnce(async (id) => {
+    spyOn(service, "logoutAll").mockImplementationOnce(async (id, trx) => {
       await cache.set(cacheConstants.emailChangePending(id), newer, "1h");
-      return logoutAll(id);
+      return logoutAll(id, trx);
     });
 
     expect((await confirm(key, user.email)).status).toBe(200);
@@ -1015,18 +1016,36 @@ describe("undoing an email change from the old address", () => {
     expect((await revertPage(own)).status).toBe(200);
   });
 
+  it("changes and undoes with one connection to the database", async () => {
+    const user = await account();
+    const next = address("next");
+    await requestChange(user, next);
+    const key = keyIn((await mailTo(next)).text);
+
+    await withPoolOf(1, async (pool) => {
+      const auth = new AuthService(pool, cache, Backend.store.notification);
+      expect(await auth.confirmEmailChange(key, user.email)).toBe("confirmed");
+      const revertKey = revertKeyIn((await mailTo(user.email)).text);
+      expect(await auth.revertEmailChange(revertKey)).toBe(true);
+    });
+
+    expect(await row(user.id)).toMatchObject({ email: user.email });
+  });
+
   it("reports the undo as done when the clean-up after it fails", async () => {
     const user = await account();
     const { revertKey } = await changeAndConfirm(user);
     const service = Backend.store.authService;
     const logoutAll = AuthService.prototype.logoutAll.bind(service);
     let calls = 0;
-    const failing = spyOn(service, "logoutAll").mockImplementation((id) => {
-      calls += 1;
-      return calls === 2
-        ? Promise.reject(new Error("cache down"))
-        : logoutAll(id);
-    });
+    const failing = spyOn(service, "logoutAll").mockImplementation(
+      (id, trx) => {
+        calls += 1;
+        return calls === 2
+          ? Promise.reject(new Error("cache down"))
+          : logoutAll(id, trx);
+      },
+    );
 
     const res = await revert(revertKey);
     failing.mockRestore();

@@ -72,6 +72,17 @@ describe("ExpoPushClient.send", () => {
     expect(results.find((r) => r.token === TOK_A)?.ok).toBe(true);
   });
 
+  it("sends to an Android channel only when the message names one", async () => {
+    const fake = new FakeExpo();
+    await makeClient(fake).send([
+      { ...msg(TOK_A), channelId: "friends-activity" },
+      msg(TOK_B),
+    ]);
+    const [named, plain] = fake.sentChunks.flat();
+    expect(named.channelId).toBe("friends-activity");
+    expect(plain).not.toHaveProperty("channelId");
+  });
+
   it("maps ok / DeviceNotRegistered tickets back to the right token", async () => {
     const fake = new FakeExpo();
     fake.ticketFor = (to) =>

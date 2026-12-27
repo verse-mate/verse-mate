@@ -4,6 +4,7 @@ import shared from "../shared/shared.plugin";
 import type { CheckResult } from "./check/comment-check";
 import {
   type CommentAudience,
+  type CommentPlace,
   setCommentAudience,
 } from "./comments/comment-audience";
 import { visibleTo } from "./comments/comment-visibility";
@@ -13,6 +14,33 @@ import { TERMS_VERSION } from "./moderation.rules";
 export const conn = () => shared.store.db.getOrCreateConnection();
 
 let people: string[] = [];
+let emails: string[] = [];
+let place: Promise<CommentPlace> | null = null;
+
+export function somewhere() {
+  place ??= aSharedPlanDay();
+  return place;
+}
+
+async function aSharedPlanDay(): Promise<CommentPlace> {
+  const host = await person();
+  const { plan_id } = await conn()
+    .selectFrom("reading_plans")
+    .select("plan_id")
+    .where("slug", "=", "hope")
+    .executeTakeFirstOrThrow();
+  const { id } = await conn()
+    .insertInto("plan_groups")
+    .values({
+      plan_id,
+      start_date: new Date().toISOString().slice(0, 10),
+      host_id: host.id,
+      invite_code: crypto.randomUUID().replaceAll("-", "").slice(0, 16),
+    })
+    .returning("id")
+    .executeTakeFirstOrThrow();
+  return { group_id: id, day_number: 1 };
+}
 
 export async function person(
   fields: {
@@ -35,6 +63,7 @@ export async function person(
     .returning(["id", "email", "firstName", "lastName"])
     .executeTakeFirstOrThrow();
   people.push(row.id);
+  emails.push(row.email);
   return row;
 }
 
@@ -43,14 +72,33 @@ export async function forgetPeople() {
   await conn()
     .deleteFrom("moderation_items")
     .where((eb) =>
-      eb.or([
-        eb("subject_id", "in", people),
-        eb("kept_email", "like", "moderation-%@example.test"),
-      ]),
+      eb.or([eb("subject_id", "in", people), eb("kept_email", "in", emails)]),
     )
+    .execute();
+  await conn()
+    .deleteFrom("plan_groups")
+    .where("host_id", "in", people)
+    .execute();
+  const runs = conn()
+    .selectFrom("user_reading_plans")
+    .select("subscription_id")
+    .where("user_id", "in", people);
+  await conn()
+    .deleteFrom("user_reading_plan_progress")
+    .where("subscription_id", "in", runs)
+    .execute();
+  await conn()
+    .deleteFrom("user_reading_days")
+    .where("user_id", "in", people)
+    .execute();
+  await conn()
+    .deleteFrom("user_reading_plans")
+    .where("user_id", "in", people)
     .execute();
   await conn().deleteFrom("user").where("id", "in", people).execute();
   people = [];
+  emails = [];
+  place = null;
 }
 
 export const PASSWORD = "Moderation1234";
@@ -59,12 +107,21 @@ const app = contractApp();
 async function request(
   method: string,
   path: string,
-  { token, body }: { token?: string; body?: unknown } = {},
+  {
+    token,
+    body,
+    headers,
+  }: {
+    token?: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+  } = {},
 ) {
   const response = await app.handle(
     new Request(`http://localhost${path}`, {
       method,
       headers: {
+        ...headers,
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
@@ -74,8 +131,12 @@ async function request(
   return { status: response.status, body: (await response.json()) as any };
 }
 
-export const signedOut = (method: string, path: string, body?: unknown) =>
-  request(method, path, { body });
+export const signedOut = (
+  method: string,
+  path: string,
+  body?: unknown,
+  headers?: Record<string, string>,
+) => request(method, path, { body, headers });
 
 export async function signedIn(fields: Parameters<typeof person>[0] = {}) {
   const row = await person({
@@ -106,6 +167,7 @@ export async function published(
   const { id } = await conn()
     .insertInto("comments")
     .values({
+      ...(await somewhere()),
       author_id: author.id,
       body,
       state: "published",
@@ -150,7 +212,9 @@ export async function writer() {
 
 export function conversationOf(...members: { id: string }[]) {
   const inside = new Set(members.map(({ id }) => id));
+  const announced: string[] = [];
   const audience: CommentAudience = {
+    isIn: async (_conn, personId) => inside.has(personId),
     canWrite: async (_conn, authorId) => inside.has(authorId),
     canSee: async (_conn, viewerId, { author_id }) =>
       inside.has(viewerId) && members.some(({ id }) => id === author_id),
@@ -180,9 +244,13 @@ export function conversationOf(...members: { id: string }[]) {
         .executeTakeFirst();
       return later?.created_at ?? null;
     },
+    announce: async (commentId) => void announced.push(commentId),
   };
   setCommentAudience(audience);
-  return { leave: (member: { id: string }) => inside.delete(member.id) };
+  return {
+    announced,
+    leave: (member: { id: string }) => inside.delete(member.id),
+  };
 }
 
 export function answering(

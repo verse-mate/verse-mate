@@ -31,6 +31,7 @@ export type RunRow = {
   subscription_id: string;
   plan_id: number;
   start_date: string;
+  counts_from_day: number;
   status: string;
   completed_at: Date | null;
   last_read_at: Date | null;
@@ -50,6 +51,7 @@ const runColumns = [
   sql<string>`to_char(user_reading_plans.start_date, 'YYYY-MM-DD')`.as(
     "start_date",
   ),
+  "user_reading_plans.counts_from_day",
   "user_reading_plans.status",
   "user_reading_plans.completed_at",
   "user_reading_plans.last_read_at",
@@ -159,8 +161,8 @@ export class ReadingPlansRepository {
       .executeTakeFirst();
   }
 
-  async planById(planId: number) {
-    return this.conn
+  async planById(planId: number, conn = this.conn) {
+    return conn
       .selectFrom("reading_plans")
       .selectAll()
       .where("plan_id", "=", planId)
@@ -345,10 +347,22 @@ export class ReadingPlansRepository {
     return rows.map((row) => row.reading_date);
   }
 
-  async lockReader(userId: string, conn: Connection) {
-    await sql`SELECT pg_advisory_xact_lock(hashtextextended(${`user_reading_plans:${userId}`}, 0))`.execute(
-      conn,
-    );
+  async openRun(
+    trx: Connection,
+    run: {
+      user_id: string;
+      plan_id: number;
+      start_date: string;
+      counts_from_day?: number;
+    },
+  ) {
+    const { started } = await this.badgeCounts(run.user_id, trx);
+    const { subscription_id } = await trx
+      .insertInto("user_reading_plans")
+      .values(run)
+      .returning("subscription_id")
+      .executeTakeFirstOrThrow();
+    return { subscriptionId: subscription_id, started };
   }
 
   async badgeCounts(userId: string, conn: Connection = this.conn) {

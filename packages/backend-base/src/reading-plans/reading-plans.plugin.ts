@@ -19,6 +19,7 @@ import {
   SearchQueryDto,
   SlugParamsDto,
   StartBodyDto,
+  StopQueryDto,
   TodayBodyDto,
   TodayQueryDto,
 } from "./dto/reading-plans.dto";
@@ -262,7 +263,7 @@ const plugin = new Elysia()
               detail: {
                 tags: TAGS,
                 summary: "Catch Me Up",
-                description: `Moves the start so the last unbroken completed day falls on yesterday. 409 NOTHING_MISSED when no day is missed.${WRONG_DATE}`,
+                description: `Moves the start so the last unbroken completed day falls on yesterday. 409 NOTHING_MISSED when no day is missed, and 409 SHARED_DATES in a shared plan with two people or more.${WRONG_DATE}`,
               },
             },
           )
@@ -278,10 +279,11 @@ const plugin = new Elysia()
                 signedIn(currentUserId),
                 params.subscriptionId,
                 query.today,
+                query.delete_comments,
               ),
             {
               params: RunParamsDto,
-              query: TodayQueryDto,
+              query: StopQueryDto,
               response: {
                 200: BooleanResponse,
                 ...ConflictResponse,
@@ -290,7 +292,7 @@ const plugin = new Elysia()
               detail: {
                 tags: TAGS,
                 summary: "Stop a plan",
-                description: `Removes the run and its progress. Badges and reading days stay.${WRONG_DATE}`,
+                description: `Removes the run and its progress. Badges and reading days stay. In a shared plan it also takes the reader out, and their comments stay for the others unless delete_comments is true.${WRONG_DATE}`,
               },
             },
           ),

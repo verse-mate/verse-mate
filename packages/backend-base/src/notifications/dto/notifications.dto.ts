@@ -4,6 +4,8 @@ import { t } from "elysia";
 export const RegisterDeviceDto = t.Object({
   token: t.String({ minLength: 1 }),
   platform: t.Union([t.Literal("ios"), t.Literal("android")]),
+  dailyVerse: t.Optional(t.Boolean()),
+  friendsActivity: t.Optional(t.Boolean()),
 });
 
 /** Body for DELETE /notifications/device — unregister (Settings off / logout). */

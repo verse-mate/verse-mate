@@ -19,6 +19,7 @@ import {
   seenBy,
   signedIn,
   signedOut,
+  somewhere,
 } from "./moderation.test-helpers";
 import { ReportsService } from "./reports/reports.service";
 
@@ -71,7 +72,7 @@ async function sends(
   words = "words",
 ) {
   await new CommentsService(db, cache, { check: answering(answer).check })
-    .send(who.id, words)
+    .send(who.id, words, await somewhere())
     .catch(() => {});
   const [comment] = (await commentsBy(who.id)).slice(-1);
   return { comment: comment.id, item: await newest(who) };
@@ -356,7 +357,7 @@ describe("an item", () => {
 
 describe("deciding", () => {
   it("publishes a refused comment, dated now, and records who did it", async () => {
-    const { grace, ana, bruno } = await group();
+    const { announced, grace, ana, bruno } = await group();
     const { comment, item } = await sends(ana, "refuse");
     await conn()
       .updateTable("comments")
@@ -384,6 +385,7 @@ describe("deciding", () => {
     });
     expect(await seenBy(bruno)).toEqual([comment]);
     expect(await seenBy(ana)).toEqual([comment]);
+    expect(announced).toEqual([comment]);
     const row = await commentRow(comment);
     expect(row?.published_at?.getTime()).toBeGreaterThanOrEqual(before);
   });
@@ -695,7 +697,12 @@ describe("stopping a person", () => {
     const item = await reports(ana, await published(bruno));
     const { id: waiting } = await conn()
       .insertInto("comments")
-      .values({ author_id: bruno.id, body: "words", state: "waiting" })
+      .values({
+        ...(await somewhere()),
+        author_id: bruno.id,
+        body: "words",
+        state: "waiting",
+      })
       .returning("id")
       .executeTakeFirstOrThrow();
 

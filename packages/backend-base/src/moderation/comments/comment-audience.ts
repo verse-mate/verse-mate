@@ -18,6 +18,7 @@ export type CommentPlace = Omit<
 >;
 
 export interface CommentAudience {
+  isIn(conn: Conn, personId: string, place: CommentPlace): Promise<boolean>;
   canWrite(conn: Conn, authorId: string, place: CommentPlace): Promise<boolean>;
   canSee(conn: Conn, viewerId: string, comment: Comments): Promise<boolean>;
   canSeePerson(
@@ -27,14 +28,17 @@ export interface CommentAudience {
   ): Promise<boolean>;
   before(conn: Conn, comment: Comments, limit: number): Promise<string[]>;
   publishedSince(conn: Conn, comment: Comments): Promise<Date | null>;
+  announce(commentId: string): Promise<void>;
 }
 
 const nobody: CommentAudience = {
+  isIn: async () => false,
   canWrite: async () => false,
   canSee: async () => false,
   canSeePerson: async () => false,
   before: async () => [],
   publishedSince: async () => null,
+  announce: async () => {},
 };
 
 let audience = nobody;

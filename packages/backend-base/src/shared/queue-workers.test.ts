@@ -20,6 +20,7 @@ const ALL_WORKERS = [
   "Coach monthly",
   "Coach Monday reminder",
   "Moderation",
+  "Friend notices",
 ];
 const ALL_CRONS = [
   "Audio cleanup",

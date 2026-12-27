@@ -23,6 +23,8 @@ export type cache = typeof redisClient;
 
 export type db = typeof Database;
 
+export type Conn = ReturnType<db["getOrCreateConnection"]>;
+
 const jwt = ElysiaJwt({
   name: "jwt",
   secret: signingSecret(),
@@ -105,7 +107,10 @@ const ANSWERED_REFUSALS = new Set([401, 403, 429]);
 
 const UUIDS = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 
-const withoutIds = (path: string) => path.replace(UUIDS, ":id");
+const INVITATION_CODE = /(\/invitations\/)[^/]+/g;
+
+const withoutIds = (path: string) =>
+  path.replace(UUIDS, ":id").replace(INVITATION_CODE, "$1:code");
 
 const setup = new Elysia({ name: "shared" })
   .derive({ as: "global" }, ({ headers: { authorization } }) => ({
@@ -206,6 +211,8 @@ import {
   registerVerseNotificationCron,
   verseNotificationWorker,
 } from "../notifications/verse-notification.worker";
+import { friendNoticesQueue } from "../plan-groups/notices/notice-jobs";
+import { friendNoticesWorker } from "../plan-groups/notices/notice-worker";
 import { batchProcessingQueue } from "../queue/batch-processing.queue";
 import { batchProcessingWorker } from "../workers/batch-processing.worker";
 import { imageMigrator, waitForMigrations } from "./migration-wait";
@@ -262,6 +269,7 @@ export const QUEUE_WORKERS: QueueWorkerEntry[] = [
     worker: moderationWorker,
     registerCron: registerModerationUpkeep,
   },
+  { name: "Friend notices", worker: friendNoticesWorker },
 ];
 
 export async function startQueueWorkers(
@@ -411,6 +419,8 @@ setup.onStop(async () => {
   coachMonthlyWorker.close();
   coachMondayReminderQueue.close();
   coachMondayReminderWorker.close();
+  friendNoticesQueue.close();
+  friendNoticesWorker.close();
   moderationQueue.close();
   moderationWorker.close();
 });

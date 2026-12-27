@@ -19,22 +19,24 @@ export function dayDate(startDate: string, dayNumber: number): string {
   return addDays(startDate, dayNumber - 1);
 }
 
-export function dayDue(
-  startDate: string,
-  today: string,
-  duration: number,
-): number {
-  return Math.min(Math.max(daysBetween(startDate, today) + 1, 1), duration);
-}
+export const dayOn = (startDate: string, today: string) =>
+  Math.max(daysBetween(startDate, today) + 1, 1);
+
+export const dayDue = (startDate: string, today: string, duration: number) =>
+  Math.min(dayOn(startDate, today), duration);
+
+export const startsOn = (startDate: string, today: string) =>
+  startDate > today ? startDate : null;
 
 export function missedDays(
   startDate: string,
   today: string,
   duration: number,
   completed: ReadonlySet<number>,
+  countsFrom = 1,
 ): number[] {
   const missed: number[] = [];
-  for (let day = 1; day <= duration; day++) {
+  for (let day = countsFrom; day <= duration; day++) {
     if (dayDate(startDate, day) >= today) break;
     if (!completed.has(day)) missed.push(day);
   }
@@ -46,8 +48,15 @@ export function scheduleStatus(
   today: string,
   duration: number,
   completed: ReadonlySet<number>,
+  countsFrom = 1,
 ): ScheduleStatus {
-  const missed = missedDays(startDate, today, duration, completed).length;
+  const missed = missedDays(
+    startDate,
+    today,
+    duration,
+    completed,
+    countsFrom,
+  ).length;
   if (missed > 0) return { kind: "behind", count: missed };
   const ahead = [...completed].filter(
     (day) => day <= duration && dayDate(startDate, day) > today,
@@ -59,10 +68,11 @@ export function scheduleStatus(
 export function catchUpStartDate(
   today: string,
   completed: ReadonlySet<number>,
+  countsFrom = 1,
 ): string {
-  let unbroken = 0;
-  while (completed.has(unbroken + 1)) unbroken++;
-  return addDays(today, -unbroken);
+  let next = countsFrom;
+  while (completed.has(next)) next++;
+  return addDays(today, 1 - next);
 }
 
 export function streaks(

@@ -35,3 +35,15 @@ export const publicProfile = ({
         picture: imageSrc,
         hidden,
       };
+
+export const profileSeenBy = (
+  viewerId: string | undefined,
+  person: Parameters<typeof publicProfile>[0],
+): PublicProfile & { you: boolean } => {
+  const you = person.id === viewerId;
+  return {
+    ...publicProfile({ ...person, hidden: person.hidden && !you }),
+    hidden: person.hidden,
+    you,
+  };
+};

@@ -17,6 +17,11 @@ const LocalDate = t.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
 
 export const TodayQueryDto = t.Object({ today: LocalDate });
 
+export const StopQueryDto = t.Object({
+  today: LocalDate,
+  delete_comments: t.Optional(t.Boolean()),
+});
+
 export const TodayBodyDto = t.Object({ today: LocalDate });
 
 export const StartBodyDto = t.Object({

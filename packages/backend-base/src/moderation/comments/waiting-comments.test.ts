@@ -9,6 +9,7 @@ import {
   forgetPeople,
   itemsAbout,
   recordedJobs,
+  somewhere,
   stop,
   writer,
 } from "../moderation.test-helpers";
@@ -36,6 +37,7 @@ async function held(authorId: string, body = "words", agoMs = 0) {
   const { id } = await conn()
     .insertInto("comments")
     .values({
+      ...(await somewhere()),
       author_id: authorId,
       body,
       state: "waiting",
@@ -57,12 +59,13 @@ const seenBy = async (viewerId: string, id: string) =>
 describe("a comment the check could not answer", () => {
   it("is published when the check is back, dated at that moment", async () => {
     const [ana, bruno] = [await writer(), await writer()];
-    conversationOf(ana, bruno);
+    const { announced } = conversationOf(ana, bruno);
     const id = await held(ana.id, "words", HOUR);
     const { waiting: comments, queued } = waiting("wait", "publish");
 
     expect(await comments.checkAgain(id)).toBe("still waiting");
     expect(await seenBy(bruno.id, id)).toBeNull();
+    expect(announced).toEqual([]);
 
     const before = Date.now();
     expect(await comments.checkAgain(id)).toBe("settled");
@@ -71,6 +74,7 @@ describe("a comment the check could not answer", () => {
     const row = await commentRow(id);
     expect(row?.published_at?.getTime()).toBeGreaterThanOrEqual(before);
     expect(queued).toEqual([]);
+    expect(announced).toEqual([id]);
   });
 
   it("ends as not sent after a day, without another reading", async () => {
@@ -87,7 +91,7 @@ describe("a comment the check could not answer", () => {
 
   it("is never published once its writer was stopped or left the conversation", async () => {
     const [stopped, gone] = [await writer(), await writer()];
-    const { leave } = conversationOf(stopped, gone);
+    const { announced, leave } = conversationOf(stopped, gone);
     const ids = [await held(stopped.id), await held(gone.id)];
     await stop(stopped.id);
     leave(gone);
@@ -101,6 +105,7 @@ describe("a comment the check could not answer", () => {
       });
     }
     expect(read).toEqual([]);
+    expect(announced).toEqual([]);
   });
 
   it.each([
@@ -169,7 +174,9 @@ describe("a comment the check could not answer", () => {
       check: answering("help").check,
       jobs: recordedJobs().jobs,
     });
-    await comments.send(ana.id, "said at once").catch(() => {});
+    await comments
+      .send(ana.id, "said at once", await somewhere())
+      .catch(() => {});
 
     await late.checkAgain(id);
 
