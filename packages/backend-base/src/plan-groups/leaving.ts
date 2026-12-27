@@ -33,7 +33,7 @@ export async function takeOut(
     .where("user_id", "=", userId)
     .where("left_at", "is", null)
     .executeTakeFirst();
-  if (numUpdatedRows === 0n) return false;
+  if (Number(numUpdatedRows) === 0) return false;
   if (deleteComments)
     await eraseWords(trx, { group_id: group.id, author_id: userId });
   const next = await trx
