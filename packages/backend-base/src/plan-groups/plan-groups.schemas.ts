@@ -55,6 +55,10 @@ export const GroupResponse = t.Object({
   ),
 });
 
+export const MemberParams = t.Object({ groupId: Uuid, userId: Uuid });
+
+export const LeaveBody = t.Object({ delete_comments: t.Boolean() });
+
 export const DayParams = t.Object({
   groupId: Uuid,
   day: t.Integer({ minimum: 1, maximum: 1000 }),

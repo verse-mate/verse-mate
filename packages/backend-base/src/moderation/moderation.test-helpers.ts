@@ -14,6 +14,7 @@ import { TERMS_VERSION } from "./moderation.rules";
 export const conn = () => shared.store.db.getOrCreateConnection();
 
 let people: string[] = [];
+let emails: string[] = [];
 let place: Promise<CommentPlace> | null = null;
 
 export function somewhere() {
@@ -62,6 +63,7 @@ export async function person(
     .returning(["id", "email", "firstName", "lastName"])
     .executeTakeFirstOrThrow();
   people.push(row.id);
+  emails.push(row.email);
   return row;
 }
 
@@ -70,10 +72,7 @@ export async function forgetPeople() {
   await conn()
     .deleteFrom("moderation_items")
     .where((eb) =>
-      eb.or([
-        eb("subject_id", "in", people),
-        eb("kept_email", "like", "moderation-%@example.test"),
-      ]),
+      eb.or([eb("subject_id", "in", people), eb("kept_email", "in", emails)]),
     )
     .execute();
   await conn()
@@ -98,6 +97,7 @@ export async function forgetPeople() {
     .execute();
   await conn().deleteFrom("user").where("id", "in", people).execute();
   people = [];
+  emails = [];
   place = null;
 }
 

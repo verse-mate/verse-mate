@@ -126,6 +126,10 @@ export const RunDetailResponseSchema = t.Object({
   progress_percent: t.Integer(),
   schedule: t.Union([ScheduleStatusSchema, t.Null()]),
   group_id: GroupId,
+  removed_from: t.Union([t.String({ format: "uuid" }), t.Null()], {
+    description:
+      "The shared plan whose host removed the reader, until the app says it was shown.",
+  }),
   missed_days: t.Array(
     t.Object({ day_number: t.Integer(), date: LocalDate, title: t.String() }),
   ),

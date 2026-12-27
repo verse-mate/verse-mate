@@ -58,13 +58,13 @@ const plansOf = async (reader: Friend) =>
 
 const everyGroupRoute = (group: string) =>
   planGroupsPlugin.routes
-    .filter(({ path }) => path.includes("/:groupId"))
+    .filter(({ path }) => path.startsWith("/plan-groups/:groupId"))
     .map(({ method, path }) => ({
       method,
       path: `${path
         .replace(":groupId", group)
         .replace(":userId", crypto.randomUUID())
-        .replace(":day", "1")}${method === "GET" ? `?today=${today()}` : ""}`,
+        .replace(":day", "1")}${method === "POST" ? "" : `?today=${today()}`}`,
       body:
         method === "GET"
           ? undefined

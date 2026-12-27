@@ -123,6 +123,19 @@ export const groupOfRun = async (conn: Conn, subscriptionId: string) =>
       .executeTakeFirst()
   )?.group_id;
 
+export const removedFrom = async (conn: Conn, subscriptionId: string) =>
+  (
+    await conn
+      .selectFrom("plan_group_members")
+      .select("group_id")
+      .where("subscription_id", "=", subscriptionId)
+      .where("removed", "=", true)
+      .where("removal_seen_at", "is", null)
+      .orderBy("left_at", "desc")
+      .limit(1)
+      .executeTakeFirst()
+  )?.group_id;
+
 export const groupsOfRuns = async (conn: Conn, subscriptionIds: string[]) => {
   if (subscriptionIds.length === 0) return new Map<string, string>();
   const rows = await conn

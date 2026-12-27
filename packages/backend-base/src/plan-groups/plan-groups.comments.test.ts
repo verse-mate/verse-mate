@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
-import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
 import { CommentCheck } from "../moderation/check/comment-check";
 import { commentAudience } from "../moderation/comments/comment-audience";
 import { WaitingComments } from "../moderation/comments/waiting-comments";
@@ -22,6 +20,7 @@ import {
   groupOf,
   join,
   shared as sharedBy,
+  talking,
   today,
 } from "./plan-groups.test-helpers";
 
@@ -43,9 +42,6 @@ afterEach(async () => {
   for (const spy of jobSpies) spy.mockClear();
   await forgetPeople();
 });
-
-const talking = (host: Friend, on: boolean) =>
-  pinFlag(conn(), FEATURE_FLAGS.PLAN_COMMENTS, host.id, on);
 
 const newcomer = async (name: string) => {
   const reader = await friend(name, { plans: false, groups: false });

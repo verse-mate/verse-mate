@@ -19,6 +19,7 @@ import {
 import type { db } from "../shared/shared.plugin";
 import type { GroupComments } from "./group-comments.service";
 import { isInviteCode } from "./invite-code";
+import { eraseWords, takeOut } from "./leaving";
 import {
   type Group,
   MOST_PEOPLE,
@@ -140,16 +141,65 @@ export class PlanGroupsService {
   async replaceInvitation(userId: string, groupId: string, today: string) {
     checkToday(today);
     await this.conn.transaction().execute(async (trx) => {
-      const group = await holdGroup(trx, groupId);
-      if (!group || !(await isMember(trx, groupId, userId)))
-        throw noSuchGroup();
-      if (group.host_id !== userId) throw new GroupRefusal("NOT_THE_HOST");
+      const group = await this.heldByHost(trx, groupId, userId);
       const plan = await this.runs.planById(group.plan_id);
       if (today > dayDate(group.start_date, plan.duration_days))
         throw new GroupRefusal("PLAN_OVER");
       await replaceCode(trx, groupId);
     });
     return this.group(userId, groupId, today);
+  }
+
+  async leave(userId: string, groupId: string, deleteComments: boolean) {
+    await this.conn.transaction().execute(async (trx) => {
+      const group = await holdGroup(trx, groupId);
+      if (!group) throw noSuchGroup();
+      await this.runs.lockReader(userId, trx);
+      if (!(await takeOut(trx, group, userId, { deleteComments })))
+        throw noSuchGroup();
+    });
+  }
+
+  async remove(
+    hostId: string,
+    groupId: string,
+    personId: string,
+    today: string,
+  ) {
+    checkToday(today);
+    await this.conn.transaction().execute(async (trx) => {
+      const group = await this.heldByHost(trx, groupId, hostId);
+      await this.runs.lockReader(personId, trx);
+      if (
+        personId === hostId ||
+        !(await takeOut(trx, group, personId, { removed: true }))
+      )
+        throw new NotFoundError("There is no such person in this plan");
+    });
+    return this.group(hostId, groupId, today);
+  }
+
+  async removalSeen(userId: string, groupId: string, deleteComments: boolean) {
+    await this.conn.transaction().execute(async (trx) => {
+      const { numUpdatedRows } = await trx
+        .updateTable("plan_group_members")
+        .set({ removal_seen_at: new Date() })
+        .where("group_id", "=", groupId)
+        .where("user_id", "=", userId)
+        .where("removed", "=", true)
+        .where("removal_seen_at", "is", null)
+        .executeTakeFirst();
+      if (numUpdatedRows === 0n) throw noSuchGroup();
+      if (deleteComments)
+        await eraseWords(trx, { group_id: groupId, author_id: userId });
+    });
+  }
+
+  private async heldByHost(trx: Conn, groupId: string, userId: string) {
+    const group = await holdGroup(trx, groupId);
+    if (!group || !(await isMember(trx, groupId, userId))) throw noSuchGroup();
+    if (group.host_id !== userId) throw new GroupRefusal("NOT_THE_HOST");
+    return group;
   }
 
   async group(userId: string, groupId: string, today: string) {
