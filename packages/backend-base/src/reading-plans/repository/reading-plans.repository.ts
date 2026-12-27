@@ -353,7 +353,12 @@ export class ReadingPlansRepository {
 
   async openRun(
     trx: Connection,
-    run: { user_id: string; plan_id: number; start_date: string },
+    run: {
+      user_id: string;
+      plan_id: number;
+      start_date: string;
+      counts_from_day?: number;
+    },
   ) {
     const { started } = await this.badgeCounts(run.user_id, trx);
     const { subscription_id } = await trx

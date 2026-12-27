@@ -44,6 +44,53 @@ export const findGroupByCode = (
 ): Promise<Group | undefined> =>
   groups(conn).where("invite_code", "=", code).executeTakeFirst();
 
+export const holdGroupByCode = (
+  trx: Conn,
+  code: string,
+): Promise<Group | undefined> =>
+  groups(trx).where("invite_code", "=", code).forUpdate().executeTakeFirst();
+
+export const membershipsOf = (conn: Conn, groupId: string) =>
+  conn
+    .selectFrom("plan_group_members")
+    .select(["user_id", "subscription_id", "left_at", "removed"])
+    .where("group_id", "=", groupId)
+    .execute();
+
+export const blockedWithAny = async (
+  conn: Conn,
+  userId: string,
+  people: string[],
+) =>
+  (await conn
+    .selectFrom("user_blocks")
+    .select("blocker_id")
+    .where((eb) =>
+      eb.or([
+        eb.and([eb("blocker_id", "=", userId), eb("blocked_id", "in", people)]),
+        eb.and([eb("blocked_id", "=", userId), eb("blocker_id", "in", people)]),
+      ]),
+    )
+    .limit(1)
+    .executeTakeFirst()) !== undefined;
+
+export const enter = (
+  trx: Conn,
+  member: { group_id: string; user_id: string; subscription_id: string },
+) =>
+  trx
+    .insertInto("plan_group_members")
+    .values(member)
+    .onConflict((oc) =>
+      oc.columns(["group_id", "user_id"]).doUpdateSet({
+        subscription_id: member.subscription_id,
+        joined_at: sql`CURRENT_TIMESTAMP`,
+        left_at: null,
+        removal_seen_at: null,
+      }),
+    )
+    .execute();
+
 export const isMember = async (conn: Conn, groupId: string, userId: string) =>
   (await conn
     .selectFrom("plan_group_members")
@@ -82,14 +129,11 @@ export async function openGroup(
     })
     .returning("id")
     .executeTakeFirstOrThrow();
-  await trx
-    .insertInto("plan_group_members")
-    .values({
-      group_id: id,
-      user_id: host.user_id,
-      subscription_id: host.subscription_id,
-    })
-    .execute();
+  await enter(trx, {
+    group_id: id,
+    user_id: host.user_id,
+    subscription_id: host.subscription_id,
+  });
   return id;
 }
 

@@ -113,3 +113,6 @@ export async function addMember(group: string, reader: Friend) {
     .values({ group_id: group, user_id: reader.id, subscription_id: run })
     .execute();
 }
+
+export const join = (reader: Friend, code: string, on = today()) =>
+  reader.call("POST", `/plan-groups/invitations/${code}/join`, { today: on });

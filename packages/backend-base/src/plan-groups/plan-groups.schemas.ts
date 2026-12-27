@@ -54,3 +54,9 @@ export const StartWithFriendsResponse = t.Object({
   group: GroupResponse,
   ...StartResponseSchema.properties,
 });
+
+export const JoinResponse = t.Object({
+  ...StartWithFriendsResponse.properties,
+  joined: t.Boolean(),
+  new_account: t.Boolean(),
+});
