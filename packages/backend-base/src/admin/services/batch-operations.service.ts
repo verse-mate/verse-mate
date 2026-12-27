@@ -1832,6 +1832,7 @@ export class BatchOperationService {
       .select(["books.name as book_name", "topics.name as topic_name"]) // Select topic_name
       .orderBy("batch_jobs.book_id", "asc")
       .orderBy("batch_jobs.topic_id", "asc")
+      .orderBy("batch_jobs.id", "asc")
       .execute();
   }
 

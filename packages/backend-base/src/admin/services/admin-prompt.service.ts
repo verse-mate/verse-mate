@@ -48,13 +48,15 @@ interface PlaygroundRequest {
 export class AdminPromptService {
   private promptRepository: PromptRepository;
   private userPromptRepository: UserPromptRepository;
-  private ai: AiProvider;
+  private _ai: AiProvider | null = null;
+  private get ai(): AiProvider {
+    if (!this._ai) this._ai = getAiProvider();
+    return this._ai;
+  }
 
   constructor(private readonly db: db) {
     this.promptRepository = new PromptRepository(this.db);
     this.userPromptRepository = new UserPromptRepository(this.db);
-    // Per spec feat-integrations br-int-001 (D-001): consume AI through abstraction.
-    this.ai = getAiProvider();
   }
 
   // --- System Prompt Methods ---
