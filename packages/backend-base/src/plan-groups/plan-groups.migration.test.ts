@@ -4,7 +4,7 @@ import { sql } from "database";
 import {
   down,
   up,
-} from "database/migrations/20261226210000-plans-with-friends";
+} from "database/migrations/20261228100000-plans-with-friends";
 import shared from "../shared/shared.plugin";
 
 type Conn = ReturnType<typeof shared.store.db.getOrCreateConnection>;
