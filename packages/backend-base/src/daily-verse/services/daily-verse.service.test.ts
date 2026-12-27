@@ -163,6 +163,27 @@ describe("DailyVerseService.pickForDate", () => {
     expect(result?.poolTooSmall).toBe(true);
   });
 
+  it("serves all 100 verses before one comes round again", async () => {
+    const active = Array.from({ length: 100 }, (_, i) => makeVerse(`v${i}`));
+    const served: string[] = [];
+    for (let day = 0; day < 250; day++) {
+      const repo = makeFakeRepo({ active });
+      repo.getRecentPickIds = async ({ days }) => served.slice(-days);
+      const date = new Date(Date.UTC(2027, 0, 1 + day))
+        .toISOString()
+        .slice(0, 10);
+      const pick = await new DailyVerseService({} as any, repo).pickForDate(
+        date,
+        null,
+      );
+      expect(pick?.poolTooSmall).toBe(false);
+      served.push(pick?.verse.id ?? "");
+    }
+    for (let day = 0; day + 100 <= served.length; day++) {
+      expect(new Set(served.slice(day, day + 100)).size).toBe(100);
+    }
+  });
+
   it("returns the already-recorded pick (idempotent across the day)", async () => {
     const active = [makeVerse("a"), makeVerse("b"), makeVerse("c")];
     const repo = makeFakeRepo({ active, existingPickId: "b" });

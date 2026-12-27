@@ -3,7 +3,7 @@ import { sql } from "database";
 import {
   down,
   up,
-} from "database/migrations/20261226180000-comment-moderation";
+} from "database/migrations/20261228090000-comment-moderation";
 import {
   conn,
   forgetPeople,
