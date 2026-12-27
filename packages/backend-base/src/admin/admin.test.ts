@@ -12,7 +12,10 @@ import PromptStatusEnum from "database/src/models/public/PromptStatusEnum";
 import { Elysia } from "elysia";
 
 import authPlugin from "../auth/auth.plugin";
+import { oneChangeAtATime } from "../bible/repository/explanations-lock";
+import { UserPromptRepository } from "../bible/repository/user-prompt.repository";
 import { getAiProvider, resetAiProviderCache } from "../shared/ai";
+import { BYLINE_SUMMARY_REQUIREMENT } from "../shared/byline-chunking";
 import { getTestClient } from "../shared/test-client";
 import { createTestUser } from "../shared/test-helpers";
 import Backend from "./admin.plugin";
@@ -79,6 +82,26 @@ describe("Admin Plugin", () => {
       expect(user.firstName).toBeDefined();
       expect(user.lastName).toBeDefined();
       expect(user.is_admin).toBeDefined();
+    });
+
+    it("lists the newest first, and nobody moves when their access changes", async () => {
+      const headers = { authorization: `Bearer ${adminUser.accessToken}` };
+      const order = async () =>
+        (await testClient.admin.users.get({ headers })).data?.map(
+          ({ id }) => id,
+        ) ?? [];
+      const before = await order();
+
+      // @ts-ignore - Dynamic path parameter
+      await testClient.admin.user[adminUser.userId]["admin-status"].patch(
+        { is_admin: true },
+        { headers },
+      );
+
+      expect(await order()).toEqual(before);
+      expect(before.indexOf(regularUser.userId)).toBeLessThan(
+        before.indexOf(adminUser.userId),
+      );
     });
 
     it("GET /admin/users - non-admin cannot list users", async () => {
@@ -331,6 +354,55 @@ describe("Admin Plugin", () => {
       ]);
     });
 
+    it("stays shown when someone is deleting the version chosen at that moment", async () => {
+      await write([
+        { chapter: 1, version: 1, active: true },
+        { chapter: 1, version: 2 },
+      ]);
+
+      const choosing = await db()
+        .transaction()
+        .execute(async (trx) => {
+          await oneChangeAtATime(trx, LANGUAGE);
+          await trx
+            .deleteFrom("explanations")
+            .where("language_code", "=", LANGUAGE)
+            .where("version", "=", 2)
+            .execute();
+          const answer = change("set-specific-version-active", { version: 2 });
+          await Bun.sleep(150);
+          return { answer };
+        });
+
+      expect((await choosing.answer).status).toBe(409);
+      expect(await shown()).toEqual(["1 summary 1"]);
+    });
+
+    it("is not deleted while someone is choosing what is shown", async () => {
+      await write([
+        { chapter: 1, version: 1, active: true },
+        { chapter: 1, version: 2 },
+      ]);
+      const deleting = await db()
+        .transaction()
+        .execute(async (trx) => {
+          await oneChangeAtATime(trx, LANGUAGE);
+          const answer = testClient.admin.explanations.inactive.delete(
+            { isBibleBatch: true, languageCode: LANGUAGE },
+            { headers: { authorization: `Bearer ${adminUser.accessToken}` } },
+          );
+          const first = await Promise.race([
+            answer.then(() => "deleted"),
+            Bun.sleep(150).then(() => "waiting"),
+          ]);
+          return { answer, first };
+        });
+
+      expect(deleting.first).toBe("waiting");
+      expect((await deleting.answer).data?.deletedCount).toBe(1);
+      expect(await shown()).toEqual(["1 summary 1"]);
+    });
+
     it("is made the default, and a default with nothing shown beside it stays", async () => {
       await write([
         { chapter: 1, version: 1, byDefault: true },
@@ -452,6 +524,85 @@ describe("Admin Plugin", () => {
         .put({ prompt: "Explain it better." }, { headers: headers() });
 
       expect(status).toBe(404);
+    });
+
+    it("saves nothing, and says so, when the template to change is not there", async () => {
+      const { status } = await prompts()
+        .user({ id: "2147483647" })
+        .put({ prompt_template: "Sum it up." }, { headers: headers() });
+
+      expect(status).toBe(404);
+    });
+
+    it("does not write over what someone else saved in the meantime", async () => {
+      const { prompt_id } = await db()
+        .selectFrom("prompts")
+        .select("prompt_id")
+        .where("prompt_type", "=", OTHER)
+        .executeTakeFirstOrThrow();
+      const save = (prompt: string, started_from: string) =>
+        prompts()
+          .system({ id: String(prompt_id) })
+          .put({ prompt, started_from }, { headers: headers() });
+
+      const first = await save("Explain it well.", "Explain it.");
+      const again = await save("Explain it well.", "Explain it.");
+      const late = await save("Explain it badly.", "Explain it.");
+
+      expect([first.status, again.status, late.status]).toEqual([
+        200, 200, 409,
+      ]);
+      const { prompt } = await db()
+        .selectFrom("prompts")
+        .select("prompt")
+        .where("prompt_id", "=", prompt_id)
+        .executeTakeFirstOrThrow();
+      expect(prompt).toBe("Explain it well.");
+    });
+
+    it("answers with the system prompt it created", async () => {
+      const type = (prompt_type: string) =>
+        db()
+          .updateTable("prompts")
+          .set({ prompt_type })
+          .where("prompt_id", "=", system.prompt_id)
+          .execute();
+      await type("zz-put-away");
+
+      const { data, status } = await prompts().system.post(
+        { prompt: "Explain it again." },
+        { headers: headers() },
+      );
+      await db()
+        .deleteFrom("prompts")
+        .where("prompt_type", "=", "system")
+        .execute();
+      await type("system");
+
+      expect(status).toBe(200);
+      expect(data).toEqual({
+        prompt_id: expect.any(Number),
+        prompt: "Explain it again.",
+        status: "inactive",
+        prompt_type: "system",
+      });
+    });
+
+    it("restores all the defaults, or none", async () => {
+      await setStatus("system", PromptStatusEnum.inactive);
+      const missing = spyOn(
+        UserPromptRepository.prototype,
+        "setActive",
+      ).mockResolvedValue(false);
+
+      const { status } = await prompts()["restore-defaults"].post(null, {
+        headers: headers(),
+      });
+      missing.mockRestore();
+
+      expect(status).toBe(404);
+      expect(await statusOf("system")).toBe(PromptStatusEnum.inactive);
+      await setStatus("system", PromptStatusEnum.active);
     });
 
     it("switches nothing off when the one to set as active is not there", async () => {
@@ -815,10 +966,10 @@ describe("Admin Plugin", () => {
       process.env.AI_PROVIDER = "stub";
       resetAiProviderCache();
       const asked = spyOn(getAiProvider(), "responsesCreate");
-      const run = (prompt_type: string) =>
+      const run = (prompt_type: string, more = {}) =>
         testClient.admin.prompts.playground.post(
           {
-            system_prompt: "Always write in {language}.",
+            system_prompt: "Always write in {language}. {localized_title}",
             user_prompt: "{bookName} {chapterNumber}, in {language}",
             prompt_type,
             book_name: "Ruth",
@@ -827,23 +978,29 @@ describe("Admin Plugin", () => {
             model: "gpt-6-luna",
             effort: "low",
             send_chapter_context: false,
+            ...more,
           },
           { headers: { authorization: `Bearer ${adminUser.accessToken}` } },
         );
 
       try {
         await run("summary");
-        await run("translate");
+        await run("translate", {
+          target_language_code: "pt",
+          explanation_type: "byline",
+        });
+        await run("byline");
 
-        const [[summary], [translation]] = asked.mock.calls;
-        expect(summary.instructions).toMatch(/^Always write in .*English\.$/);
+        const [[summary], [translation], [byline]] = asked.mock.calls;
+        expect(summary.instructions).toMatch(/^Always write in .*English\./);
         expect(summary.input).toMatch(/^Ruth 2, in .*English\r\n/);
         expect(translation.instructions).toMatch(
-          /^Always write in .*English\.$/,
+          /^Always write in Portuguese\. # .+ Ruth 2$/,
         );
         expect(translation.input).toBe(
           "{bookName} {chapterNumber}, in {language}",
         );
+        expect(byline.input).toContain(BYLINE_SUMMARY_REQUIREMENT);
       } finally {
         asked.mockRestore();
         if (aiProvider === undefined)

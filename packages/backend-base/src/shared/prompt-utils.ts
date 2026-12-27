@@ -3,7 +3,7 @@ import { UserPromptRepository } from "../bible/repository/user-prompt.repository
 import { BYLINE_SUMMARY_REQUIREMENT } from "./byline-chunking";
 import { defaultUserPromptTemplates } from "./prompts";
 
-const withTypeRequirements = (type: ExplanationTypeEnum, prompt: string) =>
+export const withTypeRequirements = (type: string, prompt: string) =>
   type === ExplanationTypeEnum.byline
     ? `${prompt}\n\n${BYLINE_SUMMARY_REQUIREMENT}`
     : prompt;

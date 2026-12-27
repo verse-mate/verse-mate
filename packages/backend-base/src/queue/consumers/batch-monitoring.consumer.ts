@@ -11,7 +11,7 @@ import {
   BATCH_MONITORING_QUEUE,
   batchMonitoringQueue,
 } from "../batch-monitoring.queue";
-import { batchProcessingQueue } from "../batch-processing.queue";
+import { batchProcessingQueue, onceFor } from "../batch-processing.queue";
 
 // Lazy: OpenAiProvider's constructor demands OPEN_AI_KEY which is empty in
 // test envs. Resolve on first call so the module loads cleanly.
@@ -44,6 +44,18 @@ async function cleanupBatchFiles(batchId: string): Promise<void> {
     );
   }
 }
+
+const followAgain = (batchId: string, model: string, attempt: number) =>
+  batchMonitoringQueue.add(
+    BATCH_MONITORING_QUEUE,
+    { batchId, model, monitoringAttempt: attempt + 1, isParent: true },
+    {
+      jobId: `${batchId}-${Date.now()}`,
+      delay: 5 * 60 * 1000,
+      removeOnComplete: true,
+      removeOnFail: 100,
+    },
+  );
 
 export const batchMonitoringConsumer = async (job: Job) => {
   const { batchId, model, monitoringAttempt = 1, isParent } = job.data;
@@ -82,7 +94,8 @@ export const batchMonitoringConsumer = async (job: Job) => {
         console.error(
           `[BATCH_MONITORING] Parent batch monitoring failed: ${monitoringResult.message}`,
         );
-        // Don't re-queue if monitoring definitively failed
+        if (monitoringResult.noAnswer)
+          await followAgain(batchId, model, monitoringAttempt);
         return;
       }
 
@@ -98,35 +111,21 @@ export const batchMonitoringConsumer = async (job: Job) => {
 
       if (!status) {
         console.warn(
-          `[BATCH_MONITORING] Missing batch summary for ${parentId}, re-queueing with backoff`,
+          `[BATCH_MONITORING] Missing batch summary for ${parentId}, re-queueing`,
         );
-        await batchMonitoringQueue.add(
-          BATCH_MONITORING_QUEUE,
-          { batchId: parentId, isParent: true },
-          { delay: 15_000, removeOnComplete: 100, removeOnFail: 100 },
-        );
+        await followAgain(batchId, model, monitoringAttempt);
         return;
       }
 
-      if (!["completed", "failed", "cancelled"].includes(status)) {
+      if (
+        !["completed", "failed", "cancelled", "partial_failure"].includes(
+          status,
+        )
+      ) {
         console.log(
           `[BATCH_MONITORING] Re-queueing parent batch ${parentId} for next monitoring cycle`,
         );
-        await batchMonitoringQueue.add(
-          BATCH_MONITORING_QUEUE,
-          {
-            batchId,
-            model,
-            monitoringAttempt: monitoringAttempt + 1,
-            isParent: true,
-          },
-          {
-            jobId: `${batchId}-${Date.now()}`,
-            delay: 5 * 60 * 1000, // 5 minutes
-            removeOnComplete: true,
-            removeOnFail: 100,
-          },
-        );
+        await followAgain(batchId, model, monitoringAttempt);
       } else {
         console.log(
           `[BATCH_MONITORING] Parent batch ${parentId} reached final status: ${status}. Monitoring complete.`,
@@ -303,11 +302,11 @@ export const batchMonitoringConsumer = async (job: Job) => {
           console.log(
             `[BATCH_MONITORING] Batch ${batchId} is a ${batchJob.batch_type} batch. Queueing output processing before completion.`,
           );
-          await batchProcessingQueue.add("process-batch-output", {
-            batchId,
-            type: batchJob.batch_type,
-            outputFileId,
-          });
+          await batchProcessingQueue.add(
+            "process-batch-output",
+            { batchId, type: batchJob.batch_type, outputFileId },
+            onceFor(batchId),
+          );
           console.log(
             `[BATCH_MONITORING] Successfully queued ${batchJob.batch_type} batch ${batchId} for processing with outputFileId: ${outputFileId}`,
           );

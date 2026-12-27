@@ -26,6 +26,7 @@ import {
   sameCharRange,
   unionOfCharRanges,
 } from "../utils/highlight-range";
+import { oneChangeAtATime } from "./explanations-lock";
 
 const UNIQUE_VIOLATION = "23505";
 const FOREIGN_KEY_VIOLATION = "23503";
@@ -816,64 +817,24 @@ export class BibleRepository {
 
       console.log(`[Admin Deletion] Using language_code: ${language_code}`);
 
-      let query = this.db
+      const ids = await this.chaptersToClear(bookName, chapter);
+      if (ids?.length === 0) return { deletedCount: 0 };
+
+      const result = await this.db
         .getOrCreateConnection()
-        .deleteFrom("explanations")
-        .where("is_active", "=", false)
-        .where("created_by_admin", "=", false)
-        .where("language_code", "=", language_code);
-
-      if (bookName) {
-        const book = await this.db
-          .getOrCreateConnection()
-          .selectFrom("books")
-          .where("name", "=", bookName)
-          .select("book_id")
-          .executeTakeFirst();
-
-        if (!book) {
-          console.error(`[Admin Deletion] Book ${bookName} not found.`);
-          throw new NotFoundError(`Book ${bookName} not found`);
-        }
-        console.log(`[Admin Deletion] Found book_id: ${book.book_id}`);
-
-        let chapterIdsQuery = this.db
-          .getOrCreateConnection()
-          .selectFrom("chapters")
-          .where("book_id", "=", book.book_id)
-          .select("chapter_id");
-
-        if (chapter && chapter !== "all") {
-          console.log(`[Admin Deletion] Filtering by chapter: ${chapter}`);
-          chapterIdsQuery = chapterIdsQuery.where(
-            "chapter_number",
-            "=",
-            chapter,
-          );
-        }
-
-        const chapterIds = await chapterIdsQuery.execute();
-        const ids = chapterIds.map((c) => c.chapter_id);
-        console.log(
-          `[Admin Deletion] Found ${ids.length} chapter_ids to target.`,
-        );
-
-        if (ids.length === 0) {
-          console.log(
-            "[Admin Deletion] No chapters matched the criteria. Nothing to delete.",
-          );
-          return { deletedCount: 0 };
-        }
-
-        query = query.where("chapter_id", "in", ids);
-      } else {
-        console.log(
-          "[Admin Deletion] Deleting across all books (language-batch).",
-        );
-      }
-
-      console.log("[Admin Deletion] Executing final delete query.");
-      const result = await query.executeTakeFirst();
+        .transaction()
+        .execute(async (trx) => {
+          await oneChangeAtATime(trx, language_code);
+          return trx
+            .deleteFrom("explanations")
+            .where("is_active", "=", false)
+            .where("created_by_admin", "=", false)
+            .where("language_code", "=", language_code)
+            .$if(ids !== undefined, (query) =>
+              query.where("chapter_id", "in", ids as number[]),
+            )
+            .executeTakeFirst();
+        });
       const deleted =
         typeof result?.numDeletedRows === "bigint" ||
         typeof result?.numDeletedRows === "number"
@@ -893,6 +854,27 @@ export class BibleRepository {
     }
   }
 
+  private async chaptersToClear(bookName?: string, chapter?: number | "all") {
+    if (!bookName) return undefined;
+    const connection = this.db.getOrCreateConnection();
+    const book = await connection
+      .selectFrom("books")
+      .where("name", "=", bookName)
+      .select("book_id")
+      .executeTakeFirst();
+    if (!book) throw new NotFoundError(`Book ${bookName} not found`);
+
+    const chapters = await connection
+      .selectFrom("chapters")
+      .where("book_id", "=", book.book_id)
+      .$if(Boolean(chapter) && chapter !== "all", (query) =>
+        query.where("chapter_number", "=", chapter as number),
+      )
+      .select("chapter_id")
+      .execute();
+    return chapters.map(({ chapter_id }) => chapter_id);
+  }
+
   async setDefaultExplanationsAsActive(options: {
     language_code: string;
     chapterIds: number[];
@@ -906,6 +888,8 @@ export class BibleRepository {
       .getOrCreateConnection()
       .transaction()
       .execute(async (trx) => {
+        await oneChangeAtATime(trx, language_code);
+
         const explanationsToActivate = await trx
           .selectFrom("explanations")
           .select("explanation_id")
@@ -965,6 +949,8 @@ export class BibleRepository {
       .getOrCreateConnection()
       .transaction()
       .execute(async (trx) => {
+        await oneChangeAtATime(trx, language_code);
+
         await trx
           .updateTable("explanations")
           .set({ created_by_admin: false })
@@ -1040,6 +1026,8 @@ export class BibleRepository {
       .getOrCreateConnection()
       .transaction()
       .execute(async (trx) => {
+        await oneChangeAtATime(trx, language_code);
+
         const lostToReaders = await trx
           .selectFrom("explanations as shown")
           .select("shown.explanation_id")

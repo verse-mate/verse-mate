@@ -1,6 +1,7 @@
 import { db as Database } from "database";
 import type ExplanationTypeEnum from "database/src/models/public/ExplanationTypeEnum";
 import { ObjectStorageService } from "../../shared/storage/storage.service";
+import { oneChangeAtATime } from "../repository/explanations-lock";
 import {
   AudioService,
   type AudioVariant,
@@ -38,6 +39,8 @@ export async function replaceExplanationWithAudioHook(params: {
   const { newExplanationId, variants } = await Database.getOrCreateConnection()
     .transaction()
     .execute(async (trx) => {
+      await oneChangeAtATime(trx, params.language_code);
+
       const toDeactivate = await trx
         .selectFrom("explanations")
         .select("explanation_id")

@@ -1,4 +1,6 @@
+import type Database from "database/src/models/Database";
 import PromptStatusEnum from "database/src/models/public/PromptStatusEnum";
+import { type Kysely, sql } from "kysely";
 import { ConflictError } from "../../common/errors";
 import type { db } from "../../shared/shared.plugin";
 
@@ -97,16 +99,6 @@ export class PromptRepository {
       .execute();
   }
 
-  async getTypeById(id: number) {
-    const prompt = await this.db
-      .getOrCreateConnection()
-      .selectFrom("prompts")
-      .where("prompt_id", "=", id)
-      .select("prompt_type")
-      .executeTakeFirst();
-    return prompt?.prompt_type;
-  }
-
   async getFirstIdOfType(type: string) {
     const prompt = await this.db
       .getOrCreateConnection()
@@ -118,14 +110,26 @@ export class PromptRepository {
     return prompt?.prompt_id;
   }
 
-  async setInactiveByType(type: string) {
-    return this.db
-      .getOrCreateConnection()
+  async setActive(
+    id: number,
+    connection: Pick<
+      Kysely<Database>,
+      "updateTable"
+    > = this.db.getOrCreateConnection(),
+  ) {
+    const { numUpdatedRows } = await connection
       .updateTable("prompts")
-      .set({ status: PromptStatusEnum.inactive })
-      .where("prompt_type", "=", type)
-      .where("status", "=", PromptStatusEnum.active)
-      .execute();
+      .set({
+        status: sql<PromptStatusEnum>`(case when prompt_id = ${id} then 'active' else 'inactive' end)::prompt_status_enum`,
+      })
+      .where("prompt_type", "=", (eb) =>
+        eb
+          .selectFrom("prompts as chosen")
+          .where("chosen.prompt_id", "=", id)
+          .select("chosen.prompt_type"),
+      )
+      .executeTakeFirst();
+    return numUpdatedRows > 0;
   }
 
   async create(
@@ -139,17 +143,32 @@ export class PromptRepository {
         prompt,
         status,
       })
-      .execute()
+      .returning(["prompt_id", "prompt", "status", "prompt_type"])
+      .executeTakeFirstOrThrow()
       .catch(refuseSecondOfAType);
   }
 
-  async update(id: number, prompt: string) {
-    return this.db
+  async update(id: number, prompt: string, startedFrom?: string) {
+    const { numUpdatedRows } = await this.db
       .getOrCreateConnection()
       .updateTable("prompts")
       .set({ prompt })
       .where("prompt_id", "=", id)
+      .$if(startedFrom !== undefined, (query) =>
+        query.where("prompt", "in", [prompt, startedFrom as string]),
+      )
       .executeTakeFirst();
+    return numUpdatedRows > 0;
+  }
+
+  async exists(id: number) {
+    const prompt = await this.db
+      .getOrCreateConnection()
+      .selectFrom("prompts")
+      .where("prompt_id", "=", id)
+      .select("prompt_id")
+      .executeTakeFirst();
+    return prompt !== undefined;
   }
 
   async delete(id: number) {

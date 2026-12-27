@@ -105,6 +105,23 @@ describe("AutoHighlightService", () => {
       expect(updated?.relevance_threshold).toBe(2);
     });
 
+    it("saves only what was changed in a theme the person never touched", async () => {
+      const [, , theme] = await service.getActiveThemes();
+      const now = async () =>
+        (await service.getUserThemePreferences(testUserId)).find(
+          ({ theme_id }) => theme_id === theme.theme_id,
+        );
+      const before = await now();
+
+      await service.updateUserThemePreference({
+        user_id: testUserId,
+        theme_id: theme.theme_id,
+        admin_override: true,
+      });
+
+      expect(await now()).toEqual({ ...before, admin_override: true } as any);
+    });
+
     it("should merge user preferences with active themes", async () => {
       const themes = await service.getActiveThemes();
 

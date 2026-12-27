@@ -226,9 +226,10 @@ export class AutoHighlightRepository {
       .values({
         user_id: params.user_id,
         theme_id: params.theme_id,
-        is_enabled: params.is_enabled ?? true,
+        is_enabled: params.is_enabled ?? false,
         custom_color: params.custom_color ?? null,
         relevance_threshold: params.relevance_threshold ?? 3,
+        admin_override: params.admin_override ?? false,
         updated_at: new Date(),
       } as any)
       .onConflict((oc) =>
