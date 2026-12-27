@@ -128,7 +128,7 @@ export const RunDetailResponseSchema = t.Object({
   group_id: GroupId,
   removed_from: t.Union([t.String({ format: "uuid" }), t.Null()], {
     description:
-      "The shared plan whose host removed the reader, until the app says it was shown.",
+      "The shared plan whose host removed the reader, until the app says it was shown. Null while the reader is in another one.",
   }),
   missed_days: t.Array(
     t.Object({ day_number: t.Integer(), date: LocalDate, title: t.String() }),

@@ -132,13 +132,17 @@ export class NotificationsRepository {
       .execute();
   }
 
-  /** Live tokens that take the daily verse (broadcast fan-out). */
-  async listAllActiveTokens(): Promise<ActiveToken[]> {
-    const rows = await this.db
+  private get broadcastTokens() {
+    return this.db
       .getOrCreateConnection()
       .selectFrom("device_tokens")
       .where("deleted_at", "is", null)
-      .where("daily_verse", "=", true)
+      .where("daily_verse", "=", true);
+  }
+
+  /** Live tokens that take the daily verse (broadcast fan-out). */
+  async listAllActiveTokens(): Promise<ActiveToken[]> {
+    const rows = await this.broadcastTokens
       .select(["id as id", "token as token", "user_id as userId"])
       .execute();
     return rows as ActiveToken[];
@@ -146,11 +150,7 @@ export class NotificationsRepository {
 
   /** Count of the tokens a broadcast reaches (recipient-count preview). */
   async countActiveTokens(): Promise<number> {
-    const row = await this.db
-      .getOrCreateConnection()
-      .selectFrom("device_tokens")
-      .where("deleted_at", "is", null)
-      .where("daily_verse", "=", true)
+    const row = await this.broadcastTokens
       .select((eb) => eb.fn.countAll<string>().as("count"))
       .executeTakeFirst();
     return Number(row?.count ?? 0);

@@ -19,13 +19,11 @@ export function dayDate(startDate: string, dayNumber: number): string {
   return addDays(startDate, dayNumber - 1);
 }
 
-export function dayDue(
-  startDate: string,
-  today: string,
-  duration: number,
-): number {
-  return Math.min(Math.max(daysBetween(startDate, today) + 1, 1), duration);
-}
+export const dayOn = (startDate: string, today: string) =>
+  Math.max(daysBetween(startDate, today) + 1, 1);
+
+export const dayDue = (startDate: string, today: string, duration: number) =>
+  Math.min(dayOn(startDate, today), duration);
 
 export const startsOn = (startDate: string, today: string) =>
   startDate > today ? startDate : null;

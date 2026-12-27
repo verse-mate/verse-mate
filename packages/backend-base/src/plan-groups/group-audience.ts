@@ -1,8 +1,7 @@
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { FeatureFlagsService } from "../feature-flags/feature-flags.service";
 import type { CommentAudience } from "../moderation/comments/comment-audience";
-import type { Conn } from "../moderation/moderation.db";
-import type { cache } from "../shared/shared.plugin";
+import type { Conn, cache } from "../shared/shared.plugin";
 import { isMember } from "./membership";
 import { noticeJobs } from "./notices/notice-jobs";
 

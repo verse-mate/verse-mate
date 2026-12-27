@@ -1,11 +1,60 @@
-import { spyOn } from "bun:test";
+import { afterEach, beforeEach, spyOn } from "bun:test";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
-import { conn, signedIn } from "../moderation/moderation.test-helpers";
+import {
+  type CheckResult,
+  CommentCheck,
+} from "../moderation/check/comment-check";
+import { setCommentAudience } from "../moderation/comments/comment-audience";
+import { moderationJobs } from "../moderation/moderation.jobs";
+import {
+  agree,
+  answering,
+  conn,
+  forgetPeople,
+  signedIn,
+} from "../moderation/moderation.test-helpers";
 import { addDays } from "../reading-plans/plan-schedule";
-import { noticeJobs } from "./notices/notice-jobs";
+import sharedPlugin from "../shared/shared.plugin";
+import { GroupAudience } from "./group-audience";
+import { type News, noticeJobs } from "./notices/notice-jobs";
 
-export const told = spyOn(noticeJobs, "tell").mockResolvedValue(undefined);
+export const told: News[] = [];
+
+const theCheck = () => spyOn(CommentCheck.prototype, "read");
+
+const theJobs = () =>
+  (["checkAgain", "checkReport", "tellTeam"] as const).map((job) =>
+    spyOn(moderationJobs, job),
+  );
+
+export const theCheckAnswers = (
+  outcome: CheckResult["outcome"],
+  meanwhile: () => Promise<unknown> = async () => {},
+) =>
+  theCheck().mockImplementation(async (text) => {
+    await meanwhile();
+    return answering(outcome).check.read(text);
+  });
+
+export function useSharedPlans() {
+  beforeEach(() => {
+    told.length = 0;
+    setCommentAudience(new GroupAudience(sharedPlugin.store.cache));
+    theCheckAnswers("publish");
+    for (const spy of theJobs()) spy.mockResolvedValue(undefined);
+    spyOn(noticeJobs, "tell").mockImplementation(async (news) => {
+      told.push(news);
+    });
+  });
+  afterEach(async () => {
+    theCheck().mockRestore();
+    for (const spy of theJobs()) spy.mockRestore();
+    spyOn(noticeJobs, "tell").mockRestore();
+    setCommentAudience();
+    await forgetPeople();
+  });
+}
 
 export const PLAN = "hope";
 export const PLAN_DAYS = 7;
@@ -123,3 +172,60 @@ export const join = (reader: Friend, code: string, on = today()) =>
 
 export const talking = (host: Friend, on: boolean) =>
   pinFlag(conn(), FEATURE_FLAGS.PLAN_COMMENTS, host.id, on);
+
+export async function together(...names: string[]) {
+  const ana = await friend("Ana");
+  await agree(ana.id);
+  await talking(ana, true);
+  const { group, run } = await shared(ana, { start_date: today() });
+  const others: { reader: Friend; run: string }[] = [];
+  for (const name of names) {
+    const reader = await newcomer(name);
+    const { body } = await join(reader, group.invite_code);
+    others.push({ reader, run: body.run.subscription_id });
+  }
+  told.length = 0;
+  return { group, ana: { reader: ana, run: run.subscription_id }, others };
+}
+
+export async function newcomer(name: string) {
+  const reader = await friend(name, { plans: false, groups: false });
+  await agree(reader.id);
+  return reader;
+}
+
+export const outOf = (group: string, reader: Friend, removed = false) =>
+  conn()
+    .updateTable("plan_group_members")
+    .set({ left_at: new Date(), removed })
+    .where("group_id", "=", group)
+    .where("user_id", "=", reader.id)
+    .execute();
+
+export const leave = (reader: Friend, group: string, delete_comments = false) =>
+  reader.call("POST", `/plan-groups/${group}/leave`, { delete_comments });
+
+export const stop = (reader: Friend, run: string, query = "") =>
+  reader.call("DELETE", `/reading-plans/me/${run}?today=${today()}${query}`);
+
+export const catchUp = (reader: Friend, run: string) =>
+  reader.call("POST", `/reading-plans/me/${run}/catch-up`, { today: today() });
+
+export async function begunDaysAgo(group: string, days: number) {
+  const start_date = inDays(-days);
+  await conn()
+    .updateTable("plan_groups")
+    .set({ start_date })
+    .where("id", "=", group)
+    .execute();
+  await conn()
+    .updateTable("user_reading_plans")
+    .set({ start_date })
+    .where("subscription_id", "in", (eb) =>
+      eb
+        .selectFrom("plan_group_members")
+        .select("subscription_id")
+        .where("group_id", "=", group),
+    )
+    .execute();
+}

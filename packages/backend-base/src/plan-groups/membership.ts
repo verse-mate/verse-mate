@@ -1,6 +1,6 @@
 import { sql } from "database";
-import type { Conn } from "../moderation/moderation.db";
 import { addDays, dayDate } from "../reading-plans/plan-schedule";
+import type { Conn } from "../shared/shared.plugin";
 import { newInviteCode } from "./invite-code";
 
 export const MOST_PEOPLE = 5;

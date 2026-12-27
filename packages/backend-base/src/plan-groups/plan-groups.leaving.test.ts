@@ -1,13 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { CommentCheck } from "../moderation/check/comment-check";
-import { moderationJobs } from "../moderation/moderation.jobs";
+import { describe, expect, it } from "bun:test";
 import {
   PASSWORD,
-  agree,
-  answering,
   commentsBy,
   conn,
-  forgetPeople,
   itemsAbout,
 } from "../moderation/moderation.test-helpers";
 import {
@@ -19,39 +14,17 @@ import {
   groupsOf,
   inDays,
   join,
+  leave,
   runOf,
   shared,
+  stop,
   talking,
   today,
+  together,
+  useSharedPlans,
 } from "./plan-groups.test-helpers";
 
-const checkSpy = spyOn(CommentCheck.prototype, "read");
-spyOn(moderationJobs, "checkReport").mockResolvedValue(undefined);
-spyOn(moderationJobs, "tellTeam").mockResolvedValue(undefined);
-
-beforeEach(() => {
-  checkSpy.mockImplementation(answering("publish").check.read);
-});
-
-afterEach(forgetPeople);
-
-const together = async (...names: string[]) => {
-  const ana = await friend("Ana");
-  await agree(ana.id);
-  await talking(ana, true);
-  const { group, run } = await shared(ana, { start_date: today() });
-  const others: { reader: Friend; run: string }[] = [];
-  for (const name of names) {
-    const reader = await friend(name, { plans: false, groups: false });
-    await agree(reader.id);
-    const { body } = await join(reader, group.invite_code);
-    others.push({ reader, run: body.run.subscription_id });
-  }
-  return { group, ana: { reader: ana, run: run.subscription_id }, others };
-};
-
-const leave = (reader: Friend, group: string, delete_comments = false) =>
-  reader.call("POST", `/plan-groups/${group}/leave`, { delete_comments });
+useSharedPlans();
 
 const remove = (host: Friend, group: string, person: Friend) =>
   host.call(
@@ -83,8 +56,31 @@ const names = async (reader: Friend, group: string) =>
       host ? `${first_name} (host)` : first_name,
   );
 
-const stop = (reader: Friend, run: string) =>
-  reader.call("DELETE", `/reading-plans/me/${run}?today=${today()}`);
+const whileHeld = async <Answer>(
+  group: string,
+  act: () => Promise<Answer>,
+  then: (trx: ReturnType<typeof conn>) => Promise<unknown> = async () => {},
+) => {
+  let answered = false;
+  let acting: Promise<Answer> | undefined;
+  await conn()
+    .transaction()
+    .execute(async (trx) => {
+      await trx
+        .selectFrom("plan_groups")
+        .select("id")
+        .where("id", "=", group)
+        .forUpdate()
+        .execute();
+      acting = act().finally(() => {
+        answered = true;
+      });
+      await Bun.sleep(300);
+      expect(answered).toBe(false);
+      await then(trx);
+    });
+  return acting as Promise<Answer>;
+};
 
 describe("leaving a shared plan", () => {
   it("keeps the reader's own plan and their comments for the others", async () => {
@@ -188,6 +184,28 @@ describe("leaving a shared plan", () => {
     expect(body.active).toEqual([]);
   });
 
+  it("deletes the comments with Stop This Plan when they choose it", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    await say(bruno.reader, group.id, "From Bruno");
+    await say(ana.reader, group.id, "From Ana");
+    await stop(bruno.reader, bruno.run, "&delete_comments=true");
+    expect(await commentsBy(bruno.reader.id)).toEqual([]);
+    expect(await texts(ana.reader, group.id)).toEqual(["From Ana"]);
+  });
+
+  it("hands over to who has been in it longest, not counting a time before", async () => {
+    const { group, ana, others } = await together("Bruno", "Clara");
+    const [bruno, clara] = others;
+    await leave(bruno.reader, group.id);
+    await join(bruno.reader, group.invite_code);
+    await leave(ana.reader, group.id);
+    expect(await names(clara.reader, group.id)).toEqual([
+      "Clara (host)",
+      "Bruno",
+    ]);
+  });
+
   it("works for someone who has finished it", async () => {
     const { group, others } = await together("Bruno");
     const [bruno] = others;
@@ -263,6 +281,31 @@ describe("removing a person", () => {
     await removalSeen(bruno.reader, group.id, true);
 
     expect(await texts(ana.reader, group.id)).toEqual([]);
+  });
+
+  it("does not say so while they read it in another shared plan", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    await remove(ana.reader, group.id, bruno.reader);
+    const other = await shared(await friend("Clara"), { start_date: today() });
+    await join(bruno.reader, other.group.invite_code);
+    expect(await runOf(bruno.reader, bruno.run)).toMatchObject({
+      group_id: other.group.id,
+      removed_from: null,
+    });
+  });
+
+  it("waits for a shared plan that is being erased", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    await remove(ana.reader, group.id, bruno.reader);
+    const answer = await whileHeld(
+      group.id,
+      () => removalSeen(bruno.reader, group.id, true),
+      (trx) =>
+        trx.deleteFrom("plan_groups").where("id", "=", group.id).execute(),
+    );
+    expect(answer.status).toBe(404);
   });
 
   it("is only for the host, and only for someone who is in it", async () => {
@@ -368,6 +411,16 @@ describe("deleting an account", () => {
     await leave(bruno.reader, group.id);
     expect((await deleteAccount(bruno.reader)).status).toBe(200);
     expect(await texts(ana.reader, group.id)).toEqual([]);
+  });
+
+  it("waits for a shared plan already left that is being changed", async () => {
+    const { group, others } = await together("Bruno");
+    const [bruno] = others;
+    await leave(bruno.reader, group.id);
+    const { status } = await whileHeld(group.id, () =>
+      deleteAccount(bruno.reader),
+    );
+    expect(status).toBe(200);
   });
 
   it("leaves one host when the host and the next one go at once", async () => {

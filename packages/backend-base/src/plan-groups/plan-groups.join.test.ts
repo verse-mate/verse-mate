@@ -1,9 +1,5 @@
-import { afterEach, describe, expect, it } from "bun:test";
-import {
-  conn,
-  forgetPeople,
-  signedOut,
-} from "../moderation/moderation.test-helpers";
+import { describe, expect, it } from "bun:test";
+import { conn, signedOut } from "../moderation/moderation.test-helpers";
 import {
   type Friend,
   PLAN,
@@ -13,34 +9,27 @@ import {
   groupOf,
   inDays,
   join,
+  newcomer,
+  outOf,
   runOf,
   shared,
   startAlone,
+  stop,
   today,
+  useSharedPlans,
 } from "./plan-groups.test-helpers";
 
-afterEach(forgetPeople);
+useSharedPlans();
 
 const people = async (reader: Friend, group: string) =>
   (await groupOf(reader, group)).body.people.map(
     ({ first_name }: { first_name: string }) => first_name,
   );
 
-const newcomer = (name: string) =>
-  friend(name, { plans: false, groups: false });
-
 const block = (blocker: Friend, blocked: Friend) =>
   conn()
     .insertInto("user_blocks")
     .values({ blocker_id: blocker.id, blocked_id: blocked.id })
-    .execute();
-
-const leaveAs = (removed: boolean, group: string, reader: Friend) =>
-  conn()
-    .updateTable("plan_group_members")
-    .set({ left_at: new Date(), removed })
-    .where("group_id", "=", group)
-    .where("user_id", "=", reader.id)
     .execute();
 
 const refused = ({
@@ -200,7 +189,7 @@ describe("joining a shared plan", () => {
     );
     await addMember(group.id, bruno);
     await addMember(group.id, clara);
-    await leaveAs(true, group.id, bruno);
+    await outOf(group.id, bruno, true);
     await block(clara, davi);
     await block(eva, clara);
 
@@ -219,7 +208,7 @@ describe("joining a shared plan", () => {
     const davi = await friend("Davi");
     await addMember(group.id, clara);
     await block(clara, davi);
-    await leaveAs(false, group.id, clara);
+    await outOf(group.id, clara);
     expect((await join(davi, group.invite_code)).status).toBe(200);
   });
 
@@ -242,7 +231,7 @@ describe("joining a shared plan", () => {
     const { body } = await join(bruno, group.invite_code);
     const run = body.run.subscription_id;
     await finishDay(bruno, run, 1);
-    await leaveAs(false, group.id, bruno);
+    await outOf(group.id, bruno);
     expect(await people(ana, group.id)).toEqual(["Ana"]);
 
     const again = await join(bruno, group.invite_code);
@@ -261,7 +250,7 @@ describe("joining a shared plan", () => {
     const bruno = await newcomer("Bruno");
     const { body } = await join(bruno, group.invite_code);
     const run = body.run.subscription_id;
-    await leaveAs(false, group.id, bruno);
+    await outOf(group.id, bruno);
     for (const day of [1, 2, 3, 4, 5, 6, 7]) await finishDay(bruno, run, day);
     expect((await runOf(bruno, run)).status).toBe("completed");
 
@@ -272,6 +261,22 @@ describe("joining a shared plan", () => {
       status: "completed",
       completed_days: 7,
     });
+  });
+
+  it("starts it over for someone who had stopped it", async () => {
+    const { group } = await shared(await friend("Ana"), {
+      start_date: today(),
+    });
+    const bruno = await newcomer("Bruno");
+    const { body } = await join(bruno, group.invite_code);
+    const stopped = body.run.subscription_id;
+    await finishDay(bruno, stopped, 1);
+    await stop(bruno, stopped);
+
+    const { body: again } = await join(bruno, group.invite_code);
+
+    expect(again.run).toMatchObject({ status: "active", completed_days: 0 });
+    expect(again.run.subscription_id).not.toBe(stopped);
   });
 
   it("needs an account and today's date, and adds nothing without them", async () => {

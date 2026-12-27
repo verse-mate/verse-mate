@@ -1,11 +1,11 @@
-import type { Conn } from "../../moderation/moderation.db";
 import { profileHidden } from "../../moderation/people/public-profile";
 import { NotificationsRepository } from "../../notifications/repository/notifications.repository";
 import {
   ExpoPushClient,
   type PushClient,
 } from "../../shared/notification/push-client";
-import type { db } from "../../shared/shared.plugin";
+import type { Conn, cache, db } from "../../shared/shared.plugin";
+import { GroupAudience } from "../group-audience";
 import type { News } from "./notice-jobs";
 import { type Happening, noticeText } from "./notice-texts";
 
@@ -16,6 +16,7 @@ type Place = { group_id: string; person_id: string; happening: Happening };
 export class FriendNotices {
   constructor(
     private readonly database: db,
+    private readonly cache: cache,
     private readonly push: PushClient = new ExpoPushClient(),
   ) {}
 
@@ -23,8 +24,31 @@ export class FriendNotices {
     return this.database.getOrCreateConnection();
   }
 
+  private async placeOf(news: News): Promise<Place | undefined> {
+    if (news.kind === "joined")
+      return { ...news, happening: { kind: "joined" } };
+    if (news.kind === "read")
+      return { ...news, happening: { kind: "read", day: news.day_number } };
+    const comment = await this.conn
+      .selectFrom("comments")
+      .innerJoin("plan_groups", "plan_groups.id", "comments.group_id")
+      .select(["group_id", "author_id", "day_number", "host_id"])
+      .where("comments.id", "=", news.comment_id)
+      .where("state", "=", "published")
+      .executeTakeFirst();
+    const open =
+      comment &&
+      (await new GroupAudience(this.cache).isOpen(this.conn, comment.host_id));
+    if (!open) return undefined;
+    return {
+      group_id: comment.group_id,
+      person_id: comment.author_id,
+      happening: { kind: "wrote", day: comment.day_number },
+    };
+  }
+
   async tell(news: News): Promise<void> {
-    const place = await placeOf(this.conn, news);
+    const place = await this.placeOf(news);
     const friend = place && (await friendIn(this.conn, place));
     if (!friend) return;
     const at = new Date();
@@ -69,25 +93,6 @@ export class FriendNotices {
 
 const peopleOf = (devices: { user_id: string }[]) =>
   new Set(devices.map(({ user_id }) => user_id));
-
-async function placeOf(conn: Conn, news: News): Promise<Place | undefined> {
-  if (news.kind === "joined") return { ...news, happening: { kind: "joined" } };
-  if (news.kind === "read")
-    return { ...news, happening: { kind: "read", day: news.day_number } };
-  const comment = await conn
-    .selectFrom("comments")
-    .select(["group_id", "author_id", "day_number"])
-    .where("id", "=", news.comment_id)
-    .where("state", "=", "published")
-    .executeTakeFirst();
-  return (
-    comment && {
-      group_id: comment.group_id,
-      person_id: comment.author_id,
-      happening: { kind: "wrote", day: comment.day_number },
-    }
-  );
-}
 
 const friendIn = (conn: Conn, { group_id, person_id }: Place) =>
   conn

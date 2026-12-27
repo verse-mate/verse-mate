@@ -1,12 +1,11 @@
 import { NotFoundError } from "../common/errors";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import type { FeatureFlagsService } from "../feature-flags/feature-flags.service";
-import type { Conn } from "../moderation/moderation.db";
 import {
   profileHidden,
   profileSeenBy,
 } from "../moderation/people/public-profile";
-import { addDays, dayDate, dayDue } from "../reading-plans/plan-schedule";
+import { addDays, dayDate, dayOn } from "../reading-plans/plan-schedule";
 import { lockReader } from "../reading-plans/reader-lock";
 import type { ReadingPlansRepository } from "../reading-plans/repository/reading-plans.repository";
 import {
@@ -17,7 +16,7 @@ import {
   crossed,
   isDate,
 } from "../reading-plans/services/reading-plans.service";
-import type { db } from "../shared/shared.plugin";
+import type { Conn, db } from "../shared/shared.plugin";
 import type { GroupComments } from "./group-comments.service";
 import { isInviteCode } from "./invite-code";
 import { eraseWords, takeOut } from "./leaving";
@@ -125,7 +124,7 @@ export class PlanGroupsService {
       if (existing)
         throw new GroupRefusal("ALREADY_SHARED", { group_id: existing });
       this.plans.refuseCompleted(run);
-      const plan = await this.runs.planById(run.plan_id);
+      const plan = await this.runs.planById(run.plan_id, trx);
       if (!plan.is_active)
         throw new NotFoundError("This plan is no longer offered");
       if (today > dayDate(run.start_date, plan.duration_days))
@@ -144,7 +143,7 @@ export class PlanGroupsService {
     checkToday(today);
     await this.conn.transaction().execute(async (trx) => {
       const group = await this.heldByHost(trx, groupId, userId);
-      const plan = await this.runs.planById(group.plan_id);
+      const plan = await this.runs.planById(group.plan_id, trx);
       if (today > dayDate(group.start_date, plan.duration_days))
         throw new GroupRefusal("PLAN_OVER");
       await replaceCode(trx, groupId);
@@ -183,6 +182,7 @@ export class PlanGroupsService {
 
   async removalSeen(userId: string, groupId: string, deleteComments: boolean) {
     await this.conn.transaction().execute(async (trx) => {
+      if (!(await holdGroup(trx, groupId))) throw noSuchGroup();
       const { numUpdatedRows } = await trx
         .updateTable("plan_group_members")
         .set({ removal_seen_at: new Date() })
@@ -235,8 +235,8 @@ export class PlanGroupsService {
     };
   }
 
-  private async opened(group: Group | undefined) {
-    const plan = group && (await this.runs.planById(group.plan_id));
+  private async opened(conn: Conn, group: Group | undefined) {
+    const plan = group && (await this.runs.planById(group.plan_id, conn));
     if (
       !group ||
       !plan?.is_active ||
@@ -248,6 +248,7 @@ export class PlanGroupsService {
 
   async invitation(code: string) {
     const { group, plan } = await this.opened(
+      this.conn,
       isInviteCode(code) ? await findGroupByCode(this.conn, code) : undefined,
     );
     const people = await this.people(group);
@@ -265,7 +266,8 @@ export class PlanGroupsService {
   async join(userId: string, code: string, today: string) {
     checkToday(today);
     const entered = await this.conn.transaction().execute(async (trx) => {
-      const { group, plan } = await this.opened(
+      const { group } = await this.opened(
+        trx,
         isInviteCode(code) ? await holdGroupByCode(trx, code) : undefined,
       );
       await lockReader(trx, userId);
@@ -288,7 +290,7 @@ export class PlanGroupsService {
 
       const dates = {
         start_date: group.start_date,
-        counts_from_day: dayDue(group.start_date, today, plan.duration_days),
+        counts_from_day: dayOn(group.start_date, today),
       };
       const own = await this.runToMove(
         trx,

@@ -1,66 +1,36 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { CommentCheck } from "../moderation/check/comment-check";
+import { describe, expect, it } from "bun:test";
 import { commentAudience } from "../moderation/comments/comment-audience";
 import { WaitingComments } from "../moderation/comments/waiting-comments";
-import { moderationJobs } from "../moderation/moderation.jobs";
 import {
-  agree,
   answering,
   commentRow,
   commentsBy,
   conn,
-  forgetPeople,
+  itemsAbout,
+  signedIn,
 } from "../moderation/moderation.test-helpers";
 import shared from "../shared/shared.plugin";
 import {
   type Friend,
   PLAN_DAYS,
   finishDay,
-  friend,
   groupOf,
   join,
-  shared as sharedBy,
+  leave,
+  newcomer,
+  outOf,
   talking,
+  theCheckAnswers,
   today,
+  together,
+  useSharedPlans,
 } from "./plan-groups.test-helpers";
 
-const checkSpy = spyOn(CommentCheck.prototype, "read");
-const jobSpies = [
-  spyOn(moderationJobs, "checkAgain").mockResolvedValue(undefined),
-  spyOn(moderationJobs, "tellTeam").mockResolvedValue(undefined),
-  spyOn(moderationJobs, "checkReport").mockResolvedValue(undefined),
-];
+useSharedPlans();
 
-const theCheckAnswers = (outcome: "publish" | "wait" | "refuse") =>
-  checkSpy.mockImplementation(answering(outcome).check.read);
-
-beforeEach(() => {
-  theCheckAnswers("publish");
-});
-
-afterEach(async () => {
-  for (const spy of jobSpies) spy.mockClear();
-  await forgetPeople();
-});
-
-const newcomer = async (name: string) => {
-  const reader = await friend(name, { plans: false, groups: false });
-  await agree(reader.id);
-  return reader;
-};
-
-const together = async (...names: string[]) => {
-  const ana = await friend("Ana");
-  await agree(ana.id);
-  await talking(ana, true);
-  const { group, run } = await sharedBy(ana, { start_date: today() });
-  const others = [];
-  for (const name of names) {
-    const reader = await newcomer(name);
-    const { body } = await join(reader, group.invite_code);
-    others.push({ reader, run: body.run.subscription_id as string });
-  }
-  return { group, ana, run: run.subscription_id, others };
+const inOne = async (...names: string[]) => {
+  const { ana, ...rest } = await together(...names);
+  return { ...rest, ana: ana.reader, run: ana.run };
 };
 
 const say = (reader: Friend, group: string, text: string, day = 1) =>
@@ -77,22 +47,9 @@ const texts = async (reader: Friend, group: string, day = 1) =>
 const counts = async (reader: Friend, group: string) =>
   (await groupOf(reader, group)).body.comments;
 
-const outOf = (group: string, reader: Friend, removed = false) =>
-  conn()
-    .updateTable("plan_group_members")
-    .set({ left_at: new Date(), removed })
-    .where("group_id", "=", group)
-    .where("user_id", "=", reader.id)
-    .execute();
-
-const place = (group: string, day_number = 1) => ({
-  group_id: group,
-  day_number,
-});
-
 describe("the comments of a day", () => {
   it("are read by everyone in it, oldest first, on the day they were written on", async () => {
-    const { group, ana, others } = await together("Bruno");
+    const { group, ana, others } = await inOne("Bruno");
     const [{ reader: bruno }] = others;
     const sent = await say(ana, group.id, "Hope is not a wish.", 3);
     await say(bruno, group.id, "Verse 5 stayed with me.", 3);
@@ -129,13 +86,13 @@ describe("the comments of a day", () => {
   });
 
   it("are refused on a day the plan does not have", async () => {
-    const { group, ana } = await together();
+    const { group, ana } = await inOne();
     expect((await say(ana, group.id, "Hello", PLAN_DAYS + 1)).status).toBe(404);
     expect(await commentsBy(ana.id)).toEqual([]);
   });
 
   it("go on after someone has finished the plan", async () => {
-    const { group, ana, run, others } = await together("Bruno");
+    const { group, ana, run, others } = await inOne("Bruno");
     for (let day = 1; day <= PLAN_DAYS; day++) await finishDay(ana, run, day);
     await say(others[0].reader, group.id, "Two days later.", PLAN_DAYS);
     expect(await texts(ana, group.id, PLAN_DAYS)).toEqual(["Two days later."]);
@@ -143,7 +100,7 @@ describe("the comments of a day", () => {
   });
 
   it("are all there for someone who joins later, also those of who left or was removed", async () => {
-    const { group, ana, others } = await together("Bruno", "Clara");
+    const { group, ana, others } = await inOne("Bruno", "Clara");
     const [{ reader: bruno }, { reader: clara }] = others;
     await say(ana, group.id, "One");
     await say(bruno, group.id, "Two");
@@ -160,7 +117,7 @@ describe("the comments of a day", () => {
   });
 
   it("are not published by the check once their writer has left", async () => {
-    const { group, ana, others } = await together("Bruno");
+    const { group, ana, others } = await inOne("Bruno");
     const [{ reader: bruno }] = others;
     theCheckAnswers("wait");
     const { body } = await say(bruno, group.id, "Slow words");
@@ -175,8 +132,101 @@ describe("the comments of a day", () => {
     expect((await commentRow(body.id))?.state).toBe("unsent");
   });
 
+  it("do not stop a person leaving while the check publishes one of theirs", async () => {
+    const { group, others } = await inOne("Bruno");
+    const [{ reader: bruno }] = others;
+    theCheckAnswers("wait");
+    const { body } = await say(bruno, group.id, "Slow words");
+    let leaving: Promise<unknown> = Promise.resolve();
+    const read = async (text: string) => {
+      const out = Promise.withResolvers<void>();
+      leaving = conn()
+        .transaction()
+        .execute(async (trx) => {
+          await trx
+            .updateTable("plan_group_members")
+            .set({ left_at: new Date() })
+            .where("user_id", "=", bruno.id)
+            .execute();
+          out.resolve();
+          await Bun.sleep(150);
+          await trx
+            .selectFrom("comments")
+            .select("id")
+            .where("author_id", "=", bruno.id)
+            .forUpdate()
+            .execute();
+        });
+      await out.promise;
+      return answering("publish").check.read(text);
+    };
+
+    const checked = new WaitingComments(shared.store.db, {
+      check: { read },
+    }).checkAgain(body.id);
+
+    expect(await checked).toBe("settled");
+    await leaving;
+    expect((await commentRow(body.id))?.state).toBe("unsent");
+  });
+
+  it.each([
+    ["help", "COMMENT_HELP"],
+    ["refuse", "COMMENT_REFUSED"],
+  ] as const)(
+    "are not kept, but reach the team, when the plan is gone before the answer: %s",
+    async (outcome, error) => {
+      const { group, ana } = await inOne();
+      theCheckAnswers(outcome, () => leave(ana, group.id));
+
+      const answer = await say(ana, group.id, "Heavy words");
+
+      expect([answer.status, answer.body.error]).toEqual([422, error]);
+      expect(await commentsBy(ana.id)).toEqual([]);
+      expect(await itemsAbout(ana.id)).toEqual([
+        expect.objectContaining({
+          body: "Heavy words",
+          comment_id: null,
+          comment_gone_at: expect.any(Date),
+        }),
+      ]);
+    },
+  );
+
+  it("are not kept for the check of later when their writer left and deleted everything", async () => {
+    const { group, others } = await inOne("Bruno");
+    const [{ reader: bruno }] = others;
+    theCheckAnswers("wait", () => leave(bruno, group.id, true));
+    expect((await say(bruno, group.id, "Slow words")).status).toBe(404);
+    expect(await commentsBy(bruno.id)).toEqual([]);
+  });
+
+  it("are the newest 500 on a day with more, oldest first", async () => {
+    const { group, ana } = await inOne();
+    const at = Date.now();
+    await conn()
+      .insertInto("comments")
+      .values(
+        Array.from({ length: 501 }, (_, index) => ({
+          group_id: group.id,
+          day_number: 1,
+          author_id: ana.id,
+          body: `Number ${index}`,
+          state: "published",
+          created_at: new Date(at + index),
+        })),
+      )
+      .execute();
+    const shown = await texts(ana, group.id);
+    expect([shown.length, shown[0], shown.at(-1)]).toEqual([
+      500,
+      "Number 1",
+      "Number 500",
+    ]);
+  });
+
   it("are not sent for a person whose place is going away at that moment", async () => {
-    const { group, others } = await together("Bruno");
+    const { group, others } = await inOne("Bruno");
     const [{ reader: bruno }] = others;
     let leaving: Promise<unknown> = Promise.resolve();
     let answered = false;
@@ -203,7 +253,7 @@ describe("the comments of a day", () => {
 
 describe("Talk It Over turned off for the host", () => {
   it("hides the comments, refuses new ones, and brings them back when it is on again", async () => {
-    const { group, ana, others } = await together("Bruno");
+    const { group, ana, others } = await inOne("Bruno");
     const [{ reader: bruno }] = others;
     await say(bruno, group.id, "Before");
     await talking(ana, false);
@@ -222,22 +272,36 @@ describe("Talk It Over turned off for the host", () => {
   });
 
   it("does not tell the team that the writer has left", async () => {
-    const { group, ana } = await together();
-    await say(ana, group.id, "Words");
+    const { group, ana } = await inOne("Bruno");
+    const staff = await signedIn({ is_admin: true });
+    theCheckAnswers("refuse");
+    await say(ana, group.id, "Refused");
+    theCheckAnswers("publish");
+    await say(ana, group.id, "Another day", 2);
+    const [{ id }] = await itemsAbout(ana.id);
+    const seen = async () => {
+      const path = `/admin/moderation/items/${id}`;
+      const { writer_left, published_since } = (await staff.call("GET", path))
+        .body;
+      return { writer_left, published_since };
+    };
+    expect(await seen()).toEqual({ writer_left: false, published_since: null });
+
+    await say(ana, group.id, "Same day");
     await talking(ana, false);
-    expect(await commentAudience().isIn(conn(), ana.id, place(group.id))).toBe(
-      true,
-    );
+    expect(await seen()).toEqual({
+      writer_left: false,
+      published_since: expect.any(String),
+    });
+
     await outOf(group.id, ana);
-    expect(await commentAudience().isIn(conn(), ana.id, place(group.id))).toBe(
-      false,
-    );
+    expect((await seen()).writer_left).toBe(true);
   });
 });
 
 describe("a block between two people in a shared plan", () => {
   it("hides the comments both ways, keeps the people, and the count follows", async () => {
-    const { group, ana, others } = await together("Bruno", "Clara");
+    const { group, ana, others } = await inOne("Bruno", "Clara");
     const [{ reader: bruno }, { reader: clara }] = others;
     await say(ana, group.id, "From Ana");
     await say(bruno, group.id, "From Bruno");
@@ -261,7 +325,7 @@ describe("a block between two people in a shared plan", () => {
   });
 
   it("reaches someone who left and whose comments are still there, and nobody outside", async () => {
-    const { group, ana, others } = await together("Bruno", "Clara");
+    const { group, ana, others } = await inOne("Bruno", "Clara");
     const [{ reader: bruno }, { reader: clara }] = others;
     await say(bruno, group.id, "From Bruno");
     await outOf(group.id, bruno);
@@ -277,7 +341,7 @@ describe("a block between two people in a shared plan", () => {
 
 describe("a report", () => {
   it("takes the comments that came before it on that day, and only those", async () => {
-    const { group, ana, others } = await together("Bruno");
+    const { group, ana, others } = await inOne("Bruno");
     const [{ reader: bruno }] = others;
     const first = await say(ana, group.id, "First");
     await say(ana, group.id, "Another day", 2);
@@ -300,7 +364,7 @@ describe("a report", () => {
   });
 
   it("is refused for a comment of a shared plan the person is not in", async () => {
-    const { group, ana } = await together();
+    const { group, ana } = await inOne();
     const { body } = await say(ana, group.id, "Words");
     const stranger = await newcomer("Eva");
     const { status } = await stranger.call(

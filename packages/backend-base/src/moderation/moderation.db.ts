@@ -1,6 +1,6 @@
-import type { db } from "../shared/shared.plugin";
+import type { Conn } from "../shared/shared.plugin";
 
-export type Conn = ReturnType<db["getOrCreateConnection"]>;
+export type { Conn };
 
 export async function holdPeople(
   conn: Conn,

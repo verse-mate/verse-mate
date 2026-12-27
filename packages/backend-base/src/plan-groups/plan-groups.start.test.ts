@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, it } from "bun:test";
-import {
-  conn,
-  forgetPeople,
-  signedOut,
-} from "../moderation/moderation.test-helpers";
+import { describe, expect, it } from "bun:test";
+import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
+import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
+import { conn, signedOut } from "../moderation/moderation.test-helpers";
 import {
   PLAN,
   PLAN_DAYS,
@@ -18,9 +16,10 @@ import {
   shared,
   startAlone,
   today,
+  useSharedPlans,
 } from "./plan-groups.test-helpers";
 
-afterEach(forgetPeople);
+useSharedPlans();
 
 const invite = (reader: Awaited<ReturnType<typeof friend>>, run: string) =>
   reader.call("POST", `/plan-groups/runs/${run}`, { today: today() });
@@ -73,6 +72,26 @@ describe("starting a plan with friends", () => {
     }
     const last = await friend("Ana");
     expect((await share(last, { start_date: inDays(14) })).status).toBe(200);
+  });
+
+  it("is refused where the date is wrong, and leaves nothing behind", async () => {
+    const ana = await friend("Ana");
+    const answer = await share(ana, {
+      today: inDays(3),
+      start_date: inDays(3),
+    });
+    expect([answer.status, answer.body.error]).toEqual([
+      400,
+      "DATE_OUT_OF_RANGE",
+    ]);
+    expect(await groupsOf(ana.id)).toEqual([]);
+  });
+
+  it("is one shared plan when asked twice at once", async () => {
+    const ana = await friend("Ana");
+    const answers = await Promise.all([share(ana), share(ana)]);
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect(await groupsOf(ana.id)).toHaveLength(1);
   });
 
   it("is refused with either flag off, and leaves nothing behind", async () => {
@@ -128,14 +147,37 @@ describe("inviting to a plan already running", () => {
   });
 
   it("is refused with either flag off", async () => {
-    const ana = await friend("Ana", { groups: false });
+    for (const flag of [
+      FEATURE_FLAGS.READING_PLANS,
+      FEATURE_FLAGS.PLAN_GROUPS,
+    ]) {
+      const ana = await friend("Ana");
+      const run = await startAlone(ana);
+      await pinFlag(conn(), flag, ana.id, false);
+      const answer = await invite(ana, run);
+      expect([answer.status, answer.body.error]).toEqual([
+        403,
+        "FEATURE_DISABLED",
+      ]);
+      expect(await groupsOf(ana.id)).toEqual([]);
+    }
+  });
+
+  it("is refused once the reader has finished it", async () => {
+    const ana = await friend("Ana");
     const run = await startAlone(ana);
+    for (let day = 1; day <= PLAN_DAYS; day++) await finishDay(ana, run, day);
     const answer = await invite(ana, run);
-    expect([answer.status, answer.body.error]).toEqual([
-      403,
-      "FEATURE_DISABLED",
-    ]);
+    expect([answer.status, answer.body.error]).toEqual([409, "RUN_COMPLETED"]);
     expect(await groupsOf(ana.id)).toEqual([]);
+  });
+
+  it("opens one shared plan when asked twice at once", async () => {
+    const ana = await friend("Ana");
+    const run = await startAlone(ana);
+    const answers = await Promise.all([invite(ana, run), invite(ana, run)]);
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409]);
+    expect(await groupsOf(ana.id)).toHaveLength(1);
   });
 
   it("answers with the group a shared plan already has", async () => {
