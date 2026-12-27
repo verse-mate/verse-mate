@@ -4,6 +4,8 @@ export type {
   AiChatMessage,
   AiChatOptions,
   AiChatResponse,
+  AiModerationCategory,
+  AiModerationScores,
   AiProvider,
   AiTranscription,
 } from "./ai-provider.interface";

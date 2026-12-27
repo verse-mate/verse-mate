@@ -1,4 +1,8 @@
 import OpenAI from "openai";
+import {
+  AI_MODERATION_CATEGORIES,
+  type AiModerationScores,
+} from "./ai-provider.interface";
 import type {
   AiBatchCreateOptions,
   AiBatchResult,
@@ -16,6 +20,7 @@ import type {
 } from "./ai-provider.interface";
 import { currentModel } from "./model-ids";
 
+const MODERATION_MODEL = "omni-moderation-latest";
 const REASONING_MODEL = /^(?!.*-chat)(gpt-([5-9]|[1-9]\d)|o\d)/;
 const STREAM_IDLE_MS = 90_000;
 const STREAM_TOTAL_MS = 15 * 60_000;
@@ -78,9 +83,30 @@ export class OpenAiProvider implements AiProvider {
     };
   }
 
+  async moderate(opts: {
+    text: string;
+    signal?: AbortSignal;
+  }): Promise<AiModerationScores> {
+    const response = await this.client.moderations.create(
+      { model: MODERATION_MODEL, input: opts.text },
+      { signal: opts.signal },
+    );
+    const scores = response.results?.[0]?.category_scores as
+      | Partial<AiModerationScores>
+      | undefined;
+    if (
+      !AI_MODERATION_CATEGORIES.every((name) => Number.isFinite(scores?.[name]))
+    )
+      throw new Error("OpenAI moderation answered without every score");
+    return scores as AiModerationScores;
+  }
+
   async chatComplete(opts: AiChatOptions): Promise<AiChatResponse> {
     const body = responsesBody(opts);
     const abort = new AbortController();
+    const stop = () => abort.abort();
+    if (opts.signal?.aborted) stop();
+    opts.signal?.addEventListener("abort", stop, { once: true });
     let stalled = false;
     let idle: ReturnType<typeof setTimeout> | undefined;
     const quiet = () => {
@@ -95,13 +121,16 @@ export class OpenAiProvider implements AiProvider {
       return await this.streamChat(opts, body, abort.signal, quiet, () =>
         stalled
           ? `no data for ${this.idleMs} ms`
-          : abort.signal.aborted
-            ? `ran past the ${this.totalMs} ms limit`
-            : null,
+          : opts.signal?.aborted
+            ? "the caller stopped waiting"
+            : abort.signal.aborted
+              ? `ran past the ${this.totalMs} ms limit`
+              : null,
       );
     } finally {
       clearTimeout(idle);
       clearTimeout(total);
+      opts.signal?.removeEventListener("abort", stop);
     }
   }
 

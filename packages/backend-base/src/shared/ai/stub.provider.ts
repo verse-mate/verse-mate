@@ -1,3 +1,7 @@
+import {
+  AI_MODERATION_CATEGORIES,
+  type AiModerationScores,
+} from "./ai-provider.interface";
 import type {
   AiBatchCreateOptions,
   AiBatchResult,
@@ -20,15 +24,27 @@ import type {
 export class StubAiProvider implements AiProvider {
   readonly name = "stub";
 
+  async moderate(opts: { text: string }): Promise<AiModerationScores> {
+    return Object.fromEntries(
+      AI_MODERATION_CATEGORIES.map((category) => [
+        category,
+        opts.text.includes(`[${category}]`) ? 1 : 0,
+      ]),
+    ) as AiModerationScores;
+  }
+
   async chatComplete(opts: AiChatOptions): Promise<AiChatResponse> {
     const lastUserMessage = opts.messages
       .slice()
       .reverse()
       .find((m) => m.role === "user");
     const echo = lastUserMessage?.content ?? "";
+    const asksForJson = opts.responseFormat?.type === "json_object";
 
     return {
-      content: `[stub:${opts.model}] ${echo.slice(0, 80)}`,
+      content: asksForJson
+        ? JSON.stringify({ verdict: "allow", rule: null, language: null })
+        : `[stub:${opts.model}] ${echo.slice(0, 80)}`,
       model: `stub-${opts.model}`,
       usage: {
         promptTokens: opts.messages.reduce(
