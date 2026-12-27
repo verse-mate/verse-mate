@@ -200,6 +200,7 @@ export async function writer() {
 export function conversationOf(...members: { id: string }[]) {
   const inside = new Set(members.map(({ id }) => id));
   const audience: CommentAudience = {
+    isIn: async (_conn, personId) => inside.has(personId),
     canWrite: async (_conn, authorId) => inside.has(authorId),
     canSee: async (_conn, viewerId, { author_id }) =>
       inside.has(viewerId) && members.some(({ id }) => id === author_id),

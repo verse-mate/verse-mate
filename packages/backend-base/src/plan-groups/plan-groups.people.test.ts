@@ -88,6 +88,7 @@ describe("the people in a shared plan", () => {
         full_name: "Ana Lima",
         picture: null,
         hidden: false,
+        you: false,
         host: true,
         finished_days: [1, 3],
       },

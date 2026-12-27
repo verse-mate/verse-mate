@@ -108,7 +108,7 @@ export async function viewItem(
     : undefined;
   const writerLeft =
     comment !== undefined &&
-    !(await commentAudience().canWrite(conn, comment.author_id, comment));
+    !(await commentAudience().isIn(conn, comment.author_id, comment));
   const { person, stopId, hiddenId } = await personOf(conn, item);
   const decisions = await decisionsOn(conn, itemId);
   const reports = await reportsOn(conn, itemId);

@@ -1,4 +1,5 @@
 import { t } from "elysia";
+import { DateTime } from "../common/response-schemas";
 import {
   PlanCardSchema,
   StartResponseSchema,
@@ -20,6 +21,15 @@ export const StartWithFriendsBody = t.Object({
 
 const StringOrNull = t.Union([t.String(), t.Null()]);
 
+const Person = t.Object({
+  id: Uuid,
+  first_name: StringOrNull,
+  full_name: StringOrNull,
+  picture: StringOrNull,
+  hidden: t.Boolean(),
+  you: t.Boolean(),
+});
+
 export const GroupResponse = t.Object({
   id: Uuid,
   slug: t.String(),
@@ -27,16 +37,47 @@ export const GroupResponse = t.Object({
   host_id: Uuid,
   people: t.Array(
     t.Object({
-      id: Uuid,
-      first_name: StringOrNull,
-      full_name: StringOrNull,
-      picture: StringOrNull,
-      hidden: t.Boolean(),
+      ...Person.properties,
       host: t.Boolean(),
       finished_days: t.Array(t.Integer()),
     }),
   ),
   invite_code: StringOrNull,
+  comments: t.Union(
+    [
+      t.Array(t.Object({ day_number: t.Integer(), count: t.Integer() })),
+      t.Null(),
+    ],
+    {
+      description:
+        "How many comments the caller can read on each day that has one, or null when this shared plan has no comments.",
+    },
+  ),
+});
+
+export const DayParams = t.Object({
+  groupId: Uuid,
+  day: t.Integer({ minimum: 1, maximum: 1000 }),
+});
+
+export const CommentBody = t.Object({ text: t.String({ maxLength: 5000 }) });
+
+export const CommentResponse = t.Object({
+  id: Uuid,
+  person: Person,
+  text: t.String(),
+  sent_at: DateTime,
+  status: t.Union([
+    t.Literal("published"),
+    t.Literal("waiting"),
+    t.Literal("unsent"),
+    t.Literal("refused"),
+    t.Literal("removed"),
+  ]),
+});
+
+export const CommentsResponse = t.Object({
+  comments: t.Array(CommentResponse),
 });
 
 export const InvitationParams = t.Object({

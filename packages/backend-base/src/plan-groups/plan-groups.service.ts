@@ -4,7 +4,7 @@ import type { FeatureFlagsService } from "../feature-flags/feature-flags.service
 import type { Conn } from "../moderation/moderation.db";
 import {
   profileHidden,
-  publicProfile,
+  profileSeenBy,
 } from "../moderation/people/public-profile";
 import { addDays, dayDate, dayDue } from "../reading-plans/plan-schedule";
 import type { ReadingPlansRepository } from "../reading-plans/repository/reading-plans.repository";
@@ -17,6 +17,7 @@ import {
   isDate,
 } from "../reading-plans/services/reading-plans.service";
 import type { db } from "../shared/shared.plugin";
+import type { GroupComments } from "./group-comments.service";
 import { isInviteCode } from "./invite-code";
 import {
   type Group,
@@ -55,6 +56,7 @@ export class PlanGroupsService {
     private readonly database: db,
     private readonly flags: Pick<FeatureFlagsService, "isOn">,
     private readonly plans: ReadingPlansService,
+    private readonly comments: Pick<GroupComments, "countsFor">,
   ) {}
 
   private get conn() {
@@ -155,9 +157,10 @@ export class PlanGroupsService {
     const group = await findGroup(this.conn, groupId);
     if (!group || !(await isMember(this.conn, groupId, userId)))
       throw noSuchGroup();
-    const [plan, people] = await Promise.all([
+    const [plan, people, comments] = await Promise.all([
       this.runs.planById(group.plan_id),
-      this.people(group),
+      this.people(group, userId),
+      this.comments.countsFor(userId, group),
     ]);
     const days = await this.plans.finishedDays(
       plan,
@@ -176,6 +179,7 @@ export class PlanGroupsService {
         finished_days: days.get(run.subscription_id) ?? [],
       })),
       invite_code: open && group.host_id === userId ? group.invite_code : null,
+      comments,
     };
   }
 
@@ -314,7 +318,7 @@ export class PlanGroupsService {
     return Date.now() - createdAt.getTime() < NEW_ACCOUNT_MS;
   }
 
-  private async people(group: Group) {
+  private async people(group: Group, viewerId?: string) {
     const rows = await this.conn
       .selectFrom("plan_group_members")
       .innerJoin("user", "user.id", "plan_group_members.user_id")
@@ -332,7 +336,7 @@ export class PlanGroupsService {
       .orderBy("user.id")
       .execute();
     return rows.map((row) => ({
-      ...publicProfile(row),
+      ...profileSeenBy(viewerId, row),
       host: row.id === group.host_id,
       run: { subscription_id: row.subscription_id, status: row.status },
     }));

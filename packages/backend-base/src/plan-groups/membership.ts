@@ -36,7 +36,7 @@ export const holdGroup = (
   trx: Conn,
   groupId: string,
 ): Promise<Group | undefined> =>
-  groups(trx).where("id", "=", groupId).forUpdate().executeTakeFirst();
+  groups(trx).where("id", "=", groupId).forNoKeyUpdate().executeTakeFirst();
 
 export const findGroupByCode = (
   conn: Conn,
@@ -48,7 +48,10 @@ export const holdGroupByCode = (
   trx: Conn,
   code: string,
 ): Promise<Group | undefined> =>
-  groups(trx).where("invite_code", "=", code).forUpdate().executeTakeFirst();
+  groups(trx)
+    .where("invite_code", "=", code)
+    .forNoKeyUpdate()
+    .executeTakeFirst();
 
 export const membershipsOf = (conn: Conn, groupId: string) =>
   conn

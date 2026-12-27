@@ -31,7 +31,7 @@ const allOff = () =>
 
 export class FeatureFlagsService {
   constructor(
-    private readonly db: db,
+    private readonly db: Pick<db, "getOrCreateConnection">,
     private readonly cache: cache,
   ) {}
 
