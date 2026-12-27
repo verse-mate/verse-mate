@@ -50,6 +50,10 @@ export function getSSOConfig(): SSOConfig {
   };
 }
 
+export function appleRedirectUri(): string {
+  return `${getSSOConfig().backendUrl}/auth/sso/apple/callback`;
+}
+
 /**
  * Generate Google OAuth authorization URL
  *
@@ -80,7 +84,7 @@ export function buildAppleOAuthUrl(state: string): string {
   const config = getSSOConfig();
   const params = new URLSearchParams({
     client_id: config.appleWebClientId,
-    redirect_uri: `${config.backendUrl}/auth/sso/apple/callback`,
+    redirect_uri: appleRedirectUri(),
     response_type: "code",
     scope: "name email",
     response_mode: "form_post", // Apple uses form_post by default

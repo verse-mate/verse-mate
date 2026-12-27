@@ -6,7 +6,7 @@ import type {
   SSOTokenPayload,
   SSOUserInfo,
 } from "./sso-provider.interface";
-import { appleWebClientId } from "./sso.utils";
+import { appleRedirectUri, appleWebClientId } from "./sso.utils";
 
 /**
  * Apple token response
@@ -99,9 +99,7 @@ export class AppleSSOProvider implements SSOProvider {
       /\\n/g,
       "\n",
     );
-    this.redirectUri =
-      process.env.APPLE_REDIRECT_URI ??
-      `${process.env.BACKEND_URL ?? "http://localhost:3001"}/auth/sso/apple/callback`;
+    this.redirectUri = appleRedirectUri();
 
     if (!this.clientId || !this.teamId || !this.keyId) {
       console.warn(

@@ -765,7 +765,7 @@ const plugin = new Elysia()
           const config = getSSOConfig();
           if (!config.appleWebClientId) {
             throw new ValidationError(
-              "Apple Sign In is not configured. Missing APPLE_WEB_CLIENT_ID.",
+              "Apple Sign In is not configured. Missing APPLE_WEB_CLIENT_ID or APPLE_CLIENT_ID.",
             );
           }
 
@@ -953,7 +953,7 @@ const plugin = new Elysia()
           request,
           server,
         }) => {
-          const { state, code, error, id_token, user } = body;
+          const { state, code, error, user } = body;
 
           // Handle OAuth errors from Apple
           if (error) {
@@ -1005,13 +1005,11 @@ const plugin = new Elysia()
             return createRedirectResponse(callbackUrl(SSO_STATE_INVALID));
           }
 
-          // Apple can send either code or id_token
-          const tokenToVerify = code || id_token;
-          if (!tokenToVerify) {
+          if (!code) {
             return createRedirectResponse(
               callbackUrl({
                 error: "missing_code",
-                errorDescription: "Missing authorization code or ID token",
+                errorDescription: "Missing authorization code",
               }),
             );
           }
@@ -1020,14 +1018,7 @@ const plugin = new Elysia()
             // Get the Apple SSO provider
             const ssoProvider = ssoProviderFactory.getProvider("apple");
 
-            // Determine if we have a code or id_token
-            // If id_token is present, use mobile flow (direct token verification)
-            // If only code is present, use web flow (exchange code for tokens)
-            const platform = id_token && !code ? "mobile" : "web";
-            const tokenPayload = await ssoProvider.verifyToken(
-              tokenToVerify,
-              platform,
-            );
+            const tokenPayload = await ssoProvider.verifyToken(code, "web");
             const userInfo = await ssoProvider.getUserInfo(tokenPayload);
 
             // Apple may include user info in the first authorization only
