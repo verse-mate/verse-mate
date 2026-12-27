@@ -1,12 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { CommentCheck } from "../../moderation/check/comment-check";
-import { moderationJobs } from "../../moderation/moderation.jobs";
-import {
-  agree,
-  answering,
-  conn,
-  forgetPeople,
-} from "../../moderation/moderation.test-helpers";
+import { beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { conn } from "../../moderation/moderation.test-helpers";
 import type {
   PushClient,
   PushMessage,
@@ -18,16 +11,18 @@ import {
   finishDay,
   friend,
   join,
+  leave,
+  runOf,
   shared as sharedPlan,
   talking,
+  theCheckAnswers,
   today,
+  together,
   told,
+  useSharedPlans,
 } from "../plan-groups.test-helpers";
 import { FriendNotices } from "./friend-notices";
-import type { News } from "./notice-jobs";
-
-const checkSpy = spyOn(CommentCheck.prototype, "read");
-spyOn(moderationJobs, "tellTeam").mockResolvedValue(undefined);
+import { type News, friendNoticesQueue, noticeJobs } from "./notice-jobs";
 
 class Phones implements PushClient {
   readonly got: PushMessage[] = [];
@@ -45,18 +40,16 @@ class Phones implements PushClient {
 
 let phones: Phones;
 
+useSharedPlans();
 beforeEach(() => {
   phones = new Phones();
-  told.mockClear();
-  checkSpy.mockImplementation(answering("publish").check.read);
 });
 
-afterEach(forgetPeople);
-
-const news = () => told.mock.calls.splice(0).map(([item]) => item as News);
+const news = () => told.splice(0);
 
 const deliver = async (items = news()) => {
-  const notices = new FriendNotices(shared.store.db, phones);
+  const { db, cache } = shared.store;
+  const notices = new FriendNotices(db, cache, phones);
   for (const item of items) await notices.tell(item);
 };
 
@@ -72,22 +65,6 @@ const phoneOf = async (
   });
   if (status !== 200) throw new Error(`device not registered: ${status}`);
   return token;
-};
-
-const together = async (...names: string[]) => {
-  const ana = await friend("Ana");
-  await agree(ana.id);
-  await talking(ana, true);
-  const { group, run } = await sharedPlan(ana, { start_date: today() });
-  const others: { reader: Friend; run: string }[] = [];
-  for (const name of names) {
-    const reader = await friend(name, { plans: false, groups: false });
-    await agree(reader.id);
-    const { body } = await join(reader, group.invite_code);
-    others.push({ reader, run: body.run.subscription_id });
-  }
-  told.mockClear();
-  return { group, ana: { reader: ana, run: run.subscription_id }, others };
 };
 
 const write = (reader: Friend, group: string, text: string, day = 3) =>
@@ -192,11 +169,11 @@ describe("a notice about a friend", () => {
     const { group, ana, others } = await together("Bruno");
     const [bruno] = others;
     await phoneOf(ana.reader);
-    checkSpy.mockImplementation(answering("refuse").check.read);
+    theCheckAnswers("refuse");
     await write(bruno.reader, group.id, "Refused");
     expect(news()).toEqual([]);
 
-    checkSpy.mockImplementation(answering("publish").check.read);
+    theCheckAnswers("publish");
     const { body } = await write(bruno.reader, group.id, "Taken back");
     await bruno.reader.call("DELETE", `/comments/${body.id}`);
     await deliver();
@@ -331,26 +308,73 @@ describe("a notice about a friend", () => {
     expect(deleted_at).not.toBeNull();
   });
 
-  it("is not about, or for, someone who has left", async () => {
-    const { group, ana, others } = await together("Bruno", "Clara");
-    const [bruno, clara] = others;
+  it("is not about someone who has left", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
     await phoneOf(ana.reader);
-    await phoneOf(clara.reader);
     await finishDay(bruno.reader, bruno.run, 1);
-    for (const { reader } of [bruno, clara])
-      await reader.call("POST", `/plan-groups/${group.id}/leave`, {
-        delete_comments: false,
-      });
+    await leave(bruno.reader, group.id);
     await deliver();
     expect(phones.got).toEqual([]);
+  });
+
+  it("is not for someone who has left", async () => {
+    const { group, ana, others } = await together("Bruno", "Clara");
+    const [bruno, clara] = others;
+    const anas = await phoneOf(ana.reader);
+    await phoneOf(clara.reader);
+    await leave(clara.reader, group.id);
+    await finishDay(bruno.reader, bruno.run, 1);
+    await deliver();
+    expect(phones.got.map(({ to }) => to)).toEqual([anas]);
+  });
+
+  it("does not speak of a comment while comments are off", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    await phoneOf(ana.reader);
+    await write(bruno.reader, group.id, "Words");
+    await talking(ana.reader, false);
+    await deliver();
+    expect(phones.got).toEqual([]);
+
+    await finishDay(bruno.reader, bruno.run, 1);
+    await deliver();
+    expect(bodies()).toEqual(["Bruno read Day 1"]);
+  });
+
+  it("reaches no phone of an account that signed out everywhere, until it asks again", async () => {
+    const { ana, others } = await together("Bruno");
+    const [bruno] = others;
+    await phoneOf(ana.reader);
+    expect((await ana.reader.call("POST", "/auth/logout-all")).status).toBe(
+      200,
+    );
+    await finishDay(bruno.reader, bruno.run, 1);
+    await deliver();
+    expect(phones.got).toEqual([]);
+  });
+
+  it("never stops what the reader was doing when the queue is down", async () => {
+    const { others } = await together("Bruno");
+    const [bruno] = others;
+    spyOn(noticeJobs, "tell").mockRestore();
+    const down = spyOn(friendNoticesQueue, "add").mockRejectedValue(
+      new Error("no queue"),
+    );
+    try {
+      await finishDay(bruno.reader, bruno.run, 1);
+      expect(down).toHaveBeenCalledTimes(1);
+      expect((await runOf(bruno.reader, bruno.run)).completed_days).toBe(1);
+    } finally {
+      down.mockRestore();
+    }
   });
 
   it("does not come from a plan read alone", async () => {
     const { group, others } = await together("Bruno");
     const [bruno] = others;
-    await bruno.reader.call("POST", `/plan-groups/${group.id}/leave`, {
-      delete_comments: false,
-    });
+    await leave(bruno.reader, group.id);
     await finishDay(bruno.reader, bruno.run, 1);
     expect(news()).toEqual([]);
   });

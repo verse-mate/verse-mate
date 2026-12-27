@@ -77,8 +77,9 @@ export class CommentsService {
     const result = await this.check.read(body);
     const { comment, itemId } = await this.save(authorId, body, place, result);
     if (itemId) await this.jobs.tellTeam(itemId);
-    if (result.outcome === "refuse") throw new Refusal("COMMENT_REFUSED");
     if (result.outcome === "help") throw new Refusal("COMMENT_HELP");
+    if (result.outcome === "refuse" || !comment)
+      throw new Refusal("COMMENT_REFUSED");
     if (result.outcome === "wait") await this.jobs.checkAgain(comment.id);
     else await commentAudience().announce(comment.id);
     return comment;
@@ -127,31 +128,34 @@ export class CommentsService {
     body: string,
     place: CommentPlace,
     result: CheckResult,
-  ) {
+  ): Promise<{ comment?: Comments; itemId?: string }> {
     return this.conn.transaction().execute(async (trx) => {
       if (!(await holdPeople(trx, authorId))) throw noSuchConversation();
-      const published = result.outcome === "publish";
-      if (published) {
-        if (!(await commentAudience().canWrite(trx, authorId, place)))
+      const { outcome } = result;
+      const published = outcome === "publish";
+      if (!(await commentAudience().canWrite(trx, authorId, place))) {
+        if (outcome !== "refuse" && outcome !== "help")
           throw noSuchConversation();
-        if (await isStopped(trx, authorId))
-          throw new Refusal("COMMENTING_STOPPED");
+        const words = { author_id: authorId, body };
+        return { itemId: await openCheckedItem(trx, words, result) };
       }
+      if (published && (await isStopped(trx, authorId)))
+        throw new Refusal("COMMENTING_STOPPED");
       const comment = await trx
         .insertInto("comments")
         .values({
           ...place,
           author_id: authorId,
           body,
-          state: STATE_AFTER[result.outcome],
+          state: STATE_AFTER[outcome],
           published_at: published ? new Date() : null,
         })
         .returningAll()
         .executeTakeFirstOrThrow();
       const itemId =
-        result.outcome === "refuse" || result.outcome === "help"
+        outcome === "refuse" || outcome === "help"
           ? await openCheckedItem(trx, comment, result)
-          : null;
+          : undefined;
       return { comment, itemId };
     });
   }

@@ -61,6 +61,8 @@ export class WaitingComments {
   ): Promise<{ itemId?: string; published?: boolean }> {
     return this.conn.transaction().execute(async (trx) => {
       await holdPeople(trx, comment.author_id);
+      const publish = answer.outcome === "publish";
+      const allowed = !publish || (await mayPublish(trx, comment));
       const held = await trx
         .selectFrom("comments")
         .select("id")
@@ -69,8 +71,6 @@ export class WaitingComments {
         .forUpdate()
         .executeTakeFirst();
       if (!held) return {};
-      const publish = answer.outcome === "publish";
-      const allowed = !publish || (await mayPublish(trx, comment));
       await trx
         .updateTable("comments")
         .set({

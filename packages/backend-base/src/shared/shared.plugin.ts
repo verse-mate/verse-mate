@@ -23,6 +23,8 @@ export type cache = typeof redisClient;
 
 export type db = typeof Database;
 
+export type Conn = ReturnType<db["getOrCreateConnection"]>;
+
 const jwt = ElysiaJwt({
   name: "jwt",
   secret: signingSecret(),

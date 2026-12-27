@@ -1,44 +1,25 @@
-import { afterEach, describe, expect, it } from "bun:test";
-import { conn, forgetPeople } from "../moderation/moderation.test-helpers";
+import { describe, expect, it } from "bun:test";
+import { conn } from "../moderation/moderation.test-helpers";
 import {
   type Friend,
+  PLAN_DAYS,
+  begunDaysAgo,
+  catchUp,
   finishDay,
   friend,
   groupOf,
   inDays,
   join,
+  leave,
+  newcomer,
   runOf,
   shared,
   startAlone,
   today,
+  useSharedPlans,
 } from "./plan-groups.test-helpers";
 
-afterEach(forgetPeople);
-
-const newcomer = (name: string) =>
-  friend(name, { plans: false, groups: false });
-
-const catchUp = (reader: Friend, run: string) =>
-  reader.call("POST", `/reading-plans/me/${run}/catch-up`, { today: today() });
-
-const begunDaysAgo = async (group: string, days: number) => {
-  const start_date = inDays(-days);
-  await conn()
-    .updateTable("plan_groups")
-    .set({ start_date })
-    .where("id", "=", group)
-    .execute();
-  await conn()
-    .updateTable("user_reading_plans")
-    .set({ start_date })
-    .where("subscription_id", "in", (eb) =>
-      eb
-        .selectFrom("plan_group_members")
-        .select("subscription_id")
-        .where("group_id", "=", group),
-    )
-    .execute();
-};
+useSharedPlans();
 
 const sharedDaysAgo = async (host: Friend, days: number) => {
   const { group, run } = await shared(host, { start_date: today() });
@@ -48,14 +29,6 @@ const sharedDaysAgo = async (host: Friend, days: number) => {
 
 const missed = ({ missed_days }: { missed_days: { day_number: number }[] }) =>
   missed_days.map(({ day_number }) => day_number);
-
-const leave = (group: string, reader: Friend) =>
-  conn()
-    .updateTable("plan_group_members")
-    .set({ left_at: new Date() })
-    .where("group_id", "=", group)
-    .where("user_id", "=", reader.id)
-    .execute();
 
 describe("the days of a shared plan", () => {
   it("counts as missed only days from the one the person joined on", async () => {
@@ -89,6 +62,20 @@ describe("the days of a shared plan", () => {
     });
     const { body } = await join(bruno, group.invite_code);
     expect(body.run.schedule).toEqual({ kind: "on_track" });
+  });
+
+  it("counts none for someone who joins where the last date has passed", async () => {
+    const { group } = await sharedDaysAgo(await friend("Ana"), PLAN_DAYS - 1);
+    const { body } = await join(
+      await newcomer("Bruno"),
+      group.invite_code,
+      inDays(1),
+    );
+    expect(body.run).toMatchObject({
+      day_due: PLAN_DAYS,
+      schedule: { kind: "on_track" },
+      missed_days: [],
+    });
   });
 
   it("follows each person's own calendar", async () => {
@@ -134,6 +121,16 @@ describe("Catch Me Up in a shared plan", () => {
     expect((await groupOf(ana, group.id)).body.start_date).toBe(inDays(-2));
   });
 
+  it("works again, dates and all, for who stays alone in it", async () => {
+    const ana = await friend("Ana");
+    const { group, run } = await sharedDaysAgo(ana, 2);
+    const bruno = await newcomer("Bruno");
+    await join(bruno, group.invite_code);
+    await leave(bruno, group.id);
+    expect((await catchUp(ana, run)).status).toBe(200);
+    expect((await groupOf(ana, group.id)).body.start_date).toBe(today());
+  });
+
   it("moves the invitation too while nobody has joined", async () => {
     const ana = await friend("Ana");
     const { group, run } = await sharedDaysAgo(ana, 2);
@@ -171,11 +168,12 @@ describe("Catch Me Up in a shared plan", () => {
   });
 
   it("works again for someone who joined late and left, from the day they joined", async () => {
-    const { group } = await sharedDaysAgo(await friend("Ana"), 3);
+    const ana = await friend("Ana");
+    const { group } = await sharedDaysAgo(ana, 3);
     const bruno = await newcomer("Bruno");
     const { body } = await join(bruno, group.invite_code);
     const run = body.run.subscription_id;
-    await leave(group.id, bruno);
+    await leave(bruno, group.id);
     await conn()
       .updateTable("user_reading_plans")
       .set({ start_date: inDays(-7) })
@@ -192,6 +190,6 @@ describe("Catch Me Up in a shared plan", () => {
       completed_days: 3,
       schedule: { kind: "on_track" },
     });
-    expect((await groupOf(await friend("Eva"), group.id)).status).toBe(404);
+    expect((await groupOf(ana, group.id)).body.start_date).toBe(inDays(-3));
   });
 });

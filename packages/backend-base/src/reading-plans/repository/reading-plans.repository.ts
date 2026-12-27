@@ -161,8 +161,8 @@ export class ReadingPlansRepository {
       .executeTakeFirst();
   }
 
-  async planById(planId: number) {
-    return this.conn
+  async planById(planId: number, conn = this.conn) {
+    return conn
       .selectFrom("reading_plans")
       .selectAll()
       .where("plan_id", "=", planId)

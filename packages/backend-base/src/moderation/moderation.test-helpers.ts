@@ -107,12 +107,21 @@ const app = contractApp();
 async function request(
   method: string,
   path: string,
-  { token, body }: { token?: string; body?: unknown } = {},
+  {
+    token,
+    body,
+    headers,
+  }: {
+    token?: string;
+    body?: unknown;
+    headers?: Record<string, string>;
+  } = {},
 ) {
   const response = await app.handle(
     new Request(`http://localhost${path}`, {
       method,
       headers: {
+        ...headers,
         ...(token ? { authorization: `Bearer ${token}` } : {}),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
@@ -122,8 +131,12 @@ async function request(
   return { status: response.status, body: (await response.json()) as any };
 }
 
-export const signedOut = (method: string, path: string, body?: unknown) =>
-  request(method, path, { body });
+export const signedOut = (
+  method: string,
+  path: string,
+  body?: unknown,
+  headers?: Record<string, string>,
+) => request(method, path, { body, headers });
 
 export async function signedIn(fields: Parameters<typeof person>[0] = {}) {
   const row = await person({

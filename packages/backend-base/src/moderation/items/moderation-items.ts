@@ -7,24 +7,26 @@ export type NotPublished = Extract<CheckResult, { outcome: "refuse" | "help" }>;
 
 export async function openCheckedItem(
   conn: Conn,
-  comment: Comments,
+  comment: Pick<Comments, "author_id" | "body"> & Partial<Comments>,
   { outcome, rule, language }: NotPublished,
 ): Promise<string> {
   const safety = outcome === "help";
   const urgent = safety || rule === "minors";
+  const now = new Date();
   const { id } = await conn
     .insertInto("moderation_items")
     .values({
       kind: safety ? "help" : "refused",
       subject_id: comment.author_id,
-      comment_id: comment.id,
-      comment_at: comment.created_at,
+      comment_id: comment.id ?? null,
+      comment_at: comment.created_at ?? now,
+      comment_gone_at: comment.id ? null : now,
       body: comment.body,
       language,
       rule,
       safety,
       urgent,
-      urgent_at: urgent ? new Date() : null,
+      urgent_at: urgent ? now : null,
     })
     .returning("id")
     .executeTakeFirstOrThrow();

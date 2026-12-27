@@ -1,9 +1,5 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import {
-  conn,
-  forgetPeople,
-  signedOut,
-} from "../moderation/moderation.test-helpers";
+import { describe, expect, it, spyOn } from "bun:test";
+import { conn, signedOut } from "../moderation/moderation.test-helpers";
 import shared from "../shared/shared.plugin";
 import { invitationCloses } from "./membership";
 import {
@@ -15,12 +11,13 @@ import {
   inDays,
   shared as sharedPlan,
   today,
+  useSharedPlans,
 } from "./plan-groups.test-helpers";
 
-afterEach(forgetPeople);
+useSharedPlans();
 
-const open = (code: string) =>
-  signedOut("GET", `/plan-groups/invitations/${code}`);
+const open = (code: string, headers?: Record<string, string>) =>
+  signedOut("GET", `/plan-groups/invitations/${code}`, undefined, headers);
 
 const setFirstDay = (group: string, start_date: string) =>
   conn()
@@ -123,12 +120,13 @@ describe("an invitation opened without an account", () => {
       .set({ plan_id })
       .where("id", "=", group.id)
       .execute();
-    expect(await open(group.invite_code)).toEqual(GONE);
+    const answer = await open(group.invite_code);
     await conn().deleteFrom("plan_groups").where("id", "=", group.id).execute();
     await conn()
       .deleteFrom("reading_plans")
       .where("plan_id", "=", plan_id)
       .execute();
+    expect(answer).toEqual(GONE);
   });
 
   it("closes at noon UTC on the day after the last date", () => {
@@ -161,10 +159,12 @@ describe("an invitation opened without an account", () => {
   });
 
   it("is limited by address", async () => {
+    const from = async (address: string) =>
+      (await open("aaaaaaaaaaaaaaaa", { "x-forwarded-for": address })).status;
     const answers = [];
-    for (let i = 0; i < 130; i++)
-      answers.push((await open("aaaaaaaaaaaaaaaa")).status);
+    for (let i = 0; i < 130; i++) answers.push(await from("203.0.113.7"));
     expect(answers.at(0)).toBe(404);
     expect(answers.at(-1)).toBe(429);
+    expect(await from("203.0.113.8")).toBe(404);
   });
 });

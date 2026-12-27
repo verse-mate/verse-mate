@@ -7,7 +7,6 @@ import {
 } from "../../common/errors";
 import { FEATURE_FLAGS } from "../../feature-flags/feature-flags.registry";
 import type { FeatureFlagsService } from "../../feature-flags/feature-flags.service";
-import type { Conn } from "../../moderation/moderation.db";
 import { takeOut } from "../../plan-groups/leaving";
 import {
   type Group,
@@ -20,7 +19,7 @@ import {
 } from "../../plan-groups/membership";
 import { noticeJobs } from "../../plan-groups/notices/notice-jobs";
 import { GroupRefusal } from "../../plan-groups/plan-groups.errors";
-import type { db } from "../../shared/shared.plugin";
+import type { Conn, db } from "../../shared/shared.plugin";
 import { passageLabel } from "../passage-label";
 import {
   addDays,
@@ -268,7 +267,7 @@ export class ReadingPlansService {
         ? scheduleStatus(...dates, complete, run.counts_from_day)
         : null,
       group_id: groupId ?? null,
-      removed_from: removedBy ?? null,
+      removed_from: groupId ? null : removedBy ?? null,
       missed_days: active
         ? missedDays(...dates, complete, run.counts_from_day).map((day) => ({
             day_number: day,
@@ -435,129 +434,129 @@ export class ReadingPlansService {
     today: string,
   ) {
     checkToday(today);
-    const answer = await this.conn.transaction().execute(async (trx) => {
-      await lockReader(trx, userId);
-      const run = await this.ownRun(userId, subscriptionId, trx, true);
-      this.refuseCompleted(run);
-      const required = await this.repository.requiredPositions(
-        run.plan_id,
-        trx,
-      );
-      const dayPositions = required.get(tick.day_number);
-      if (!dayPositions?.includes(tick.position))
-        throw withCode(
-          new ValidationError("That plan day has no such segment"),
-          "SEGMENT_NOT_IN_PLAN",
+    const { groupId, ...answer } = await this.conn
+      .transaction()
+      .execute(async (trx) => {
+        await lockReader(trx, userId);
+        const run = await this.ownRun(userId, subscriptionId, trx, true);
+        this.refuseCompleted(run);
+        const required = await this.repository.requiredPositions(
+          run.plan_id,
+          trx,
         );
-      const tickedOf = async () =>
-        new Set(
-          (
-            await this.repository.ticks([subscriptionId], trx, tick.day_number)
-          ).map((row) => row.position),
-        );
-      const isComplete = (ticked: Set<number>) =>
-        dayPositions.every((position) => ticked.has(position));
-      const wasComplete = isComplete(await tickedOf());
+        const dayPositions = required.get(tick.day_number);
+        if (!dayPositions?.includes(tick.position))
+          throw withCode(
+            new ValidationError("That plan day has no such segment"),
+            "SEGMENT_NOT_IN_PLAN",
+          );
+        const tickedOf = async () =>
+          new Set(
+            (
+              await this.repository.ticks(
+                [subscriptionId],
+                trx,
+                tick.day_number,
+              )
+            ).map((row) => row.position),
+          );
+        const isComplete = (ticked: Set<number>) =>
+          dayPositions.every((position) => ticked.has(position));
+        const wasComplete = isComplete(await tickedOf());
 
-      if (tick.completed) {
-        await trx
-          .insertInto("user_reading_plan_progress")
-          .values({
-            subscription_id: subscriptionId,
-            day_number: tick.day_number,
-            position: tick.position,
-          })
-          .onConflict((oc) => oc.doNothing())
-          .execute();
-        await trx
-          .updateTable("user_reading_plans")
-          .set({ last_read_at: sql`CURRENT_TIMESTAMP` })
-          .where("subscription_id", "=", subscriptionId)
-          .execute();
-      } else {
-        await trx
-          .deleteFrom("user_reading_plan_progress")
-          .where("subscription_id", "=", subscriptionId)
-          .where("day_number", "=", tick.day_number)
-          .where("position", "=", tick.position)
-          .execute();
-      }
-
-      const ticked = await tickedOf();
-      const dayComplete = isComplete(ticked);
-      const dayCompleted = dayComplete && !wasComplete;
-      if (dayCompleted) {
-        await trx
-          .insertInto("user_reading_days")
-          .values({
-            user_id: userId,
-            reading_date: today,
-            subscription_id: subscriptionId,
-            day_number: tick.day_number,
-          })
-          .onConflict((oc) => oc.doNothing())
-          .execute();
-      } else if (wasComplete && !dayComplete) {
-        await trx
-          .deleteFrom("user_reading_days")
-          .where("subscription_id", "=", subscriptionId)
-          .where("day_number", "=", tick.day_number)
-          .where("reading_date", "=", sql<Date>`${today}::date`)
-          .execute();
-      }
-
-      let planCompleted = false;
-      const badgesEarned: { kind: BadgeKind; level: number }[] = [];
-      if (dayCompleted) {
-        const { complete } = completedDays(
-          required,
-          await this.repository.ticks([subscriptionId], trx),
-        );
-        if (complete.size === required.size) {
-          const before = await this.repository.badgeCounts(userId, trx);
+        if (tick.completed) {
+          await trx
+            .insertInto("user_reading_plan_progress")
+            .values({
+              subscription_id: subscriptionId,
+              day_number: tick.day_number,
+              position: tick.position,
+            })
+            .onConflict((oc) => oc.doNothing())
+            .execute();
           await trx
             .updateTable("user_reading_plans")
-            .set({ status: "completed", completed_at: sql`CURRENT_TIMESTAMP` })
+            .set({ last_read_at: sql`CURRENT_TIMESTAMP` })
             .where("subscription_id", "=", subscriptionId)
             .execute();
-          planCompleted = true;
-          badgesEarned.push(
-            ...crossed(
-              "plan_completed",
-              before.completed,
-              before.completed + 1,
-            ),
-          );
+        } else {
+          await trx
+            .deleteFrom("user_reading_plan_progress")
+            .where("subscription_id", "=", subscriptionId)
+            .where("day_number", "=", tick.day_number)
+            .where("position", "=", tick.position)
+            .execute();
         }
-      }
 
-      return {
+        const ticked = await tickedOf();
+        const dayComplete = isComplete(ticked);
+        const dayCompleted = dayComplete && !wasComplete;
+        if (dayCompleted) {
+          await trx
+            .insertInto("user_reading_days")
+            .values({
+              user_id: userId,
+              reading_date: today,
+              subscription_id: subscriptionId,
+              day_number: tick.day_number,
+            })
+            .onConflict((oc) => oc.doNothing())
+            .execute();
+        } else if (wasComplete && !dayComplete) {
+          await trx
+            .deleteFrom("user_reading_days")
+            .where("subscription_id", "=", subscriptionId)
+            .where("day_number", "=", tick.day_number)
+            .where("reading_date", "=", sql<Date>`${today}::date`)
+            .execute();
+        }
+
+        let planCompleted = false;
+        const badgesEarned: { kind: BadgeKind; level: number }[] = [];
+        if (dayCompleted) {
+          const { complete } = completedDays(
+            required,
+            await this.repository.ticks([subscriptionId], trx),
+          );
+          if (complete.size === required.size) {
+            const before = await this.repository.badgeCounts(userId, trx);
+            await trx
+              .updateTable("user_reading_plans")
+              .set({
+                status: "completed",
+                completed_at: sql`CURRENT_TIMESTAMP`,
+              })
+              .where("subscription_id", "=", subscriptionId)
+              .execute();
+            planCompleted = true;
+            badgesEarned.push(
+              ...crossed(
+                "plan_completed",
+                before.completed,
+                before.completed + 1,
+              ),
+            );
+          }
+        }
+
+        return {
+          day_number: tick.day_number,
+          ticked: [...ticked].sort((a, b) => a - b),
+          day_complete: dayComplete,
+          day_completed: dayCompleted,
+          plan_completed: planCompleted,
+          badges_earned: badgesEarned,
+          groupId: dayCompleted && (await groupOfRun(trx, subscriptionId)),
+        };
+      });
+    if (groupId)
+      await noticeJobs.tell({
+        kind: "read",
+        group_id: groupId,
+        person_id: userId,
         day_number: tick.day_number,
-        ticked: [...ticked].sort((a, b) => a - b),
-        day_complete: dayComplete,
-        day_completed: dayCompleted,
-        plan_completed: planCompleted,
-        badges_earned: badgesEarned,
-      };
-    });
-    if (answer.day_completed)
-      await this.tellFriends(userId, subscriptionId, tick.day_number);
+      });
     return answer;
-  }
-
-  private async tellFriends(
-    userId: string,
-    subscriptionId: string,
-    day: number,
-  ) {
-    const groupId = await groupOfRun(this.conn, subscriptionId);
-    if (!groupId) return;
-    await noticeJobs.tell({
-      kind: "read",
-      group_id: groupId,
-      person_id: userId,
-      day_number: day,
-    });
   }
 
   private async changeRun<Result>(
@@ -587,7 +586,7 @@ export class ReadingPlansService {
       async (trx, run, group) => {
         if (group && (await peopleIn(trx, group.id)) > 1)
           throw new GroupRefusal("SHARED_DATES");
-        const plan = await this.repository.planById(run.plan_id);
+        const plan = await this.repository.planById(run.plan_id, trx);
         const { complete } = completedDays(
           await this.repository.requiredPositions(run.plan_id, trx),
           await this.repository.ticks([subscriptionId], trx),
@@ -622,10 +621,15 @@ export class ReadingPlansService {
     return this.runDetail(run, today);
   }
 
-  async stop(userId: string, subscriptionId: string, today: string) {
+  async stop(
+    userId: string,
+    subscriptionId: string,
+    today: string,
+    deleteComments = false,
+  ) {
     checkToday(today);
     await this.changeRun(userId, subscriptionId, async (trx, _run, group) => {
-      if (group) await takeOut(trx, group, userId);
+      if (group) await takeOut(trx, group, userId, { deleteComments });
       await trx
         .deleteFrom("user_reading_plan_progress")
         .where("subscription_id", "=", subscriptionId)

@@ -1,9 +1,5 @@
-import { afterEach, describe, expect, it } from "bun:test";
-import {
-  conn,
-  forgetPeople,
-  signedOut,
-} from "../moderation/moderation.test-helpers";
+import { describe, expect, it } from "bun:test";
+import { conn, signedOut } from "../moderation/moderation.test-helpers";
 import planGroupsPlugin from "./plan-groups.plugin";
 import {
   type Friend,
@@ -11,17 +7,15 @@ import {
   finishDay,
   friend,
   groupOf,
-  join,
+  outOf,
   runOf,
-  shared,
   startAlone,
   today,
+  together,
+  useSharedPlans,
 } from "./plan-groups.test-helpers";
 
-afterEach(forgetPeople);
-
-const newcomer = (name: string) =>
-  friend(name, { plans: false, groups: false });
+useSharedPlans();
 
 const daysRead = async (reader: Friend, group: string) =>
   Object.fromEntries(
@@ -32,26 +26,6 @@ const daysRead = async (reader: Friend, group: string) =>
       ],
     ),
   );
-
-const together = async (...names: string[]) => {
-  const ana = await friend("Ana");
-  const { group, run } = await shared(ana, { start_date: today() });
-  const others = [];
-  for (const name of names) {
-    const reader = await newcomer(name);
-    const { body } = await join(reader, group.invite_code);
-    others.push({ reader, run: body.run.subscription_id as string });
-  }
-  return { group, ana: { reader: ana, run: run.subscription_id }, others };
-};
-
-const outOf = (group: string, reader: Friend, removed: boolean) =>
-  conn()
-    .updateTable("plan_group_members")
-    .set({ left_at: new Date(), removed })
-    .where("group_id", "=", group)
-    .where("user_id", "=", reader.id)
-    .execute();
 
 const plansOf = async (reader: Friend) =>
   (await reader.call("GET", `/reading-plans/me?today=${today()}`)).body;
@@ -144,6 +118,40 @@ describe("the people in a shared plan", () => {
     ).toBe(0);
   });
 
+  it("are without the name and picture the team hid, except to that person", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    const talk = `/plan-groups/${group.id}/days/1/comments`;
+    await bruno.reader.call("POST", talk, { text: "Words" });
+    await conn()
+      .updateTable("user")
+      .set({ imageSrc: "https://example.test/bruno.png" })
+      .where("id", "=", bruno.reader.id)
+      .execute();
+    await conn()
+      .insertInto("hidden_profiles")
+      .values({ user_id: bruno.reader.id })
+      .execute();
+    const brunoSeenBy = async (reader: Friend) => {
+      const inPlan = (await groupOf(reader, group.id)).body.people;
+      const inTalk = (await reader.call("GET", talk)).body.comments;
+      return [inPlan[1], inTalk[0].person];
+    };
+    for (const person of await brunoSeenBy(ana.reader))
+      expect(person).toMatchObject({
+        first_name: null,
+        full_name: null,
+        picture: null,
+        hidden: true,
+      });
+    for (const person of await brunoSeenBy(bruno.reader))
+      expect(person).toMatchObject({
+        first_name: "Bruno",
+        picture: "https://example.test/bruno.png",
+        hidden: true,
+      });
+  });
+
   it("cannot tick for one another", async () => {
     const { group, ana, others } = await together("Bruno");
     await finishDay(ana.reader, others[0].run, 1);
@@ -154,8 +162,10 @@ describe("the people in a shared plan", () => {
   });
 
   it("answer to nobody outside: someone else, who left, who was removed, and no account", async () => {
-    const { group, others } = await together("Bruno", "Clara");
+    const { group, ana, others } = await together("Bruno", "Clara");
     const [bruno, clara] = others;
+    const talk = `/plan-groups/${group.id}/days/1/comments`;
+    expect((await ana.reader.call("GET", talk)).status).toBe(200);
     await outOf(group.id, bruno.reader, false);
     await outOf(group.id, clara.reader, true);
     const stranger = await friend("Eva");
