@@ -108,7 +108,7 @@ const percent = (done: number, total: number) =>
 
 const DEVOTIONAL_LABEL = "Devotional";
 
-const card = (plan: {
+export const card = (plan: {
   slug: string;
   title: string;
   duration_days: number;

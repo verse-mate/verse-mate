@@ -105,7 +105,10 @@ const ANSWERED_REFUSALS = new Set([401, 403, 429]);
 
 const UUIDS = /[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 
-const withoutIds = (path: string) => path.replace(UUIDS, ":id");
+const INVITATION_CODE = /(\/invitations\/)[^/]+/g;
+
+const withoutIds = (path: string) =>
+  path.replace(UUIDS, ":id").replace(INVITATION_CODE, "$1:code");
 
 const setup = new Elysia({ name: "shared" })
   .derive({ as: "global" }, ({ headers: { authorization } }) => ({

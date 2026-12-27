@@ -9,17 +9,21 @@ import { addDays, dayDate } from "../reading-plans/plan-schedule";
 import {
   type ReadingPlansService,
   alreadyFollowing,
+  card,
   checkToday,
   crossed,
   isDate,
 } from "../reading-plans/services/reading-plans.service";
 import type { db } from "../shared/shared.plugin";
+import { isInviteCode } from "./invite-code";
 import {
   type Group,
   MOST_PEOPLE,
   findGroup,
+  findGroupByCode,
   groupOfRun,
   holdGroup,
+  invitationCloses,
   isMember,
   openGroup,
   replaceCode,
@@ -162,6 +166,29 @@ export class PlanGroupsService {
       host_id: group.host_id,
       people,
       invite_code: open && group.host_id === userId ? group.invite_code : null,
+    };
+  }
+
+  async invitation(code: string, now = new Date()) {
+    const group = isInviteCode(code)
+      ? await findGroupByCode(this.conn, code)
+      : undefined;
+    const plan = group && (await this.runs.planById(group.plan_id));
+    if (
+      !group ||
+      !plan?.is_active ||
+      now >= invitationCloses(group.start_date, plan.duration_days)
+    )
+      throw new GroupRefusal("INVITE_UNAVAILABLE");
+    const people = await this.people(group);
+    const host = people.find((person) => person.host);
+    return {
+      host_first_name: host?.first_name ?? null,
+      plan: card(plan),
+      start_date: group.start_date,
+      people: people.length,
+      state:
+        people.length < MOST_PEOPLE ? ("open" as const) : ("full" as const),
     };
   }
 

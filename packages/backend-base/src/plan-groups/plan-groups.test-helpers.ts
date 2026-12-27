@@ -105,3 +105,11 @@ export const groupsOf = (hostId: string) =>
     .selectAll()
     .where("host_id", "=", hostId)
     .execute();
+
+export async function addMember(group: string, reader: Friend) {
+  const run = await startAlone(reader);
+  await conn()
+    .insertInto("plan_group_members")
+    .values({ group_id: group, user_id: reader.id, subscription_id: run })
+    .execute();
+}

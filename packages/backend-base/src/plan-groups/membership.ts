@@ -1,8 +1,12 @@
 import { sql } from "database";
 import type { Conn } from "../moderation/moderation.db";
+import { addDays, dayDate } from "../reading-plans/plan-schedule";
 import { newInviteCode } from "./invite-code";
 
 export const MOST_PEOPLE = 5;
+
+export const invitationCloses = (startDate: string, duration: number) =>
+  new Date(`${addDays(dayDate(startDate, duration), 1)}T12:00:00Z`);
 
 export interface Group {
   id: string;
@@ -33,6 +37,12 @@ export const holdGroup = (
   groupId: string,
 ): Promise<Group | undefined> =>
   groups(trx).where("id", "=", groupId).forUpdate().executeTakeFirst();
+
+export const findGroupByCode = (
+  conn: Conn,
+  code: string,
+): Promise<Group | undefined> =>
+  groups(conn).where("invite_code", "=", code).executeTakeFirst();
 
 export const isMember = async (conn: Conn, groupId: string, userId: string) =>
   (await conn

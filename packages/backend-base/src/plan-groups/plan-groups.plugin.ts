@@ -9,11 +9,14 @@ import {
   StandardErrorResponses,
 } from "../common/response-schemas";
 import { FeatureFlagsService } from "../feature-flags/feature-flags.service";
+import { createIpRateLimit } from "../middleware/rate-limit";
 import { ReadingPlansService } from "../reading-plans/services/reading-plans.service";
 import shared from "../shared/shared.plugin";
 import {
   GroupParams,
   GroupResponse,
+  InvitationParams,
+  InvitationResponse,
   RunParams,
   StartWithFriendsBody,
   StartWithFriendsResponse,
@@ -23,6 +26,8 @@ import {
 import { PlanGroupsService } from "./plan-groups.service";
 
 const TAGS = ["Plan Groups"];
+
+const invitationLimit = createIpRateLimit(120);
 
 const Errors = {
   ...GuardedUnauthorizedResponse,
@@ -46,6 +51,26 @@ const plugin = new Elysia()
       ),
     };
   })
+  .get(
+    "/plan-groups/invitations/:code",
+    ({ params, store: { planGroupsService } }) =>
+      planGroupsService.invitation(params.code),
+    {
+      params: InvitationParams,
+      beforeHandle: [invitationLimit],
+      response: {
+        200: InvitationResponse,
+        ...NotFoundResponse,
+        ...StandardErrorResponses,
+      },
+      detail: {
+        tags: TAGS,
+        summary: "An invitation to a shared plan",
+        description:
+          "Public. The host's first name, the plan, its first day and how many people are in. 404 INVITE_UNAVAILABLE for a link that was replaced or never existed, and for one whose plan is over.",
+      },
+    },
+  )
   .guard(authGuard, (app) =>
     app.resolve({ as: "scoped" }, authDerive).group("/plan-groups", (app) =>
       app

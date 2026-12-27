@@ -7,6 +7,7 @@ import {
 import {
   PLAN,
   PLAN_DAYS,
+  addMember,
   finishDay,
   friend,
   groupOf,
@@ -230,14 +231,3 @@ describe("the invitation's link", () => {
     expect(await code(today())).toBeNull();
   });
 });
-
-async function addMember(
-  group: string,
-  reader: Awaited<ReturnType<typeof friend>>,
-) {
-  const run = await startAlone(reader);
-  await conn()
-    .insertInto("plan_group_members")
-    .values({ group_id: group, user_id: reader.id, subscription_id: run })
-    .execute();
-}
