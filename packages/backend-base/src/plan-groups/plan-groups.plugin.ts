@@ -7,6 +7,7 @@ import {
   GuardedUnauthorizedResponse,
   NotFoundResponse,
   StandardErrorResponses,
+  SuccessResponse,
 } from "../common/response-schemas";
 import { FeatureFlagsService } from "../feature-flags/feature-flags.service";
 import { createIpRateLimit } from "../middleware/rate-limit";
@@ -26,6 +27,8 @@ import {
   InvitationParams,
   InvitationResponse,
   JoinResponse,
+  LeaveBody,
+  MemberParams,
   RunParams,
   StartWithFriendsBody,
   StartWithFriendsResponse,
@@ -35,6 +38,8 @@ import {
 import { PlanGroupsService } from "./plan-groups.service";
 
 const TAGS = ["Plan Groups"];
+
+const DONE = { success: true };
 
 const invitationLimit = createIpRateLimit(120);
 
@@ -209,6 +214,81 @@ const plugin = new Elysia()
               summary: "Write a comment on a day",
               description:
                 "Checked before anyone else sees it. status is published, or waiting when the check could not answer yet. 422 COMMENT_REFUSED or COMMENT_HELP, 403 TERMS_REQUIRED (details.version) or COMMENTING_STOPPED, 429 TOO_MANY, and 404 outside the shared plan, on a day it does not have, and while comments are off.",
+            },
+          },
+        )
+        .post(
+          "/:groupId/leave",
+          async ({
+            body,
+            currentUserId,
+            params,
+            store: { planGroupsService },
+          }) => {
+            await planGroupsService.leave(
+              requireCurrentUser(currentUserId),
+              params.groupId,
+              body.delete_comments,
+            );
+            return DONE;
+          },
+          {
+            params: GroupParams,
+            body: LeaveBody,
+            response: { 200: SuccessResponse, ...Errors },
+            detail: {
+              tags: TAGS,
+              summary: "Leave a shared plan",
+              description:
+                "The caller keeps the plan with its dates and ticks, alone. Their comments stay for the others unless delete_comments is true. When the host leaves, the one who has been in it longest becomes the host, with a new link. The last one to leave erases it.",
+            },
+          },
+        )
+        .delete(
+          "/:groupId/members/:userId",
+          ({ currentUserId, params, query, store: { planGroupsService } }) =>
+            planGroupsService.remove(
+              requireCurrentUser(currentUserId),
+              params.groupId,
+              params.userId,
+              query.today,
+            ),
+          {
+            params: MemberParams,
+            query: TodayQuery,
+            response: { 200: GroupResponse, ...ForbiddenResponse, ...Errors },
+            detail: {
+              tags: TAGS,
+              summary: "Remove a person from a shared plan",
+              description:
+                "Only for the host (403 NOT_THE_HOST). The person keeps the plan alone and cannot join this shared plan again.",
+            },
+          },
+        )
+        .post(
+          "/removals/:groupId",
+          async ({
+            body,
+            currentUserId,
+            params,
+            store: { planGroupsService },
+          }) => {
+            await planGroupsService.removalSeen(
+              requireCurrentUser(currentUserId),
+              params.groupId,
+              body.delete_comments,
+            );
+            return DONE;
+          },
+          {
+            params: GroupParams,
+            body: LeaveBody,
+            response: { 200: SuccessResponse, ...Errors },
+            detail: {
+              tags: TAGS,
+              summary: "The message about being removed was shown",
+              description:
+                "For a run whose removed_from is set, which it clears. The one moment for a removed person to delete what they wrote there, with delete_comments. 404 after that.",
             },
           },
         )

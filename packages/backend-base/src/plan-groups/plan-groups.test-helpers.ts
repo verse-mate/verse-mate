@@ -116,3 +116,6 @@ export async function addMember(group: string, reader: Friend) {
 
 export const join = (reader: Friend, code: string, on = today()) =>
   reader.call("POST", `/plan-groups/invitations/${code}/join`, { today: on });
+
+export const talking = (host: Friend, on: boolean) =>
+  pinFlag(conn(), FEATURE_FLAGS.PLAN_COMMENTS, host.id, on);

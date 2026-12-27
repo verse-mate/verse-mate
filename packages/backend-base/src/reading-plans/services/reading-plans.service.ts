@@ -8,12 +8,15 @@ import {
 import { FEATURE_FLAGS } from "../../feature-flags/feature-flags.registry";
 import type { FeatureFlagsService } from "../../feature-flags/feature-flags.service";
 import type { Conn } from "../../moderation/moderation.db";
+import { takeOut } from "../../plan-groups/leaving";
 import {
+  type Group,
   groupOfRun,
   groupsOfRuns,
   holdGroup,
   moveDates,
   peopleIn,
+  removedFrom,
 } from "../../plan-groups/membership";
 import { GroupRefusal } from "../../plan-groups/plan-groups.errors";
 import type { db } from "../../shared/shared.plugin";
@@ -236,8 +239,9 @@ export class ReadingPlansService {
 
   private async runDetail(run: RunRow, today: string, conn = this.conn) {
     const plan = await this.repository.planById(run.plan_id);
-    const [groupId, days, required, ticks] = await Promise.all([
+    const [groupId, removedBy, days, required, ticks] = await Promise.all([
       groupOfRun(conn, run.subscription_id),
+      removedFrom(conn, run.subscription_id),
       this.repository.dayTitles(run.plan_id),
       this.repository.requiredPositions(run.plan_id, conn),
       this.repository.ticks([run.subscription_id], conn),
@@ -262,6 +266,7 @@ export class ReadingPlansService {
         ? scheduleStatus(...dates, complete, run.counts_from_day)
         : null,
       group_id: groupId ?? null,
+      removed_from: removedBy ?? null,
       missed_days: active
         ? missedDays(...dates, complete, run.counts_from_day).map((day) => ({
             day_number: day,
@@ -538,16 +543,16 @@ export class ReadingPlansService {
   private async changeRun<Result>(
     userId: string,
     subscriptionId: string,
-    change: (trx: Conn, run: RunRow, groupId?: string) => Promise<Result>,
+    change: (trx: Conn, run: RunRow, group?: Group) => Promise<Result>,
   ): Promise<Result> {
     const groupId = await groupOfRun(this.conn, subscriptionId);
     const changed = await this.conn.transaction().execute(async (trx) => {
-      if (groupId) await holdGroup(trx, groupId);
+      const group = groupId ? await holdGroup(trx, groupId) : undefined;
       await this.repository.lockReader(userId, trx);
       if ((await groupOfRun(trx, subscriptionId)) !== groupId) return null;
       const run = await this.ownRun(userId, subscriptionId, trx, true);
       this.refuseCompleted(run);
-      return { result: await change(trx, run, groupId) };
+      return { result: await change(trx, run, group) };
     });
     return changed
       ? changed.result
@@ -559,8 +564,8 @@ export class ReadingPlansService {
     const run = await this.changeRun(
       userId,
       subscriptionId,
-      async (trx, run, groupId) => {
-        if (groupId && (await peopleIn(trx, groupId)) > 1)
+      async (trx, run, group) => {
+        if (group && (await peopleIn(trx, group.id)) > 1)
           throw new GroupRefusal("SHARED_DATES");
         const plan = await this.repository.planById(run.plan_id);
         const { complete } = completedDays(
@@ -585,7 +590,7 @@ export class ReadingPlansService {
           complete,
           run.counts_from_day,
         );
-        if (groupId) await moveDates(trx, groupId, startDate);
+        if (group) await moveDates(trx, group.id, startDate);
         await trx
           .updateTable("user_reading_plans")
           .set({ start_date: startDate })
@@ -599,7 +604,8 @@ export class ReadingPlansService {
 
   async stop(userId: string, subscriptionId: string, today: string) {
     checkToday(today);
-    await this.changeRun(userId, subscriptionId, async (trx) => {
+    await this.changeRun(userId, subscriptionId, async (trx, _run, group) => {
+      if (group) await takeOut(trx, group, userId);
       await trx
         .deleteFrom("user_reading_plan_progress")
         .where("subscription_id", "=", subscriptionId)

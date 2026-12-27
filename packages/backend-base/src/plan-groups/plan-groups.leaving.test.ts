@@ -1,0 +1,318 @@
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { CommentCheck } from "../moderation/check/comment-check";
+import { moderationJobs } from "../moderation/moderation.jobs";
+import {
+  agree,
+  answering,
+  commentsBy,
+  conn,
+  forgetPeople,
+  itemsAbout,
+} from "../moderation/moderation.test-helpers";
+import {
+  type Friend,
+  PLAN_DAYS,
+  finishDay,
+  friend,
+  groupOf,
+  groupsOf,
+  inDays,
+  join,
+  runOf,
+  shared,
+  talking,
+  today,
+} from "./plan-groups.test-helpers";
+
+const checkSpy = spyOn(CommentCheck.prototype, "read");
+spyOn(moderationJobs, "checkReport").mockResolvedValue(undefined);
+spyOn(moderationJobs, "tellTeam").mockResolvedValue(undefined);
+
+beforeEach(() => {
+  checkSpy.mockImplementation(answering("publish").check.read);
+});
+
+afterEach(forgetPeople);
+
+const together = async (...names: string[]) => {
+  const ana = await friend("Ana");
+  await agree(ana.id);
+  await talking(ana, true);
+  const { group, run } = await shared(ana, { start_date: today() });
+  const others: { reader: Friend; run: string }[] = [];
+  for (const name of names) {
+    const reader = await friend(name, { plans: false, groups: false });
+    await agree(reader.id);
+    const { body } = await join(reader, group.invite_code);
+    others.push({ reader, run: body.run.subscription_id });
+  }
+  return { group, ana: { reader: ana, run: run.subscription_id }, others };
+};
+
+const leave = (reader: Friend, group: string, delete_comments = false) =>
+  reader.call("POST", `/plan-groups/${group}/leave`, { delete_comments });
+
+const remove = (host: Friend, group: string, person: Friend) =>
+  host.call(
+    "DELETE",
+    `/plan-groups/${group}/members/${person.id}?today=${today()}`,
+  );
+
+const removalSeen = (reader: Friend, group: string, delete_comments = false) =>
+  reader.call("POST", `/plan-groups/removals/${group}`, { delete_comments });
+
+const say = async (reader: Friend, group: string, text: string, day = 1) => {
+  const { status, body } = await reader.call(
+    "POST",
+    `/plan-groups/${group}/days/${day}/comments`,
+    { text },
+  );
+  if (status !== 200) throw new Error(JSON.stringify(body));
+  return body.id as string;
+};
+
+const texts = async (reader: Friend, group: string, day = 1) =>
+  (
+    await reader.call("GET", `/plan-groups/${group}/days/${day}/comments`)
+  ).body.comments.map(({ text }: { text: string }) => text);
+
+const names = async (reader: Friend, group: string) =>
+  (await groupOf(reader, group)).body.people.map(
+    ({ first_name, host }: { first_name: string; host: boolean }) =>
+      host ? `${first_name} (host)` : first_name,
+  );
+
+const stop = (reader: Friend, run: string) =>
+  reader.call("DELETE", `/reading-plans/me/${run}?today=${today()}`);
+
+describe("leaving a shared plan", () => {
+  it("keeps the reader's own plan and their comments for the others", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    for (const day of [1, 2, 3, 4])
+      await finishDay(bruno.reader, bruno.run, day);
+    await say(bruno.reader, group.id, "From Bruno");
+
+    expect((await leave(bruno.reader, group.id)).status).toBe(200);
+
+    expect(await runOf(bruno.reader, bruno.run)).toMatchObject({
+      group_id: null,
+      removed_from: null,
+      status: "active",
+      start_date: today(),
+      completed_days: 4,
+    });
+    expect((await groupOf(bruno.reader, group.id)).status).toBe(404);
+    expect(await names(ana.reader, group.id)).toEqual(["Ana (host)"]);
+    expect(await texts(ana.reader, group.id)).toEqual(["From Bruno"]);
+    expect(
+      (await join(bruno.reader, group.invite_code)).body.run,
+    ).toMatchObject({ subscription_id: bruno.run, completed_days: 4 });
+  });
+
+  it("deletes every comment of the person, and no other, when they choose it", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    const reported = await say(bruno.reader, group.id, "One");
+    await say(bruno.reader, group.id, "Two", 2);
+    await say(ana.reader, group.id, "From Ana");
+    await ana.reader.call("POST", `/comments/${reported}/reports`, {
+      reason: "insult",
+    });
+
+    await leave(bruno.reader, group.id, true);
+
+    expect(await commentsBy(bruno.reader.id)).toEqual([]);
+    expect(await texts(ana.reader, group.id)).toEqual(["From Ana"]);
+    const [item] = await itemsAbout(bruno.reader.id);
+    expect(item).toMatchObject({ body: "One", comment_id: null });
+    expect(item.comment_gone_at).toBeInstanceOf(Date);
+  });
+
+  it("makes the one who joined first the host, with a new link", async () => {
+    const { group, ana, others } = await together("Bruno", "Clara");
+    const [bruno, clara] = others;
+
+    await leave(ana.reader, group.id);
+
+    const { body } = await groupOf(bruno.reader, group.id);
+    expect(body.host_id).toBe(bruno.reader.id);
+    expect(body.invite_code).not.toBe(group.invite_code);
+    const eva = await friend("Eva");
+    expect((await join(eva, group.invite_code)).status).toBe(404);
+    expect((await join(eva, body.invite_code)).status).toBe(200);
+    expect((await remove(bruno.reader, group.id, clara.reader)).status).toBe(
+      200,
+    );
+    expect(await names(bruno.reader, group.id)).toEqual([
+      "Bruno (host)",
+      "Eva",
+    ]);
+  });
+
+  it("keeps the link when someone who is not the host leaves", async () => {
+    const { group, ana, others } = await together("Bruno");
+    await leave(others[0].reader, group.id);
+    const { body } = await groupOf(ana.reader, group.id);
+    expect(body.invite_code).toBe(group.invite_code);
+  });
+
+  it("erases the shared plan and what was written when the last one leaves", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    await say(bruno.reader, group.id, "From Bruno");
+    await leave(bruno.reader, group.id);
+
+    await leave(ana.reader, group.id);
+
+    expect(await groupsOf(ana.reader.id)).toEqual([]);
+    expect(await commentsBy(bruno.reader.id)).toEqual([]);
+    expect((await runOf(ana.reader, ana.run)).group_id).toBeNull();
+    expect((await join(bruno.reader, group.invite_code)).status).toBe(404);
+  });
+
+  it("happens with Stop This Plan too, and the comments stay", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    await say(bruno.reader, group.id, "From Bruno");
+
+    expect((await stop(bruno.reader, bruno.run)).status).toBe(200);
+
+    expect(await names(ana.reader, group.id)).toEqual(["Ana (host)"]);
+    expect(await texts(ana.reader, group.id)).toEqual(["From Bruno"]);
+    const { body } = await bruno.reader.call(
+      "GET",
+      `/reading-plans/me?today=${today()}`,
+    );
+    expect(body.active).toEqual([]);
+  });
+
+  it("works for someone who has finished it", async () => {
+    const { group, others } = await together("Bruno");
+    const [bruno] = others;
+    for (let day = 1; day <= PLAN_DAYS; day++)
+      await finishDay(bruno.reader, bruno.run, day);
+    expect((await leave(bruno.reader, group.id)).status).toBe(200);
+    expect(await runOf(bruno.reader, bruno.run)).toMatchObject({
+      status: "completed",
+      group_id: null,
+    });
+  });
+
+  it("leaves one host when everyone leaves at once", async () => {
+    const { group, ana, others } = await together("Bruno", "Clara", "Davi");
+    const [bruno, clara, davi] = others;
+    const answers = await Promise.all(
+      [ana, bruno, clara].map(({ reader }) => leave(reader, group.id)),
+    );
+    expect(answers.map(({ status }) => status)).toEqual([200, 200, 200]);
+    expect(await names(davi.reader, group.id)).toEqual(["Davi (host)"]);
+  });
+
+  it("offers Catch Me Up again to who left with missed days", async () => {
+    const { group, others } = await together("Bruno");
+    const [bruno] = others;
+    await leave(bruno.reader, group.id);
+    await conn()
+      .updateTable("user_reading_plans")
+      .set({ start_date: inDays(-2) })
+      .where("subscription_id", "=", bruno.run)
+      .execute();
+    const { status } = await bruno.reader.call(
+      "POST",
+      `/reading-plans/me/${bruno.run}/catch-up`,
+      { today: today() },
+    );
+    expect(status).toBe(200);
+  });
+});
+
+describe("removing a person", () => {
+  it("leaves them the plan alone, tells them once, and keeps them out", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    await finishDay(bruno.reader, bruno.run, 1);
+
+    const { status, body } = await remove(ana.reader, group.id, bruno.reader);
+
+    expect(status).toBe(200);
+    expect(body.people).toHaveLength(1);
+    expect(await runOf(bruno.reader, bruno.run)).toMatchObject({
+      group_id: null,
+      removed_from: group.id,
+      completed_days: 1,
+    });
+    expect((await groupOf(bruno.reader, group.id)).status).toBe(404);
+    expect((await join(bruno.reader, group.invite_code)).body.error).toBe(
+      "INVITE_UNAVAILABLE",
+    );
+
+    expect((await removalSeen(bruno.reader, group.id)).status).toBe(200);
+    expect((await runOf(bruno.reader, bruno.run)).removed_from).toBeNull();
+    expect((await removalSeen(bruno.reader, group.id, true)).status).toBe(404);
+  });
+
+  it("lets the removed person delete what they wrote, once", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    await say(bruno.reader, group.id, "From Bruno");
+    await remove(ana.reader, group.id, bruno.reader);
+    expect(await texts(ana.reader, group.id)).toEqual(["From Bruno"]);
+
+    await removalSeen(bruno.reader, group.id, true);
+
+    expect(await texts(ana.reader, group.id)).toEqual([]);
+  });
+
+  it("is only for the host, and only for someone who is in it", async () => {
+    const { group, ana, others } = await together("Bruno", "Clara");
+    const [bruno, clara] = others;
+    const refused = await remove(bruno.reader, group.id, clara.reader);
+    expect([refused.status, refused.body.error]).toEqual([403, "NOT_THE_HOST"]);
+    expect((await remove(ana.reader, group.id, ana.reader)).status).toBe(404);
+    const eva = await friend("Eva");
+    expect((await remove(ana.reader, group.id, eva)).status).toBe(404);
+    expect((await remove(eva, group.id, clara.reader)).status).toBe(404);
+    expect(await names(ana.reader, group.id)).toEqual([
+      "Ana (host)",
+      "Bruno",
+      "Clara",
+    ]);
+  });
+
+  it("says nothing to someone who left on their own", async () => {
+    const { group, others } = await together("Bruno");
+    const [bruno] = others;
+    await leave(bruno.reader, group.id);
+    expect((await runOf(bruno.reader, bruno.run)).removed_from).toBeNull();
+    expect((await removalSeen(bruno.reader, group.id, true)).status).toBe(404);
+  });
+
+  it("says nothing of a block between the two", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    await ana.reader.call("PUT", `/people/${bruno.reader.id}/block`);
+    await remove(ana.reader, group.id, bruno.reader);
+    const run = await runOf(bruno.reader, bruno.run);
+    expect(JSON.stringify(run)).not.toContain("block");
+    expect(run.removed_from).toBe(group.id);
+  });
+
+  it("does not cross with a comment that person is sending", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    const sending = Array.from({ length: 5 }, (_, index) =>
+      bruno.reader.call("POST", `/plan-groups/${group.id}/days/1/comments`, {
+        text: `Words ${index}`,
+      }),
+    );
+    const [removed, ...sent] = await Promise.all([
+      remove(ana.reader, group.id, bruno.reader),
+      ...sending,
+    ]);
+    expect(removed.status).toBe(200);
+    for (const { status } of sent) expect([200, 404]).toContain(status);
+    await removalSeen(bruno.reader, group.id, true);
+    expect(await commentsBy(bruno.reader.id)).toEqual([]);
+  });
+});

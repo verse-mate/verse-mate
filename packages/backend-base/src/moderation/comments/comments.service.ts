@@ -10,6 +10,7 @@ import { paceOf } from "../moderation.pace";
 import { COMMENT_MAX_LENGTH, TERMS_VERSION } from "../moderation.rules";
 import { lengthOf, tidy } from "../moderation.text";
 import { type CommentPlace, commentAudience } from "./comment-audience";
+import { eraseComments } from "./erase-comments";
 
 export const STATE_AFTER = {
   publish: "published",
@@ -93,12 +94,7 @@ export class CommentsService {
         .forUpdate()
         .executeTakeFirst();
       if (!own) throw noSuchComment();
-      await trx
-        .updateTable("moderation_items")
-        .set({ comment_gone_at: new Date() })
-        .where("comment_id", "=", commentId)
-        .execute();
-      await trx.deleteFrom("comments").where("id", "=", commentId).execute();
+      await eraseComments(trx, [own]);
     });
   }
 
