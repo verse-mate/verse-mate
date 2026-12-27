@@ -159,6 +159,10 @@ export class PlanGroupsService {
       this.runs.planById(group.plan_id),
       this.people(group),
     ]);
+    const days = await this.plans.finishedDays(
+      plan,
+      people.map(({ run }) => run),
+    );
     const open =
       people.length < MOST_PEOPLE &&
       today <= dayDate(group.start_date, plan.duration_days);
@@ -167,7 +171,10 @@ export class PlanGroupsService {
       slug: plan.slug,
       start_date: group.start_date,
       host_id: group.host_id,
-      people,
+      people: people.map(({ run, ...person }) => ({
+        ...person,
+        finished_days: days.get(run.subscription_id) ?? [],
+      })),
       invite_code: open && group.host_id === userId ? group.invite_code : null,
     };
   }
@@ -311,7 +318,13 @@ export class PlanGroupsService {
     const rows = await this.conn
       .selectFrom("plan_group_members")
       .innerJoin("user", "user.id", "plan_group_members.user_id")
+      .innerJoin(
+        "user_reading_plans",
+        "user_reading_plans.subscription_id",
+        "plan_group_members.subscription_id",
+      )
       .select(["user.id", "firstName", "lastName", "imageSrc"])
+      .select(["user_reading_plans.subscription_id", "status"])
       .select(profileHidden.as("hidden"))
       .where("group_id", "=", group.id)
       .where("left_at", "is", null)
@@ -321,6 +334,7 @@ export class PlanGroupsService {
     return rows.map((row) => ({
       ...publicProfile(row),
       host: row.id === group.host_id,
+      run: { subscription_id: row.subscription_id, status: row.status },
     }));
   }
 }

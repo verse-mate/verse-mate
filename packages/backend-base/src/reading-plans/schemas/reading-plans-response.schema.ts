@@ -80,6 +80,10 @@ const StartsOn = t.Union([LocalDate, t.Null()], {
   description: "The plan's first day while it has not come, otherwise null.",
 });
 
+const GroupId = t.Union([t.String({ format: "uuid" }), t.Null()], {
+  description: "The shared plan this run is in, or null when read alone.",
+});
+
 const RunStatusSchema = t.Union([t.Literal("active"), t.Literal("completed")]);
 
 export const RunSummarySchema = t.Object({
@@ -95,6 +99,7 @@ export const RunSummarySchema = t.Object({
   completed_days: t.Integer(),
   progress_percent: t.Integer(),
   schedule: t.Union([ScheduleStatusSchema, t.Null()]),
+  group_id: GroupId,
   last_read_at: DateTimeOrNull,
   completed_at: DateTimeOrNull,
 });
@@ -120,6 +125,7 @@ export const RunDetailResponseSchema = t.Object({
   completed_days: t.Integer(),
   progress_percent: t.Integer(),
   schedule: t.Union([ScheduleStatusSchema, t.Null()]),
+  group_id: GroupId,
   missed_days: t.Array(
     t.Object({ day_number: t.Integer(), date: LocalDate, title: t.String() }),
   ),

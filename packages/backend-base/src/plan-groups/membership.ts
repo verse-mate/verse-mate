@@ -120,6 +120,17 @@ export const groupOfRun = async (conn: Conn, subscriptionId: string) =>
       .executeTakeFirst()
   )?.group_id;
 
+export const groupsOfRuns = async (conn: Conn, subscriptionIds: string[]) => {
+  if (subscriptionIds.length === 0) return new Map<string, string>();
+  const rows = await conn
+    .selectFrom("plan_group_members")
+    .select(["subscription_id", "group_id"])
+    .where("subscription_id", "in", subscriptionIds)
+    .where("left_at", "is", null)
+    .execute();
+  return new Map(rows.map((row) => [row.subscription_id, row.group_id]));
+};
+
 export async function openGroup(
   trx: Conn,
   host: {
