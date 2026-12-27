@@ -10,9 +10,17 @@ import {
 } from "../common/response-schemas";
 import { FeatureFlagsService } from "../feature-flags/feature-flags.service";
 import { createIpRateLimit } from "../middleware/rate-limit";
+import { setCommentAudience } from "../moderation/comments/comment-audience";
+import { CommentsService } from "../moderation/comments/comments.service";
 import { ReadingPlansService } from "../reading-plans/services/reading-plans.service";
 import shared from "../shared/shared.plugin";
+import { GroupAudience } from "./group-audience";
+import { GroupComments } from "./group-comments.service";
 import {
+  CommentBody,
+  CommentResponse,
+  CommentsResponse,
+  DayParams,
   GroupParams,
   GroupResponse,
   InvitationParams,
@@ -43,12 +51,21 @@ const plugin = new Elysia()
   .onError(createErrorHandler("plan groups plugin"))
   .state((state) => {
     const flags = new FeatureFlagsService(state.db, state.cache);
+    const audience = new GroupAudience(state.cache);
+    setCommentAudience(audience);
+    const groupComments = new GroupComments(
+      state.db,
+      audience,
+      new CommentsService(state.db, state.cache),
+    );
     return {
       ...state,
+      groupComments,
       planGroupsService: new PlanGroupsService(
         state.db,
         flags,
         new ReadingPlansService(state.db, flags),
+        groupComments,
       ),
     };
   })
@@ -151,6 +168,47 @@ const plugin = new Elysia()
               summary: "A shared plan and its people",
               description:
                 "Only for the people in it: anyone else gets 404. invite_code comes to the host alone, while there is room and until the plan's last date.",
+            },
+          },
+        )
+        .get(
+          "/:groupId/days/:day/comments",
+          ({ currentUserId, params, store: { groupComments } }) =>
+            groupComments.read(requireCurrentUser(currentUserId), {
+              group_id: params.groupId,
+              day_number: params.day,
+            }),
+          {
+            params: DayParams,
+            response: { 200: CommentsResponse, ...Errors },
+            detail: {
+              tags: TAGS,
+              summary: "What people wrote on a day",
+              description:
+                "Oldest first, the 500 newest at most, for the people in it: anyone else gets 404, and so does everyone while comments are off for this shared plan. A status other than published is only on the caller's own comments.",
+            },
+          },
+        )
+        .post(
+          "/:groupId/days/:day/comments",
+          ({ body, currentUserId, params, store: { groupComments } }) =>
+            groupComments.send(requireCurrentUser(currentUserId), body.text, {
+              group_id: params.groupId,
+              day_number: params.day,
+            }),
+          {
+            params: DayParams,
+            body: CommentBody,
+            response: {
+              200: CommentResponse,
+              ...ForbiddenResponse,
+              ...Errors,
+            },
+            detail: {
+              tags: TAGS,
+              summary: "Write a comment on a day",
+              description:
+                "Checked before anyone else sees it. status is published, or waiting when the check could not answer yet. 422 COMMENT_REFUSED or COMMENT_HELP, 403 TERMS_REQUIRED (details.version) or COMMENTING_STOPPED, 429 TOO_MANY, and 404 outside the shared plan, on a day it does not have, and while comments are off.",
             },
           },
         )
