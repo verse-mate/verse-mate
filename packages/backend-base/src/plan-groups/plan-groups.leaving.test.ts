@@ -275,10 +275,40 @@ describe("removing a person", () => {
 
     expect((await removalSeen(bruno.reader, group.id)).status).toBe(200);
     expect((await runOf(bruno.reader, bruno.run)).removed_from).toBeNull();
-    expect((await removalSeen(bruno.reader, group.id, true)).status).toBe(404);
+    expect((await removalSeen(bruno.reader, group.id)).status).toBe(404);
   });
 
-  it("lets the removed person delete what they wrote, once", async () => {
+  it("deletes what they wrote also when they had said on another phone that it stays", async () => {
+    const { group, ana, others } = await together("Bruno", "Clara");
+    const [bruno, clara] = others;
+    await say(bruno.reader, group.id, "From Bruno");
+    await say(clara.reader, group.id, "From Clara");
+    await remove(ana.reader, group.id, bruno.reader);
+    await removalSeen(bruno.reader, group.id);
+    await leave(clara.reader, group.id);
+    expect(await texts(ana.reader, group.id)).toHaveLength(2);
+
+    const answers = await Promise.all([
+      removalSeen(bruno.reader, group.id, true),
+      leave(clara.reader, group.id, true),
+    ]);
+
+    expect(answers.map(({ status }) => status)).toEqual([200, 200]);
+    expect(await texts(ana.reader, group.id)).toEqual([]);
+    expect(await names(ana.reader, group.id)).toEqual(["Ana (host)"]);
+  });
+
+  it("deletes nothing for someone who was never in it", async () => {
+    const { group, ana } = await together("Bruno");
+    await say(ana.reader, group.id, "From Ana");
+    const eva = await friend("Eva");
+    for (const ask of [leave, removalSeen])
+      expect((await ask(eva, group.id, true)).status).toBe(404);
+    expect((await removalSeen(ana.reader, group.id, true)).status).toBe(404);
+    expect(await texts(ana.reader, group.id)).toEqual(["From Ana"]);
+  });
+
+  it("lets the removed person delete what they wrote", async () => {
     const { group, ana, others } = await together("Bruno");
     const [bruno] = others;
     await say(bruno.reader, group.id, "From Bruno");
@@ -336,7 +366,7 @@ describe("removing a person", () => {
     const [bruno] = others;
     await leave(bruno.reader, group.id);
     expect((await runOf(bruno.reader, bruno.run)).removed_from).toBeNull();
-    expect((await removalSeen(bruno.reader, group.id, true)).status).toBe(404);
+    expect((await removalSeen(bruno.reader, group.id)).status).toBe(404);
   });
 
   it("says nothing of a block between the two", async () => {

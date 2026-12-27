@@ -35,6 +35,7 @@ import {
   membershipsOf,
   openGroup,
   replaceCode,
+  wasIn,
 } from "./membership";
 import { noticeJobs } from "./notices/notice-jobs";
 import { GroupRefusal } from "./plan-groups.errors";
@@ -156,8 +157,10 @@ export class PlanGroupsService {
       const group = await holdGroup(trx, groupId);
       if (!group) throw noSuchGroup();
       await lockReader(trx, userId);
-      if (!(await takeOut(trx, group, userId, { deleteComments })))
+      if (await takeOut(trx, group, userId, { deleteComments })) return;
+      if (!deleteComments || !(await wasIn(trx, groupId, userId)))
         throw noSuchGroup();
+      await eraseWords(trx, { group_id: groupId, author_id: userId });
     });
   }
 
@@ -191,8 +194,10 @@ export class PlanGroupsService {
         .where("removed", "=", true)
         .where("removal_seen_at", "is", null)
         .executeTakeFirst();
-      if (numUpdatedRows === 0n) throw noSuchGroup();
-      if (deleteComments)
+      const asksToDelete =
+        deleteComments && (await wasIn(trx, groupId, userId));
+      if (numUpdatedRows === 0n && !asksToDelete) throw noSuchGroup();
+      if (asksToDelete)
         await eraseWords(trx, { group_id: groupId, author_id: userId });
     });
   }

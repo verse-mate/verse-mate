@@ -103,6 +103,11 @@ export const isMember = async (conn: Conn, groupId: string, userId: string) =>
     .where("left_at", "is", null)
     .executeTakeFirst()) !== undefined;
 
+export const wasIn = async (conn: Conn, groupId: string, userId: string) =>
+  (await membershipsOf(conn, groupId)).some(
+    ({ user_id, left_at }) => user_id === userId && left_at,
+  );
+
 export const peopleIn = async (conn: Conn, groupId: string) =>
   (await membershipsOf(conn, groupId)).filter(({ left_at }) => !left_at).length;
 
