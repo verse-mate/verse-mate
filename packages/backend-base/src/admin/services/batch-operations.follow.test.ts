@@ -7,7 +7,12 @@ import type { PromptRepository } from "../../bible/repository/prompt.repository"
 import { ConflictError } from "../../common/errors";
 import type { AiProvider } from "../../shared/ai";
 import { BatchOperationService } from "./batch-operations.service";
-import { NothingToWrite, UnconfirmedStart } from "./batch-parts";
+import {
+  NOT_SAVED,
+  NO_ANSWER_FOR_HOURS,
+  NothingToWrite,
+  UnconfirmedStart,
+} from "./batch-parts";
 
 const MODEL = "follow-test-model";
 const connection = () => db.getOrCreateConnection();
@@ -459,6 +464,32 @@ describe("saving what a finished batch wrote", () => {
     ]);
   });
 
+  it("is not asked for when nobody saved it in its first week", async () => {
+    const id = await aBatch({
+      openai_batch_id: "follow-one",
+      status: "expired",
+      created_at: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000),
+    });
+    const service = serviceWith({
+      batchesRetrieve: async (asked) => ({
+        ...(await answered(1, 1)(asked)),
+        status: "expired",
+      }),
+    });
+    const add = spyOn(quietQueue, "add");
+
+    await service.getBatchStatus("follow-one");
+    await service.monitorAllActiveBatches();
+
+    const asked = add.mock.calls.map(([, { batchId }]) => batchId);
+    add.mockRestore();
+    expect(asked).not.toContain("follow-one");
+    expect(await saved(id)).toMatchObject({
+      status: "expired",
+      error_file_content: expect.stringContaining("more than a week"),
+    });
+  });
+
   it("keeps what is known of a saved batch when the provider forgets it or goes quiet", async () => {
     const id = await aBatch({
       openai_batch_id: "follow-one",
@@ -487,6 +518,67 @@ describe("saving what a finished batch wrote", () => {
       status: "failed",
       error_file_content: "One request failed.\nNo answer for hours.",
     });
+  });
+
+  it("says once why it could not be saved, however many times it is tried", async () => {
+    const id = await aBatch({
+      openai_batch_id: "follow-one",
+      error_file_content: "One request failed.",
+    });
+    const service = serviceWith({});
+
+    await service.giveUpOn("follow-one", NO_ANSWER_FOR_HOURS);
+    await service.giveUpOn("follow-one", NOT_SAVED);
+    await service.giveUpOn("follow-one", NOT_SAVED);
+
+    expect((await saved(id))?.error_file_content).toBe(
+      `One request failed.\n${NOT_SAVED}`,
+    );
+  });
+
+  it("stops asking about a batch the provider no longer knows", async () => {
+    const parent = await aWholeBible("follow-one");
+    const asked: string[] = [];
+    const service = serviceWith({
+      batchesRetrieve: async (id) => {
+        asked.push(id);
+        return unknown();
+      },
+    });
+
+    await service.monitorBibleBatch(parent);
+    await service.monitorBibleBatch(parent);
+
+    expect(asked).toEqual(["follow-one"]);
+  });
+
+  it("is not followed again when it holds others and all of them are saved", async () => {
+    const over = await aBatch({
+      batch_type: "bible",
+      status: "partial_failure",
+    });
+    const waiting = await aBatch({
+      batch_type: "bible",
+      status: "partial_failure",
+    });
+    for (const [parent_batch_id, explanations_processed] of [
+      [over, true],
+      [waiting, false],
+    ] as const)
+      await aBatch({
+        parent_batch_id,
+        status: "partial_failure",
+        openai_batch_id: `follow-in-${parent_batch_id}`,
+        explanations_processed,
+      });
+    const add = spyOn(quietQueue, "add");
+
+    await serviceWith({}).monitorAllActiveBatches();
+
+    const asked = add.mock.calls.map(([, { batchId }]) => batchId);
+    add.mockRestore();
+    expect(asked).toContain(`parent-${waiting}`);
+    expect(asked).not.toContain(`parent-${over}`);
   });
 
   it("is not followed again once it is over and saved", async () => {

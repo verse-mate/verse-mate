@@ -78,7 +78,7 @@ export function readBookOutput(jsonl: string) {
   const texts: BookText[] = [];
   const bylines = new Map<number, Byline>();
 
-  for (const { id, text } of answers) {
+  for (const { id, text, problem } of answers) {
     const chunk = chunkIn(id);
     if (chunk) {
       const { chapterId, chapterNumber, first, last } = chunk;
@@ -102,7 +102,8 @@ export function readBookOutput(jsonl: string) {
 
     const place = wholeIn(id);
     if (!place) failures.push(`${id}: it does not say which text it is.`);
-    else if (!text) failures.push(`${placeWords(place)}: ${NOTHING_WRITTEN}`);
+    else if (!text)
+      failures.push(`${placeWords(place)}: ${problem ?? NOTHING_WRITTEN}`);
     else texts.push({ ...place, text });
   }
 

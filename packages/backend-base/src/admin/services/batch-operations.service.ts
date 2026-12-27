@@ -52,6 +52,7 @@ import {
   readAnswers,
   topicIn,
   topicNameIn,
+  topicsIn,
 } from "./batch-answers";
 import {
   CANCEL_ASKED,
@@ -60,13 +61,16 @@ import {
   NO_ANSWER,
   NothingToWrite,
   PARENT_TYPES,
+  PASSING_REASONS,
   type PartName,
   type PartResult,
   RUNNING,
+  TOO_LATE,
   UnconfirmedStart,
   WORTH_SAVING,
   failuresIn,
   isSettled,
+  isTooLateToSave,
   startPart,
 } from "./batch-parts";
 import { type BookText, placeWords, readBookOutput } from "./book-output";
@@ -119,14 +123,31 @@ const sayRefused = (error: unknown): never => {
 
 const COULD_NOT_SAVE = "it could not be saved.";
 
+const linesKept = PASSING_REASONS.reduce(
+  (lines, reason) => sql`array_remove(${lines}, ${reason})`,
+  sql`string_to_array(error_file_content, E'\n')`,
+);
+
 const withReasons = (reasons: string[]) =>
-  sql<string>`concat_ws(E'\n', nullif(error_file_content, ''), ${reasons.join("\n")}::text)`;
+  sql<
+    string | null
+  >`nullif(concat_ws(E'\n', nullif(array_to_string(${linesKept}, E'\n'), ''), nullif(${reasons.join("\n")}, '')), '')`;
 
 type BatchChange = Omit<BatchJobsUpdate, "error_file_content"> & {
   error_file_content?: string | null | ReturnType<typeof withReasons>;
 };
 
 const notSettled = sql<boolean>`not (explanations_processed and status in (${sql.join(FINAL)}))`;
+
+const holdsNothingToFollow = sql<boolean>`(
+  batch_type in (${sql.join(PARENT_TYPES)})
+  and status = 'partial_failure'
+  and not exists (
+    select 1 from batch_jobs inside
+    where inside.parent_batch_id = batch_jobs.id
+      and not (inside.explanations_processed and inside.status in (${sql.join(FINAL)}))
+  )
+)`;
 
 const AT_ONCE = 6;
 
@@ -1564,6 +1585,13 @@ export class BatchOperationService {
       WORTH_SAVING.includes(batchJob.status) &&
       (outputFileId || errorFileId)
     ) {
+      if (outputFileId && isTooLateToSave(batchJob.created_at)) {
+        await this.setByOpenaiId(batchId, {
+          explanations_processed: true,
+          error_file_content: withReasons([TOO_LATE]),
+        });
+        return batchStatus;
+      }
       console.log(`[BATCH] Batch ${batchId} has answers to save.`);
       await this.batchProcessingQueue.add(
         "process-batch",
@@ -1583,7 +1611,7 @@ export class BatchOperationService {
     const stored = await connection
       .selectFrom("batch_jobs")
       .where("openai_batch_id", "=", batchId)
-      .select(["status", "explanations_processed"])
+      .select(["status", "explanations_processed", "created_at"])
       .executeTakeFirst();
     if (!stored || isSettled(stored)) return stored;
 
@@ -1923,16 +1951,24 @@ export class BatchOperationService {
       console.error(`[BATCH] No status for ${openaiBatchId}:`, error);
       if (!(error instanceof APIError) || error.status !== 404)
         return "no answer";
-      await this.giveUpOn(openaiBatchId, NOT_KNOWN);
+      await this.giveUpOn(openaiBatchId, NOT_KNOWN, { forGood: true });
       return "failed";
     }
   }
 
-  async giveUpOn(openaiBatchId: string, reason: string) {
+  async giveUpOn(
+    openaiBatchId: string,
+    reason: string,
+    { forGood = false } = {},
+  ) {
     await this.db
       .getOrCreateConnection()
       .updateTable("batch_jobs")
-      .set({ status: "failed", error_file_content: withReasons([reason]) })
+      .set({
+        status: "failed",
+        error_file_content: withReasons([reason]),
+        explanations_processed: forGood,
+      })
       .where("openai_batch_id", "=", openaiBatchId)
       .where("explanations_processed", "=", false)
       .execute();
@@ -1945,6 +1981,7 @@ export class BatchOperationService {
       .selectFrom("batch_jobs")
       .where("status", "not in", ["completed", "failed", "cancelled"])
       .where(notSettled)
+      .where(holdsNothingToFollow, "is not", true)
       .where("parent_batch_id", "is", null)
       .selectAll()
       .execute();
@@ -2583,8 +2620,8 @@ export class BatchOperationService {
     await this.setByOpenaiId(openaiBatchId, {
       ...(failures.length > 0 && {
         status: saved > 0 ? "partial_failure" : "failed",
-        error_file_content: withReasons(failures),
       }),
+      error_file_content: withReasons(failures),
       explanations_processed: true,
       actual_cost: batchCostUsd(inputTokens, outputTokens, model),
       prompt_tokens: inputTokens,
@@ -2671,26 +2708,23 @@ export class BatchOperationService {
     outputFileId: string,
     { model }: { model: string },
   ) {
+    const { answers, ...read } = await this.answersIn(outputFileId);
     await this.saveAnswers(
       batchId,
       model,
-      await this.answersIn(outputFileId),
+      { ...read, answers: answers.flatMap(topicsIn) },
       async (text) => {
-        const found = jsonIn(text);
-        if (!Array.isArray(found))
-          throw new NotSaved("what was written is not a list of topics.");
-        if (found.length === 0) return;
+        const { name, description, category } = jsonIn(text) ?? {};
+        if (!name) throw new NotSaved("it has no name.");
         await this.db
           .getOrCreateConnection()
           .insertInto("topics")
-          .values(
-            found.map(({ name, description, category }) => ({
-              name,
-              description,
-              category,
-              slug: generateTopicSlug(name),
-            })),
-          )
+          .values({
+            name,
+            description,
+            category,
+            slug: generateTopicSlug(name),
+          })
           .onConflict((oc) => oc.doNothing())
           .execute();
       },

@@ -4,6 +4,7 @@ import { db } from "database";
 import ExplanationTypeEnum from "database/src/models/public/ExplanationTypeEnum";
 import type { AiProvider } from "../../shared/ai";
 import { BatchOperationService } from "./batch-operations.service";
+import { NOT_SAVED } from "./batch-parts";
 
 const MODEL = "answers-test-model";
 const LANGUAGE = "zz-AN";
@@ -233,7 +234,122 @@ describe("saving the texts of topics", () => {
   });
 });
 
+describe("saving what was written about topics", () => {
+  const second = `${TOPIC} Two`;
+
+  afterEach(async () => {
+    await connection()
+      .deleteFrom("topics")
+      .where("name", "=", second)
+      .execute();
+  });
+
+  it("keeps the topics it found besides one that cannot be a topic, and names it", async () => {
+    const { run, now } = await save({ batch_type: "topic-discovery" }, [
+      wrote(
+        "topic-discovery-THEME-1700000000000",
+        JSON.stringify([
+          { name: TOPIC, description: "One", category: "THEME" },
+          { name: "Too Long", category: "C".repeat(80) },
+          { description: "It has no name.", category: "THEME" },
+          { name: second, description: "Two", category: "THEME" },
+        ]),
+      ),
+    ]);
+
+    await run();
+
+    const found = await connection()
+      .selectFrom("topics")
+      .where("name", "in", [TOPIC, second, "Too Long"])
+      .orderBy("name")
+      .select("name")
+      .execute();
+    expect(found).toEqual([{ name: TOPIC }, { name: second }]);
+    expect(await now()).toMatchObject({
+      status: "partial_failure",
+      error_file_content:
+        "Too Long: it could not be saved.\nA topic: it has no name.",
+    });
+  });
+
+  it("puts new references in the place of the ones in use, and keeps those", async () => {
+    const topic_id = await aTopic();
+    await connection()
+      .insertInto("topic_references")
+      .values({ topic_id, content: "Luke 2", version: 3, is_active: true })
+      .execute();
+    const { run, now } = await save({ batch_type: "topic-references" }, [
+      wrote(`topic-references-${topic_id}-1700000000000`, "Luke 2; John 1"),
+    ]);
+
+    await run();
+
+    const references = await connection()
+      .selectFrom("topic_references")
+      .where("topic_id", "=", topic_id)
+      .orderBy("version")
+      .select(["content", "version", "is_active"])
+      .execute();
+    expect(references).toEqual([
+      { content: "Luke 2", version: 3, is_active: false },
+      { content: "Luke 2; John 1", version: 4, is_active: true },
+    ]);
+    expect(await now()).toMatchObject({ status: "completed" });
+  });
+
+  it("reads a translated name in each way it comes", async () => {
+    const topic_id = await aTopic();
+    const ways = {
+      z1: '{"name": "Medo", "description": "O que assusta."}',
+      z2: "Name: Medo\nDescription: O que assusta.",
+      z3: "Medo\nO que assusta.",
+    };
+    const { run, now } = await save(
+      { batch_type: "topic-translate-names" },
+      Object.entries(ways).map(([language, text]) =>
+        wrote(`topic-translate-name|${topic_id}|${language}`, text),
+      ),
+    );
+
+    await run();
+
+    const names = await connection()
+      .selectFrom("topic_translations")
+      .where("topic_id", "=", topic_id)
+      .orderBy("language_code")
+      .select(["language_code", "translated_name", "translated_description"])
+      .execute();
+    expect(names).toEqual(
+      Object.keys(ways).map((language_code) => ({
+        language_code,
+        translated_name: "Medo",
+        translated_description: "O que assusta.",
+      })),
+    );
+    expect(await now()).toMatchObject({ status: "completed" });
+  });
+});
+
 describe("saving rephrased and translated texts", () => {
+  it("forgets that it could not be saved once it is", async () => {
+    const { run, now } = await save({ batch_type: "translate" }, [
+      wrote(`translate|1 Samuel|1|summary|${LANGUAGE}|7`, "Ana orou."),
+    ]);
+    await connection()
+      .updateTable("batch_jobs")
+      .set({ error_file_content: NOT_SAVED })
+      .where("model", "=", MODEL)
+      .execute();
+
+    await run();
+
+    expect(await now()).toMatchObject({
+      status: "completed",
+      error_file_content: null,
+    });
+  });
+
   it("saves a rephrased text over the one it was made from, whatever the book is called", async () => {
     const original = await aText();
     const { run, now } = await save({ batch_type: "rephrase" }, [

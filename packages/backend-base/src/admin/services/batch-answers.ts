@@ -14,6 +14,7 @@ interface Part {
 }
 
 export const NOTHING_WRITTEN = "nothing was written.";
+const CUT_SHORT = "it was cut short.";
 
 export const jsonIn = (text: string) => {
   try {
@@ -50,10 +51,12 @@ export function readAnswers(jsonl: string) {
     }
     inputTokens += answer.response?.body?.usage?.input_tokens ?? 0;
     outputTokens += answer.response?.body?.usage?.output_tokens ?? 0;
-    answers.push({
-      id: String(answer.custom_id),
-      text: textIn(answer.response),
-    });
+    const id = String(answer.custom_id);
+    answers.push(
+      answer.response?.body?.status === "incomplete"
+        ? { id, problem: CUT_SHORT }
+        : { id, text: textIn(answer.response) },
+    );
   }
   return { answers, failures, inputTokens, outputTokens };
 }
@@ -83,6 +86,17 @@ export function joinParts(answers: Answer[]): Answer[] {
     );
   return whole;
 }
+
+export const topicsIn = ({ id, text, problem }: Answer): Answer[] => {
+  if (!text) return [{ id, problem }];
+  const found = jsonIn(text);
+  return Array.isArray(found)
+    ? found.map((topic) => ({
+        id: topic?.name || "A topic",
+        text: JSON.stringify(topic),
+      }))
+    : [{ id, problem: "what was written is not a list of topics." }];
+};
 
 const TOPIC_ID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/;
 

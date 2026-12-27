@@ -53,6 +53,16 @@ export const NO_ANSWER_FOR_HOURS =
 export const NOT_SAVED =
   "What OpenAI wrote could not be saved. Monitor this batch to try again.";
 
+export const TOO_LATE =
+  "It is more than a week old and was never saved, so what OpenAI wrote is not used. Create it again if you need it.";
+
+export const PASSING_REASONS = [NO_ANSWER_FOR_HOURS, NOT_SAVED];
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+export const isTooLateToSave = (createdAt: Date) =>
+  Date.now() - createdAt.getTime() > WEEK_MS;
+
 export const isSettled = ({
   status,
   explanations_processed,

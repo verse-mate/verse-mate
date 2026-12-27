@@ -291,7 +291,7 @@ const CancelQuestion = ({
     }
   >
     <p>{`${nameOf(batch)}. The requests that have not run yet will not run.`}</p>
-    <p>What OpenAI has already answered is still paid for.</p>
+    <p>What OpenAI has already answered is still paid for, and is not saved.</p>
   </Question>
 );
 
