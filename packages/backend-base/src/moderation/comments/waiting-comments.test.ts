@@ -9,6 +9,7 @@ import {
   forgetPeople,
   itemsAbout,
   recordedJobs,
+  somewhere,
   stop,
   writer,
 } from "../moderation.test-helpers";
@@ -36,6 +37,7 @@ async function held(authorId: string, body = "words", agoMs = 0) {
   const { id } = await conn()
     .insertInto("comments")
     .values({
+      ...(await somewhere()),
       author_id: authorId,
       body,
       state: "waiting",
@@ -169,7 +171,9 @@ describe("a comment the check could not answer", () => {
       check: answering("help").check,
       jobs: recordedJobs().jobs,
     });
-    await comments.send(ana.id, "said at once").catch(() => {});
+    await comments
+      .send(ana.id, "said at once", await somewhere())
+      .catch(() => {});
 
     await late.checkAgain(id);
 

@@ -59,7 +59,7 @@ export class CommentsService {
   async send(
     authorId: string,
     text: string,
-    place: CommentPlace = {},
+    place: CommentPlace,
   ): Promise<Comments> {
     const body = tidy(text);
     if (!body || lengthOf(body) > COMMENT_MAX_LENGTH)

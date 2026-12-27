@@ -4,7 +4,12 @@ import {
   down,
   up,
 } from "database/migrations/20261226180000-comment-moderation";
-import { conn, forgetPeople, person } from "./moderation.test-helpers";
+import {
+  conn,
+  forgetPeople,
+  person,
+  somewhere,
+} from "./moderation.test-helpers";
 
 const TABLES = [
   "comment_stops",
@@ -21,10 +26,15 @@ class RolledBack extends Error {}
 
 afterEach(forgetPeople);
 
-const comment = (author_id: string) =>
+const comment = async (author_id: string) =>
   conn()
     .insertInto("comments")
-    .values({ author_id, body: "words", state: "published" })
+    .values({
+      ...(await somewhere()),
+      author_id,
+      body: "words",
+      state: "published",
+    })
     .returning("id")
     .executeTakeFirstOrThrow();
 

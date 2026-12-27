@@ -13,6 +13,7 @@ import {
   itemsAbout,
   published,
   recordedJobs,
+  somewhere,
   writer,
 } from "./moderation.test-helpers";
 import {
@@ -49,7 +50,12 @@ async function waitingComment() {
   conversationOf(ana);
   const { id } = await conn()
     .insertInto("comments")
-    .values({ author_id: ana.id, body: "words", state: "waiting" })
+    .values({
+      ...(await somewhere()),
+      author_id: ana.id,
+      body: "words",
+      state: "waiting",
+    })
     .returning("id")
     .executeTakeFirstOrThrow();
   return id;
