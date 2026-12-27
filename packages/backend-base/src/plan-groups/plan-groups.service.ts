@@ -196,7 +196,7 @@ export class PlanGroupsService {
         .executeTakeFirst();
       const asksToDelete =
         deleteComments && (await wasIn(trx, groupId, userId));
-      if (numUpdatedRows === 0n && !asksToDelete) throw noSuchGroup();
+      if (Number(numUpdatedRows) === 0 && !asksToDelete) throw noSuchGroup();
       if (asksToDelete)
         await eraseWords(trx, { group_id: groupId, author_id: userId });
     });
