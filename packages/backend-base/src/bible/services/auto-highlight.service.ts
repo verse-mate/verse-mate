@@ -291,9 +291,8 @@ export class AutoHighlightService {
       });
     }
 
-    if (highlights.length > 0) {
-      await this.repository.bulkInsertHighlights(highlights);
-    }
+    if (highlights.length > 0)
+      await this.repository.replaceHighlightsOfBook(bookId, highlights);
 
     return highlights.length;
   }

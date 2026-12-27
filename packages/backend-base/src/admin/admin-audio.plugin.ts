@@ -1,5 +1,6 @@
 import type ExplanationTypeEnum from "database/src/models/public/ExplanationTypeEnum";
 import { Elysia, t } from "elysia";
+import { noTimeLimit } from "../common/no-time-limit";
 import { AdminAudioService } from "./services/admin-audio.service";
 
 /**
@@ -16,6 +17,7 @@ const AdminAudioRowSchema = t.Object({
   chapter_number: t.Number(),
   explanation_type: t.String(),
   language_code: t.String(),
+  audio_language: t.Union([t.String(), t.Null()]),
   voice: t.Union([t.String(), t.Null()]),
   duration_seconds: t.Union([t.Number(), t.Null()]),
   generated_at: t.Union([t.String(), t.Null()]),
@@ -45,6 +47,7 @@ const BulkRegenBody = t.Object({
       type: t.Optional(t.String()),
       versionKey: t.Optional(t.String()),
       languageCode: t.Optional(t.String()),
+      isStale: t.Optional(t.Boolean()),
     }),
   ),
   voice: t.Optional(t.String()),
@@ -73,6 +76,7 @@ const adminAudioPlugin = new Elysia().group("/explanations/audio", (app) =>
         return result;
       },
       {
+        beforeHandle: noTimeLimit,
         body: BulkRegenBody,
         response: {
           200: t.Object({

@@ -20,6 +20,7 @@ import {
 } from "../frame/Outcome";
 import { Part } from "../frame/Part";
 import { SectionPage } from "../frame/SectionPage";
+import { WideTable } from "../frame/WideTable";
 import parts from "../frame/parts.module.css";
 import { nameOf as sectionName } from "../frame/sections";
 import { useChange } from "../frame/useChange";
@@ -55,14 +56,16 @@ const Mark = ({ color }: { color: string }) => (
 interface RelevanceProps
   extends Omit<ComponentProps<"select">, "value" | "onChange"> {
   value: number;
+  off: boolean;
   onChange: (relevance: number) => void;
 }
 
-const Relevance = ({ value, onChange, ...props }: RelevanceProps) => (
+const Relevance = ({ value, off, onChange, ...props }: RelevanceProps) => (
   <select
     {...props}
     value={value}
-    onChange={({ target }) => onChange(Number(target.value))}
+    aria-disabled={off || undefined}
+    onChange={({ target }) => off || onChange(Number(target.value))}
   >
     {RELEVANCES.map((relevance, index) => (
       <option key={relevance} value={index + 1}>
@@ -74,14 +77,15 @@ const Relevance = ({ value, onChange, ...props }: RelevanceProps) => (
 
 const Themes = ({ attempt }: { attempt: Attempt }) => {
   const themes = useQuery({ queryKey: THEMES_KEY, queryFn: getThemes });
-  const { saving, change } = useChange<HighlightTheme[]>(attempt, THEMES_KEY);
+  const { saving, change } = useChange<HighlightTheme[]>(attempt, THEMES_KEY, {
+    andWhatFollows: true,
+  });
 
   const save = (
     { theme_id, name }: HighlightTheme,
     changes: ThemeChanges,
     done: string,
-  ) => {
-    if (saving) return;
+  ) =>
     change(
       () => updateTheme(theme_id, changes),
       { done, failed: nothingChanged(name) },
@@ -90,7 +94,6 @@ const Themes = ({ attempt }: { attempt: Attempt }) => {
           one.theme_id === theme_id ? { ...one, ...changes } : one,
         ),
     );
-  };
 
   return (
     <Part title="Highlight Themes">
@@ -106,66 +109,65 @@ const Themes = ({ attempt }: { attempt: Attempt }) => {
         onRetry={themes.refetch}
       >
         {(all) => (
-          <div className={parts.scroller}>
-            <table className={parts.table}>
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Description</th>
-                  <th scope="col">Priority</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Default Relevance</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {all.map((theme) => (
-                  <tr key={theme.theme_id}>
-                    <td>
-                      <span className={styles.name}>
-                        <Mark color={theme.color} />
-                        {theme.name}
-                      </span>
-                    </td>
-                    <td>{theme.description}</td>
-                    <td className={parts.number}>{theme.priority}</td>
-                    <td>{theme.is_active ? "Active" : "Inactive"}</td>
-                    <td>
-                      <div className={`${parts.field} ${styles.relevance}`}>
-                        <Relevance
-                          aria-label={`Default relevance of ${theme.name}`}
-                          value={theme.default_relevance_threshold}
-                          onChange={(default_relevance_threshold) =>
-                            save(
-                              theme,
-                              { default_relevance_threshold },
-                              `The default relevance of ${theme.name} is now ${default_relevance_threshold}.`,
-                            )
-                          }
-                        />
-                      </div>
-                    </td>
-                    <td>
-                      <AdminButton
-                        kind="link"
+          <WideTable>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Description</th>
+                <th scope="col">Priority</th>
+                <th scope="col">Status</th>
+                <th scope="col">Default Relevance</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {all.map((theme) => (
+                <tr key={theme.theme_id}>
+                  <td>
+                    <span className={styles.name}>
+                      <Mark color={theme.color} />
+                      {theme.name}
+                    </span>
+                  </td>
+                  <td>{theme.description}</td>
+                  <td className={parts.number}>{theme.priority}</td>
+                  <td>{theme.is_active ? "Active" : "Inactive"}</td>
+                  <td>
+                    <div className={`${parts.field} ${styles.relevance}`}>
+                      <Relevance
+                        aria-label={`Default relevance of ${theme.name}`}
                         off={saving}
-                        aria-label={`${theme.is_active ? "Deactivate" : "Activate"} ${theme.name}`}
-                        onClick={() =>
+                        value={theme.default_relevance_threshold}
+                        onChange={(default_relevance_threshold) =>
                           save(
                             theme,
-                            { is_active: !theme.is_active },
-                            `${theme.name} is ${theme.is_active ? "no longer" : "now"} active.`,
+                            { default_relevance_threshold },
+                            `The default relevance of ${theme.name} is now ${default_relevance_threshold}.`,
                           )
                         }
-                      >
-                        {theme.is_active ? "Deactivate" : "Activate"}
-                      </AdminButton>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      />
+                    </div>
+                  </td>
+                  <td>
+                    <AdminButton
+                      kind="link"
+                      off={saving}
+                      aria-label={`${theme.is_active ? "Deactivate" : "Activate"} ${theme.name}`}
+                      onClick={() =>
+                        save(
+                          theme,
+                          { is_active: !theme.is_active },
+                          `${theme.name} is ${theme.is_active ? "no longer" : "now"} active.`,
+                        )
+                      }
+                    >
+                      {theme.is_active ? "Deactivate" : "Activate"}
+                    </AdminButton>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </WideTable>
         )}
       </Listing>
     </Part>
@@ -208,6 +210,7 @@ const DefaultSettings = ({ attempt }: { attempt: Attempt }) => {
               <Check
                 label="Enable Auto-Highlights by Default"
                 on={on}
+                off={saving}
                 onChange={setChosen}
               />
               <p className={parts.note}>
@@ -240,8 +243,7 @@ const ThemesOfUser = ({ user, attempt }: { user: User; attempt: Attempt }) => {
   const save = (
     { theme_id, theme_name }: ThemeOfUser,
     changes: ThemeOfUserChanges,
-  ) => {
-    if (saving) return;
+  ) =>
     change(
       () => updateThemeOfUser(user.id, theme_id, changes),
       {
@@ -253,7 +255,6 @@ const ThemesOfUser = ({ user, attempt }: { user: User; attempt: Attempt }) => {
           one.theme_id === theme_id ? { ...one, ...changes } : one,
         ),
     );
-  };
 
   return (
     <Listing
@@ -275,16 +276,19 @@ const ThemesOfUser = ({ user, attempt }: { user: User; attempt: Attempt }) => {
                 <Check
                   label="Enabled"
                   on={theme.is_enabled}
+                  off={saving}
                   onChange={(is_enabled) => save(theme, { is_enabled })}
                 />
                 <Check
                   label="Use Custom Relevance"
                   on={theme.admin_override}
+                  off={saving}
                   onChange={(admin_override) => save(theme, { admin_override })}
                 />
                 <Field label="Relevance">
                   <Relevance
                     disabled={!theme.is_enabled}
+                    off={saving}
                     value={
                       theme.admin_override
                         ? theme.relevance_threshold

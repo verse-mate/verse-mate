@@ -41,7 +41,7 @@
 .footer {
   display: flex;
   gap: 0.5rem;
-  padding: var(--admin-dialog-padding, var(--size-3));
+  padding: var(--size-3);
 }
 
 .main {
@@ -52,7 +52,7 @@
 
 .head {
   justify-content: space-between;
-  border-bottom: var(--admin-dialog-rule, 1px solid var(--gray-3));
+  border-bottom: 1px solid var(--gray-3);
 
   & > button {
     margin-left: auto;
@@ -66,12 +66,12 @@
 }
 
 .title {
-  font-size: var(--admin-heading, var(--font-size-1));
-  font-weight: var(--admin-title-weight, 400);
+  font-size: var(--font-size-1);
+  font-weight: 400;
 }
 
 .footer {
-  border-top: var(--admin-dialog-rule, 1px solid var(--gray-3));
+  border-top: 1px solid var(--gray-3);
   justify-content: end;
 }
 

@@ -9,10 +9,12 @@ import { Listing } from "../frame/Listing";
 import { FollowedOutcome, refusedOr, useOutcome } from "../frame/Outcome";
 import { Question } from "../frame/Question";
 import { SectionPage } from "../frame/SectionPage";
+import { WideTable } from "../frame/WideTable";
 import { when } from "../frame/dates";
 import parts from "../frame/parts.module.css";
 import { nameOf as sectionName } from "../frame/sections";
 import { useChange } from "../frame/useChange";
+import { counted } from "../frame/words";
 import styles from "./AudioManagement.module.css";
 import {
   type AudioFilters,
@@ -33,11 +35,13 @@ const STATUS = {
 
 const NOTHING = "None";
 
-const counted = (count: number, one: string) =>
-  `${count.toLocaleString("en-US")} ${count === 1 ? one : `${one}s`}`;
+const languageOf = ({ language_code, audio_language }: ExplanationAudio) =>
+  audio_language && audio_language !== language_code
+    ? `${language_code}, audio in ${audio_language}`
+    : language_code;
 
 const nameOf = (audio: ExplanationAudio) =>
-  `${audio.book_id} / ${audio.chapter_number}, ${audio.explanation_type}, ${audio.language_code}`;
+  `${audio.book_id} / ${audio.chapter_number}, ${audio.explanation_type}, ${languageOf(audio)}`;
 
 const lengthOf = ({ duration_seconds }: ExplanationAudio) => {
   if (duration_seconds === null) return NOTHING;
@@ -51,7 +55,7 @@ const shownOf = ({ rows, total }: AudioList) =>
     : counted(total, "explanation");
 
 const Details = ({ audio }: { audio: ExplanationAudio }) => (
-  <dl className={styles.details}>
+  <dl className={`${parts.facts} ${styles.details}`}>
     <dt>Audio id</dt>
     <dd>{audio.audio_id ?? NOTHING}</dd>
     <dt>Voice</dt>
@@ -83,7 +87,7 @@ const Row = ({ audio, saving, onRegenerate, onDelete }: RowProps) => {
           {`${audio.book_id} / ${audio.chapter_number}`}
         </td>
         <td>{audio.explanation_type}</td>
-        <td>{audio.language_code}</td>
+        <td>{languageOf(audio)}</td>
         <td>{STATUS[audio.status]}</td>
         <td className={parts.number}>{lengthOf(audio)}</td>
         <td>
@@ -155,10 +159,36 @@ const RegenerateAll = ({
   >
     <p>
       {stale
-        ? "The stale ones in the list are made again."
+        ? `Every stale one ${language ? `in ${language}` : "in every language"} is made again, so people can hear it at once.`
         : `Every explanation ${language ? `in ${language}` : "in every language"} gets a new audio, also the ones that have a current one.`}
     </p>
     <p>Each audio is paid for when it is made.</p>
+  </Question>
+);
+
+interface DeleteOneProps {
+  audio: ExplanationAudio;
+  onClose: () => void;
+  onConfirm: () => void;
+}
+
+const DeleteOne = ({ audio, onClose, onConfirm }: DeleteOneProps) => (
+  <Question
+    title={`Delete the audio for ${nameOf(audio)}?`}
+    onClose={onClose}
+    answers={
+      <>
+        <AdminButton onClick={onClose}>Cancel</AdminButton>
+        <AdminButton kind="danger" onClick={onConfirm}>
+          Delete
+        </AdminButton>
+      </>
+    }
+  >
+    <p>
+      Nobody hears it from now on. The next person who presses Play has a new
+      one made, which is paid for.
+    </p>
   </Question>
 );
 
@@ -168,12 +198,13 @@ export const AudioManagement = () => {
     stale: false,
   });
   const [asking, setAsking] = useState(false);
+  const [leaving, setLeaving] = useState<ExplanationAudio | null>(null);
   const queryKey = ["admin-audio", filters];
   const audios = useQuery({ queryKey, queryFn: () => getAudios(filters) });
   const { attempt, ...told } = useOutcome();
   const { saving, change } = useChange<AudioList>(attempt, queryKey);
   const rows = audios.data?.rows ?? [];
-  const count = filters.stale ? rows.length : audios.data?.total ?? 0;
+  const count = audios.data?.total ?? 0;
 
   const regenerate = (
     which: WhichAudios,
@@ -191,7 +222,10 @@ export const AudioManagement = () => {
 
   const regenerateOne = (audio: ExplanationAudio) =>
     regenerate(
-      { explanationIds: [audio.explanation_id] },
+      {
+        explanationIds: [audio.explanation_id],
+        ...(audio.audio_language ? { language: audio.audio_language } : {}),
+      },
       (queued) =>
         `A new audio for ${nameOf(audio)} was ${queued ? "asked for" : "already on its way"}.`,
       `Nothing was asked for ${nameOf(audio)}. Try again.`,
@@ -200,16 +234,20 @@ export const AudioManagement = () => {
   const regenerateAll = () => {
     setAsking(false);
     regenerate(
-      filters.stale
-        ? { explanationIds: rows.map(({ explanation_id }) => explanation_id) }
-        : { filters: { languageCode: filters.language || undefined } },
+      {
+        filters: {
+          ...(filters.language ? { languageCode: filters.language } : {}),
+          ...(filters.stale ? { isStale: true } : {}),
+        },
+      },
       (queued) =>
         `${counted(queued, "new audio")} ${queued === 1 ? "was" : "were"} asked for.`,
       "Nothing was asked for. Try again.",
     );
   };
 
-  const stopUsing = (audio: ExplanationAudio) =>
+  const stopUsing = (audio: ExplanationAudio) => {
+    setLeaving(null);
     change(() => deleteAudio(audio.audio_id as string), {
       done: `The audio for ${nameOf(audio)} is no longer used.`,
       failed: refusedOr(
@@ -217,6 +255,7 @@ export const AudioManagement = () => {
         `We couldn’t confirm the change for ${nameOf(audio)}. Check it here before you try again.`,
       ),
     });
+  };
 
   return (
     <SectionPage title={sectionName("audio")}>
@@ -240,7 +279,7 @@ export const AudioManagement = () => {
         </Field>
         <AdminSwitch
           label="Stale only"
-          effect="Shows only the audios whose text changed after they were made."
+          effect="Shows only the audios that were deleted and not made again yet."
           on={filters.stale}
           onChange={(stale) => setFilters((before) => ({ ...before, stale }))}
         />
@@ -261,31 +300,29 @@ export const AudioManagement = () => {
         {() => (
           <>
             <p className={parts.note}>{shownOf(audios.data as AudioList)}</p>
-            <div className={parts.scroller}>
-              <table className={parts.table}>
-                <thead>
-                  <tr>
-                    <th scope="col">Book / Chapter</th>
-                    <th scope="col">Type</th>
-                    <th scope="col">Language</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Duration</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((audio) => (
-                    <Row
-                      key={audio.audio_id ?? audio.explanation_id}
-                      audio={audio}
-                      saving={saving}
-                      onRegenerate={regenerateOne}
-                      onDelete={stopUsing}
-                    />
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <WideTable>
+              <thead>
+                <tr>
+                  <th scope="col">Book / Chapter</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Language</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Duration</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((audio) => (
+                  <Row
+                    key={audio.audio_id ?? audio.explanation_id}
+                    audio={audio}
+                    saving={saving}
+                    onRegenerate={regenerateOne}
+                    onDelete={setLeaving}
+                  />
+                ))}
+              </tbody>
+            </WideTable>
           </>
         )}
       </Listing>
@@ -295,6 +332,13 @@ export const AudioManagement = () => {
           filters={filters}
           onClose={() => setAsking(false)}
           onConfirm={regenerateAll}
+        />
+      ) : null}
+      {leaving ? (
+        <DeleteOne
+          audio={leaving}
+          onClose={() => setLeaving(null)}
+          onConfirm={() => stopUsing(leaving)}
         />
       ) : null}
     </SectionPage>

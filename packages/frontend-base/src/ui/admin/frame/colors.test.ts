@@ -48,17 +48,27 @@ it.each([
     "var(--dust-90",
   ],
   [
+    "a colour on the line after its property",
+    "page.module.css",
+    ".a { background:\nred; }",
+    "red",
+    3,
+  ],
+  [
     "a colour in a component",
     "Page.tsx",
     'const a = { color: "white" };',
     "white",
   ],
-])("stops %s", (_what, name, code, written) => {
-  expect(check(name, `\n${code}\n`)).toEqual({
-    reported: [`:2: ${written}`],
-    exitCode: 1,
-  });
-});
+] as [string, string, string, string, number?][])(
+  "stops %s",
+  (_what, name, code, written, line = 2) => {
+    expect(check(name, `\n${code}\n`)).toEqual({
+      reported: [`:${line}: ${written}`],
+      exitCode: 1,
+    });
+  },
+);
 
 it("lets the admin's own variables through, and words that only look like a colour", () => {
   expect(

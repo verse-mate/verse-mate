@@ -18,6 +18,7 @@ const anAudio = (explanation_id: number, more = {}) => ({
   chapter_number: explanation_id,
   explanation_type: "summary",
   language_code: "en",
+  audio_language: "en",
   voice: "alloy",
   duration_seconds: 63,
   generated_at: "2026-12-01T12:00:00.000Z",
@@ -29,22 +30,32 @@ const anAudio = (explanation_id: number, more = {}) => ({
   ...more,
 });
 
-const missing = { audio_id: null, status: "missing", duration_seconds: null };
+const missing = {
+  audio_id: null,
+  status: "missing",
+  duration_seconds: null,
+  voice: null,
+  audio_language: null,
+};
 
 function aBackend({ total = 2 } = {}) {
   const backend = {
     status: 200,
+    listFails: false,
+    hold: Promise.resolve(),
+    rows: [anAudio(1), anAudio(2, missing)],
     queued: undefined as number | undefined,
     lists: [] as string[],
     asked: [] as unknown[],
     deleted: [] as string[],
   };
-  apiAnswers((path, init) => {
+  apiAnswers(async (path, init) => {
     const [address, query = ""] = path.split("?");
     const base = "/admin/explanations/audio";
     if (address === `${base}/regenerate`) {
       const body = JSON.parse(String(init?.body));
       backend.asked.push(body);
+      await backend.hold;
       return Response.json(
         { batch_id: "one", job_count: backend.queued ?? 1 },
         { status: backend.status },
@@ -52,16 +63,17 @@ function aBackend({ total = 2 } = {}) {
     }
     if (init?.method === "DELETE") {
       backend.deleted.push(address.replace(`${base}/`, ""));
-      return new Response(null, { status: 204 });
+      return backend.status === 200
+        ? new Response(null, { status: 204 })
+        : Response.json({}, { status: backend.status });
     }
     if (address.replace(/\/$/, "") !== base) return undefined;
     backend.lists.push(query);
+    if (backend.listFails) return Response.json({}, { status: 500 });
     const stale = query.includes("isStale=true");
     return Response.json({
-      total: stale ? 1 : total,
-      rows: stale
-        ? [anAudio(3, { status: "stale" })]
-        : [anAudio(1), anAudio(2, missing)],
+      total: stale ? 60 : total,
+      rows: stale ? [anAudio(3, { status: "stale" })] : backend.rows,
     });
   });
   return backend;
@@ -120,22 +132,22 @@ describe("Audio", () => {
     expect(backend.asked).toEqual([{ filters: { languageCode: "en" } }]);
   });
 
-  it("makes only the stale ones again when only those are shown", async () => {
+  it("makes every stale one again, not only the ones shown", async () => {
     const backend = aBackend();
     await open();
     await userEvent.click(screen.getByLabelText("Stale only"));
-    await screen.findByText("1 explanation");
+    await screen.findByText("The first 1 of 60 explanations");
 
     await press("Regenerate Audio");
-    await press("Regenerate 1");
+    await press("Regenerate 60");
 
     await waitFor(() =>
       expect(told("status")).toEqual(["1 new audio was asked for."]),
     );
-    expect(backend.asked).toEqual([{ explanationIds: [3] }]);
+    expect(backend.asked).toEqual([{ filters: { isStale: true } }]);
   });
 
-  it("makes one again, or stops using it", async () => {
+  it("makes one again, or stops using it after asking", async () => {
     const backend = aBackend();
     await open();
 
@@ -156,6 +168,9 @@ describe("Audio", () => {
     );
 
     await press("Delete: 19 / 1, summary, en");
+    expect(screen.getByRole("dialog").textContent).toContain("is paid for");
+    expect(backend.deleted).toEqual([]);
+    await press("Delete");
     await waitFor(() =>
       expect(told("status")).toEqual([
         "The audio for 19 / 1, summary, en is no longer used.",
@@ -164,17 +179,74 @@ describe("Audio", () => {
     expect(backend.deleted).toEqual(["audio-1"]);
   });
 
-  it("says when nothing was asked for", async () => {
+  it("tells the audios of one explanation apart, and makes again the one that was chosen", async () => {
     const backend = aBackend();
-    backend.status = 400;
+    backend.rows = [
+      anAudio(1),
+      anAudio(1, { audio_id: "other", audio_language: "en-US" }),
+    ];
+    const table = await open();
+    expect(within(table).getAllByRole("row")[2].textContent).toContain(
+      "summaryen, audio in en-US",
+    );
+
+    await press("Regenerate: 19 / 1, summary, en, audio in en-US");
+
+    await waitFor(() => expect(told("status")).toHaveLength(1));
+    expect(backend.asked).toEqual([{ explanationIds: [1], language: "en-US" }]);
+  });
+
+  it("asks once, however often the button is pressed", async () => {
+    const backend = aBackend();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    backend.hold = promise;
     await open();
 
     await press("Regenerate: 19 / 1, summary, en");
+    await press("Regenerate: 19 / 1, summary, en");
+    resolve();
+
+    await waitFor(() => expect(told("status")).toHaveLength(1));
+    expect(backend.asked).toHaveLength(1);
+  });
+
+  it("says when nothing was asked for, and when that is not known", async () => {
+    const backend = aBackend();
+    await open();
+
+    for (const [status, sentence] of [
+      [400, "Nothing was asked for 19 / 1, summary, en. Try again."],
+      [
+        502,
+        "We couldn’t confirm that this was asked for. Look at the list in a few minutes before you try again.",
+      ],
+    ] as const) {
+      backend.status = status;
+      await press("Regenerate: 19 / 1, summary, en");
+      await waitFor(() => expect(told("alert")).toEqual([sentence]));
+    }
+  });
+
+  it("says that an audio is still used when its deletion is refused", async () => {
+    aBackend().status = 404;
+    await open();
+    await press("Delete: 19 / 1, summary, en");
+    await press("Delete");
 
     await waitFor(() =>
       expect(told("alert")).toEqual([
-        "Nothing was asked for 19 / 1, summary, en. Try again.",
+        "The audio for 19 / 1, summary, en is still used. Try again.",
       ]),
     );
+  });
+
+  it("does not take a list that did not load for an empty one", async () => {
+    aBackend().listFails = true;
+    openSection("/admin/audio", <AudioManagement />);
+
+    await screen.findByText("Could not load the audios.");
+    expect(
+      screen.queryByText("No explanations match the current filters."),
+    ).toBeNull();
   });
 });

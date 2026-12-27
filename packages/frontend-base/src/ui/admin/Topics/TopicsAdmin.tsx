@@ -6,6 +6,7 @@ import { AdminButton } from "../frame/AdminButton";
 import { AdminSwitch } from "../frame/AdminSwitch";
 import { Field } from "../frame/Field";
 import { Listing } from "../frame/Listing";
+import { Options } from "../frame/Options";
 import {
   type Attempt,
   FollowedOutcome,
@@ -15,10 +16,15 @@ import {
 import { Part } from "../frame/Part";
 import { Question } from "../frame/Question";
 import { SectionPage } from "../frame/SectionPage";
+import { WideTable } from "../frame/WideTable";
+import { whileFocusStays } from "../frame/focus";
 import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
 import { useChange } from "../frame/useChange";
+import { useWriting } from "../frame/useWriting";
 import {
+  CATEGORIES,
+  type Sorted,
   type Topic,
   type TopicInput,
   createTopic,
@@ -29,18 +35,6 @@ import {
 } from "./topicsAdminApi";
 
 const TOPICS_KEY = ["admin-topics"];
-
-const CATEGORIES = [
-  { id: "EVENT", one: "Event", many: "Events", order: "Chronologically" },
-  {
-    id: "PROPHECY",
-    one: "Prophecy",
-    many: "Prophecies",
-    order: "Chronologically",
-  },
-  { id: "PARABLE", one: "Parable", many: "Parables", order: "Chronologically" },
-  { id: "THEME", one: "Theme", many: "Themes", order: "Alphabetically" },
-];
 
 type Category = (typeof CATEGORIES)[number];
 
@@ -64,7 +58,7 @@ const writtenFrom = (topic: Topic): WrittenTopic => ({
 
 const inputFrom = (written: WrittenTopic): TopicInput => ({
   name: written.name.trim(),
-  description: written.description,
+  description: written.description.trim() || null,
   category: written.category,
   sort_order: written.order === "" ? null : Number(written.order),
   is_active: written.active,
@@ -80,19 +74,25 @@ interface TopicFormProps {
 }
 
 const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
-  const [written, setWritten] = useState(
-    editing ? writtenFrom(editing) : NEW_TOPIC,
-  );
+  const {
+    written,
+    write: setWritten,
+    stillShows,
+  } = useWriting(editing ? writtenFrom(editing) : NEW_TOPIC);
   const { saving, change } = useChange(attempt, TOPICS_KEY);
+  const creating = saving && !editing;
   const ready = !saving && written.name.trim() !== "";
 
-  const field = (name: "name" | "description" | "category" | "order") => ({
+  const write = (more: Partial<typeof written>) =>
+    creating || setWritten((before) => ({ ...before, ...more }));
+
+  const field = (name: "name" | "description" | "order") => ({
     value: written[name],
+    readOnly: creating,
     onChange: ({
       target,
-    }: ChangeEvent<
-      HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
-    >) => setWritten((before) => ({ ...before, [name]: target.value })),
+    }: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+      write({ [name]: target.value }),
   });
 
   const save = async (event: FormEvent) => {
@@ -111,7 +111,7 @@ const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
         ),
       },
     );
-    if (!saved) return;
+    if (!saved || !stillShows(written)) return;
     setWritten(NEW_TOPIC);
     onDone();
   };
@@ -124,15 +124,13 @@ const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
       <Field label="Description (optional)">
         <textarea rows={3} {...field("description")} />
       </Field>
-      <Field label="Category">
-        <select {...field("category")}>
-          {CATEGORIES.map(({ id, one }) => (
-            <option key={id} value={id}>
-              {one}
-            </option>
-          ))}
-        </select>
-      </Field>
+      <Options
+        label="Category"
+        options={CATEGORIES.map(({ id, one }) => ({ key: id, value: one }))}
+        value={written.category}
+        off={creating}
+        onChange={(category) => write({ category })}
+      />
       <Field label="Sort Order (optional)">
         <input type="number" {...field("order")} />
       </Field>
@@ -140,7 +138,8 @@ const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
         label="Active"
         effect="Readers see only the topics that are active."
         on={written.active}
-        onChange={(active) => setWritten((before) => ({ ...before, active }))}
+        off={creating}
+        onChange={(active) => write({ active })}
       />
       <div className={parts.pair}>
         <AdminButton type="submit" kind="main" off={!ready}>
@@ -150,6 +149,12 @@ const TopicForm = ({ editing, attempt, onDone }: TopicFormProps) => {
       </div>
     </form>
   );
+};
+
+const sortedWords = (many: string, { sortedCount = 0, total = 0 }: Sorted) => {
+  if (total === 0) return `There are no active ${many.toLowerCase()} to sort.`;
+  if (sortedCount === total) return `${many} were sorted, ${total} in all.`;
+  return `The AI placed ${sortedCount} of ${total} ${many.toLowerCase()}. The others keep the number they had.`;
 };
 
 const Sorting = ({ attempt }: { attempt: Attempt }) => {
@@ -162,14 +167,11 @@ const Sorting = ({ attempt }: { attempt: Attempt }) => {
     setAsking(null);
     setSorted(category);
     change(() => sortTopics(id), {
-      done: (result) => {
-        const { sortedCount } = (
-          result as Awaited<ReturnType<typeof sortTopics>>
-        ).data;
-        return sortedCount
-          ? `${many} were sorted, ${sortedCount} in all.`
-          : `There are no active ${many.toLowerCase()} to sort.`;
-      },
+      done: (result) =>
+        sortedWords(
+          many,
+          (result as Awaited<ReturnType<typeof sortTopics>>).data,
+        ),
       failed: refusedOr(
         `${many} were not sorted. Try again.`,
         unsure(`the ${many.toLowerCase()} were sorted`),
@@ -223,48 +225,46 @@ interface TopicTableProps {
 }
 
 const TopicTable = ({ topics, saving, onEdit, onDelete }: TopicTableProps) => (
-  <div className={parts.scroller}>
-    <table className={parts.table}>
-      <thead>
-        <tr>
-          <th scope="col">Name</th>
-          <th scope="col">Description</th>
-          <th scope="col">Sort Order</th>
-          <th scope="col">Active</th>
-          <th scope="col">Actions</th>
+  <WideTable>
+    <thead>
+      <tr>
+        <th scope="col">Name</th>
+        <th scope="col">Description</th>
+        <th scope="col">Sort Order</th>
+        <th scope="col">Active</th>
+        <th scope="col">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {topics.map((topic) => (
+        <tr key={topic.topic_id}>
+          <td>{topic.name}</td>
+          <td>{topic.description}</td>
+          <td className={parts.number}>{topic.sort_order}</td>
+          <td>{topic.is_active ? "Yes" : "No"}</td>
+          <td>
+            <div className={parts.actions}>
+              <AdminButton
+                kind="link"
+                aria-label={`Edit ${topic.name}`}
+                onClick={() => onEdit(topic)}
+              >
+                Edit
+              </AdminButton>
+              <AdminButton
+                kind="link"
+                off={saving}
+                aria-label={`Delete ${topic.name}`}
+                onClick={() => onDelete(topic)}
+              >
+                Delete
+              </AdminButton>
+            </div>
+          </td>
         </tr>
-      </thead>
-      <tbody>
-        {topics.map((topic) => (
-          <tr key={topic.topic_id}>
-            <td>{topic.name}</td>
-            <td>{topic.description}</td>
-            <td className={parts.number}>{topic.sort_order}</td>
-            <td>{topic.is_active ? "Yes" : "No"}</td>
-            <td>
-              <div className={parts.actions}>
-                <AdminButton
-                  kind="link"
-                  aria-label={`Edit ${topic.name}`}
-                  onClick={() => onEdit(topic)}
-                >
-                  Edit
-                </AdminButton>
-                <AdminButton
-                  kind="link"
-                  off={saving}
-                  aria-label={`Delete ${topic.name}`}
-                  onClick={() => onDelete(topic)}
-                >
-                  Delete
-                </AdminButton>
-              </div>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
+      ))}
+    </tbody>
+  </WideTable>
 );
 
 const byCategory = (topics: Topic[]) => {
@@ -285,9 +285,15 @@ interface TopicsProps {
 
 const Topics = ({ attempt, onEdit, onDeleted }: TopicsProps) => {
   const heading = useRef<HTMLHeadingElement>(null);
+  const fromHere = useRef(whileFocusStays());
   const [leaving, setLeaving] = useState<Topic | null>(null);
   const topics = useQuery({ queryKey: TOPICS_KEY, queryFn: getTopics });
   const { saving, change } = useChange<Topic[]>(attempt, TOPICS_KEY);
+
+  const ask = (topic: Topic) => {
+    fromHere.current = whileFocusStays();
+    setLeaving(topic);
+  };
 
   const remove = async (topic: Topic) => {
     setLeaving(null);
@@ -304,7 +310,7 @@ const Topics = ({ attempt, onEdit, onDeleted }: TopicsProps) => {
     );
     if (!deleted) return;
     onDeleted(topic);
-    heading.current?.focus();
+    fromHere.current(() => heading.current?.focus());
   };
 
   return (
@@ -327,7 +333,7 @@ const Topics = ({ attempt, onEdit, onDeleted }: TopicsProps) => {
                 topics={group}
                 saving={saving}
                 onEdit={onEdit}
-                onDelete={setLeaving}
+                onDelete={ask}
               />
             </div>
           ))

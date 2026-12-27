@@ -34,8 +34,6 @@ body:has([data-admin]) {
   --admin-target: 3rem;
   --admin-off: 0.4;
   --admin-field-border: 1px solid var(--admin-stroke);
-  --admin-field-padding: 0 1rem;
-  --admin-field-ring: 2px solid var(--admin-gold-text);
   --admin-button-border: 0;
   --admin-button-ink: var(--admin-ink);
   --admin-button-padding: 0.75rem 1.25rem;
@@ -44,12 +42,6 @@ body:has([data-admin]) {
   --admin-switch-knob: 27px;
   --admin-switch-shadow: 0 2px 4px rgb(0 0 0 / 20%);
   --admin-switch-motion: 200ms;
-  --admin-cell-padding: 0.375rem 1rem 0.375rem 0;
-  --admin-cell-weight: 400;
-  --admin-cell-case: none;
-  --admin-table-border: 0;
-  --admin-table-radius: 0;
-  --admin-table-shadow: none;
   --admin-overlay: rgb(0 0 0 / 40%);
   --admin-overlay-blur: blur(6px);
   --admin-dialog-radius: 32px;
@@ -61,11 +53,6 @@ body:has([data-admin]) {
   --admin-dialog-bottom: auto;
   --admin-dialog-left: 50%;
   --admin-dialog-shift: translate(-50%, -50%);
-  --admin-dialog-padding: 0.75rem 1.5rem;
-  --admin-dialog-rule: 0;
-  --admin-title-weight: 600;
-  --admin-picker-display: flex;
-  --admin-picker-width: 100%;
 
   background: var(--admin-page);
   color: var(--admin-ink);

@@ -17,10 +17,12 @@ import {
 import { Part } from "../frame/Part";
 import { Question } from "../frame/Question";
 import { SectionPage } from "../frame/SectionPage";
+import { WideTable } from "../frame/WideTable";
 import { calendarDay } from "../frame/dates";
 import parts from "../frame/parts.module.css";
 import { nameOf } from "../frame/sections";
 import { useChange } from "../frame/useChange";
+import { useWriting } from "../frame/useWriting";
 import {
   type DailyVerse,
   type DailyVerseInput,
@@ -88,8 +90,13 @@ const useTags = () =>
 
 const TagChoices = ({
   chosen,
+  off,
   onChange,
-}: { chosen: string[]; onChange: (chosen: string[]) => void }) => {
+}: {
+  chosen: string[];
+  off: boolean;
+  onChange: (chosen: string[]) => void;
+}) => {
   const tags = useTags();
   const missing = tags.isError
     ? "The tags did not load. Try again under Manage Tags."
@@ -106,6 +113,7 @@ const TagChoices = ({
             key={id}
             label={label}
             on={chosen.includes(id)}
+            off={off}
             onChange={(on) =>
               onChange(
                 on ? [...chosen, id] : chosen.filter((one) => one !== id),
@@ -127,22 +135,27 @@ interface VerseFormProps {
 }
 
 const VerseForm = ({ editing, attempt, onDone }: VerseFormProps) => {
-  const [written, setWritten] = useState(
-    editing ? writtenFrom(editing) : NEW_VERSE,
-  );
+  const {
+    written,
+    write: setWritten,
+    stillShows,
+  } = useWriting(editing ? writtenFrom(editing) : NEW_VERSE);
   const [endsBefore, setEndsBefore] = useState(false);
   const end = useRef<HTMLInputElement>(null);
   const { saving, change } = useChange(attempt, VERSES_KEY);
+  const creating = saving && !editing;
   const ready =
     !saving && [written.book, written.chapter, written.start].every(Boolean);
 
   const write = (more: Partial<WrittenVerse>) => {
+    if (creating) return;
     setWritten((before) => ({ ...before, ...more }));
     setEndsBefore(false);
   };
 
   const field = (name: "book" | "chapter" | "start" | "end" | "note") => ({
     value: written[name],
+    readOnly: creating,
     onChange: ({
       target,
     }: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -174,7 +187,7 @@ const VerseForm = ({ editing, attempt, onDone }: VerseFormProps) => {
               )(error),
       },
     );
-    if (!saved) return;
+    if (!saved || !stillShows(written)) return;
     setWritten(NEW_VERSE);
     onDone();
   };
@@ -201,11 +214,16 @@ const VerseForm = ({ editing, attempt, onDone }: VerseFormProps) => {
       <Field label="Note (optional)">
         <textarea rows={2} {...field("note")} />
       </Field>
-      <TagChoices chosen={written.tags} onChange={(tags) => write({ tags })} />
+      <TagChoices
+        chosen={written.tags}
+        off={creating}
+        onChange={(tags) => write({ tags })}
+      />
       <AdminSwitch
         label="Active"
         effect="Only an active verse can be the verse of a day."
         on={written.active}
+        off={creating}
         onChange={(active) => write({ active })}
       />
       <div className={parts.pair}>
@@ -219,7 +237,7 @@ const VerseForm = ({ editing, attempt, onDone }: VerseFormProps) => {
 };
 
 const TagForm = ({ taken, attempt }: { taken: string[]; attempt: Attempt }) => {
-  const [written, setWritten] = useState(NEW_TAG);
+  const { written, write, stillShows } = useWriting(NEW_TAG);
   const [wrong, setWrong] = useState<string | null>(null);
   const slug = useRef<HTMLInputElement>(null);
   const { saving, change } = useChange(attempt, TAGS_KEY);
@@ -229,7 +247,7 @@ const TagForm = ({ taken, attempt }: { taken: string[]; attempt: Attempt }) => {
     autoComplete: "off",
     value: written[name],
     onChange: ({ target }: ChangeEvent<HTMLInputElement>) => {
-      setWritten((before) => ({ ...before, [name]: target.value }));
+      write((before) => ({ ...before, [name]: target.value }));
       setWrong(null);
     },
   });
@@ -255,7 +273,7 @@ const TagForm = ({ taken, attempt }: { taken: string[]; attempt: Attempt }) => {
         unsure(`the tag ${tag.label} was added`),
       ),
     });
-    if (added) setWritten(NEW_TAG);
+    if (added && stillShows(written)) write(NEW_TAG);
   };
 
   return (
@@ -368,46 +386,44 @@ const Pool = ({ attempt, onEdit }: PoolProps) => {
         onRetry={pool.refetch}
       >
         {(verses) => (
-          <div className={parts.scroller}>
-            <table className={parts.table}>
-              <thead>
-                <tr>
-                  <th scope="col">Reference</th>
-                  <th scope="col">Tags</th>
-                  <th scope="col">Active</th>
-                  <th scope="col">Actions</th>
+          <WideTable>
+            <thead>
+              <tr>
+                <th scope="col">Reference</th>
+                <th scope="col">Tags</th>
+                <th scope="col">Active</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {verses.map((verse) => (
+                <tr key={verse.id}>
+                  <td className={parts.number}>{referenceOf(verse)}</td>
+                  <td>{verse.tags.map(({ slug }) => slug).join(", ")}</td>
+                  <td>{verse.is_active ? "Yes" : "No"}</td>
+                  <td>
+                    <div className={parts.actions}>
+                      <AdminButton
+                        kind="link"
+                        aria-label={`Edit ${referenceOf(verse)}`}
+                        onClick={() => onEdit(verse)}
+                      >
+                        Edit
+                      </AdminButton>
+                      <AdminButton
+                        kind="link"
+                        off={saving || !verse.is_active}
+                        aria-label={`Delete ${referenceOf(verse)}`}
+                        onClick={() => setLeaving(verse)}
+                      >
+                        Delete
+                      </AdminButton>
+                    </div>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {verses.map((verse) => (
-                  <tr key={verse.id}>
-                    <td className={parts.number}>{referenceOf(verse)}</td>
-                    <td>{verse.tags.map(({ slug }) => slug).join(", ")}</td>
-                    <td>{verse.is_active ? "Yes" : "No"}</td>
-                    <td>
-                      <div className={parts.actions}>
-                        <AdminButton
-                          kind="link"
-                          aria-label={`Edit ${referenceOf(verse)}`}
-                          onClick={() => onEdit(verse)}
-                        >
-                          Edit
-                        </AdminButton>
-                        <AdminButton
-                          kind="link"
-                          off={saving || !verse.is_active}
-                          aria-label={`Delete ${referenceOf(verse)}`}
-                          onClick={() => setLeaving(verse)}
-                        >
-                          Delete
-                        </AdminButton>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </WideTable>
         )}
       </Listing>
       {leaving ? (

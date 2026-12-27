@@ -6,21 +6,14 @@ import {
   BATCH_PROCESSING_QUEUE,
   batchProcessingQueue,
 } from "../queue/batch-processing.queue";
+import { saving } from "../queue/consumers/batch-processing.consumer";
 
 const worker = new Worker(
   BATCH_PROCESSING_QUEUE,
-  async (job) => {
-    const { batchId, outputFileId } = job.data;
-    console.log(`[WORKER] Processing batch ${batchId}`);
-
-    const batchOperationService = new BatchOperationService(
-      db,
-      batchMonitoringQueue,
-      batchProcessingQueue,
-    );
-
-    await batchOperationService.processBatch(batchId, outputFileId);
-  },
+  (job) =>
+    saving(
+      new BatchOperationService(db, batchMonitoringQueue, batchProcessingQueue),
+    )(job),
   { connection: batchProcessingQueue.opts.connection, autorun: false },
 );
 

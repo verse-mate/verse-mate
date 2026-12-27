@@ -11,11 +11,23 @@ export interface Topic {
 
 export interface TopicInput {
   name: string;
-  description: string;
+  description: string | null;
   category: string;
   sort_order: number | null;
   is_active: boolean;
 }
+
+export const CATEGORIES = [
+  { id: "EVENT", one: "Event", many: "Events", order: "Chronologically" },
+  {
+    id: "PROPHECY",
+    one: "Prophecy",
+    many: "Prophecies",
+    order: "Chronologically",
+  },
+  { id: "PARABLE", one: "Parable", many: "Parables", order: "Chronologically" },
+  { id: "THEME", one: "Theme", many: "Themes", order: "Alphabetically" },
+];
 
 const topicsApi = () => (api.admin as any).topics;
 
@@ -32,9 +44,14 @@ export const updateTopic = (id: string, topic: TopicInput) =>
 
 export const deleteTopic = (id: string) => topicsApi()[id].delete();
 
+export interface Sorted {
+  sortedCount?: number;
+  total?: number;
+}
+
 export const sortTopics = (
   category: string,
-): Promise<{ data: { sortedCount?: number }; error: unknown }> =>
+): Promise<{ data: Sorted; error: unknown }> =>
   topicsApi()["sort-chronologically"].post({ category });
 
 export interface TopicOfCategory {

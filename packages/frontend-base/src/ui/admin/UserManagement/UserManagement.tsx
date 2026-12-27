@@ -52,7 +52,9 @@ const PeopleTable = ({ people, ...action }: PeopleProps) => (
         <th scope="col">Name</th>
         <th scope="col">Admin Status</th>
         <th scope="col">Created</th>
-        <th scope="col" aria-label="Actions" />
+        <th scope="col">
+          <span className={parts.hidden}>Actions</span>
+        </th>
       </tr>
     </thead>
     <tbody>
