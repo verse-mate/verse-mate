@@ -77,6 +77,14 @@
   color: var(--admin-gold-text);
 }
 
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
 .group {
   margin: 0;
   padding: 0 12px 4px;
