@@ -11,7 +11,7 @@ import { faker } from "@faker-js/faker";
 import { contractApp } from "../contract/contract-app";
 import { OPENAPI_SPEC_PATH, openapiDocs } from "../contract/openapi-document";
 import shared from "../shared/shared.plugin";
-import { FEATURE_FLAGS } from "./feature-flags.registry";
+import { FEATURE_FLAGS, FEATURE_FLAG_KEYS } from "./feature-flags.registry";
 import {
   FeatureFlagsService,
   syncDeclaredFlags,
@@ -209,6 +209,34 @@ describe("startup sync", () => {
     await expect(
       syncDeclaredFlags(broken, "all", { attempts: 2, delayMs: 1 }),
     ).rejects.toThrow("db down");
+  });
+});
+
+describe("GET /features/public", () => {
+  const publicFlags = async () => {
+    const res = await app.handle(
+      new Request("http://localhost/features/public"),
+    );
+    expect(res.status).toBe(200);
+    return (await res.json()) as Record<string, boolean>;
+  };
+  it("answers a signed-out reader with every declared flag", async () => {
+    const flags = await publicFlags();
+    expect(Object.keys(flags).sort()).toEqual([...FEATURE_FLAG_KEYS].sort());
+    expect(flags[KEY]).toBe(false);
+  });
+
+  it("is on only when the flag is on for everyone", async () => {
+    await setFlag(conn, service, KEY, { enabled: true, rollout: 0 });
+    expect((await publicFlags())[KEY]).toBe(true);
+  });
+
+  it("leaves out a rollout share and a pinned account", async () => {
+    const ana = await account();
+    await pinFlag(conn, KEY, ana.id);
+    await setFlag(conn, service, KEY, { enabled: false, rollout: 100 });
+    expect((await ana.call("GET", "/features")).body[KEY]).toBe(true);
+    expect((await publicFlags())[KEY]).toBe(false);
   });
 });
 

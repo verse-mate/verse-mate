@@ -366,6 +366,20 @@ describe("Auth - Delete Account", () => {
       .values({ user_id: user.id, strongs: "G0026" })
       .execute();
     await db
+      .insertInto("user_memorize_verses")
+      .values({
+        user_id: user.id,
+        id: faker.string.uuid(),
+        version_key: "NASB1995",
+        book_id: chapter.book_id,
+        chapter_number: chapter.chapter_number,
+        verse_start: 1,
+        verse_end: 1,
+        created_at: new Date(),
+        updated_at: new Date(),
+      })
+      .execute();
+    await db
       .insertInto("device_tokens")
       .values({
         user_id: user.id,
@@ -393,6 +407,7 @@ describe("Auth - Delete Account", () => {
       "user_recently_viewed_books",
       "user_chapter_activity",
       "user_word_lookups",
+      "user_memorize_verses",
       "device_tokens",
     ] as const) {
       const left = await db

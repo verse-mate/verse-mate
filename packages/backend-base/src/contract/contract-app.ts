@@ -13,6 +13,7 @@ import featureFlagsPlugin from "../feature-flags/feature-flags.plugin";
 import healthCheckPlugin from "../healthcheck/healthcheck.plugin";
 import jesusPlugin from "../jesus/jesus.plugin";
 import lemmaPlugin from "../lemmas/lemma.plugin";
+import memorizePlugin from "../memorize/memorize.plugin";
 import moderationPlugin from "../moderation/moderation.plugin";
 import notificationsPlugin from "../notifications/notifications.plugin";
 import offlinePlugin from "../offline/offline.plugin";
@@ -37,6 +38,7 @@ export function contractApp() {
     .use(moderationPlugin)
     .use(readingPlansPlugin)
     .use(planGroupsPlugin)
+    .use(memorizePlugin)
     .use(featureFlagsPlugin)
     .use(audioPlugin)
     .use(bibleBrainPlugin)
