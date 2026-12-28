@@ -117,6 +117,7 @@ import type { default as TranslationTemplatesTable } from "./TranslationTemplate
 import type { default as UserTable } from "./User";
 import type { default as UserBlocksTable } from "./UserBlocks";
 import type { default as UserChapterActivityTable } from "./UserChapterActivity";
+import type { default as UserMemorizeVersesTable } from "./UserMemorizeVerses";
 import type { default as UserProgressTable } from "./UserProgress";
 import type { default as UserPromptTemplatesTable } from "./UserPromptTemplates";
 import type { default as UserReadingDaysTable } from "./UserReadingDays";
@@ -304,6 +305,8 @@ export default interface PublicSchema {
 
   user_viewed_book_introductions: UserViewedBookIntroductionsTable;
   user_word_lookups: UserWordLookupsTable;
+
+  user_memorize_verses: UserMemorizeVersesTable;
 
   support_conversations: SupportConversationsTable;
 

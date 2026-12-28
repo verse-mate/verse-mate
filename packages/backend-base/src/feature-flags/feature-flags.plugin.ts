@@ -88,6 +88,19 @@ const plugin = new Elysia()
       });
     });
   })
+  .get(
+    "/features/public",
+    ({ store: { featureFlagsService } }) => featureFlagsService.forEveryone(),
+    {
+      response: { 200: FlagsResponse, ...StandardErrorResponses },
+      detail: {
+        tags: TAGS,
+        summary: "Feature flags for a signed-out reader",
+        description:
+          "Whether each declared feature flag is on for everyone. A flag on only for a share of accounts, or only for pinned accounts, is off here. A flag the server cannot read is off.",
+      },
+    },
+  )
   .guard(authGuard, (app) =>
     app
       .resolve({ as: "scoped" }, authDerive)

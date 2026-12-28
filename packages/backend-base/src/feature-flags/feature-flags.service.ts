@@ -77,6 +77,24 @@ export class FeatureFlagsService {
     }
   }
 
+  /**
+   * What a signed-out reader sees: only flags turned on for everyone. A
+   * rollout share or a per-account pin needs an account, so it never applies.
+   */
+  async forEveryone(): Promise<Record<string, boolean>> {
+    try {
+      const byKey = new Map((await this.definitions()).map((d) => [d.key, d]));
+      return Object.fromEntries(
+        FEATURE_FLAG_KEYS.map((key) => [key, byKey.get(key)?.enabled === true]),
+      );
+    } catch (error) {
+      console.error("Feature flags could not be read; all treated as off", {
+        error,
+      });
+      return allOff();
+    }
+  }
+
   async isOn(key: FeatureFlagKey, userId: string): Promise<boolean> {
     return (await this.forUser(userId))[key] === true;
   }
