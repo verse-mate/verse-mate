@@ -62,8 +62,13 @@ import { BibleSearchRepository } from "./search/bible-search.repository";
 import {
   BibleSearchQuerySchema,
   BibleSearchResponseSchema,
+  OriginalWordVersesQuerySchema,
+  OriginalWordVersesResponseSchema,
+  OriginalWordsQuerySchema,
+  OriginalWordsResponseSchema,
 } from "./search/bible-search.schemas";
 import { BibleSearchService } from "./search/bible-search.service";
+import { OriginalWordSearch } from "./search/original-words";
 import { AutoHighlightService } from "./services/auto-highlight.service";
 import { BibleService } from "./services/bible.service";
 import { PromptService } from "./services/prompt.service";
@@ -141,6 +146,7 @@ const plugin = new Elysia()
         new PromptRepository(state.db),
       ),
       autoHighlightService: new AutoHighlightService(state.db, bibleRepository),
+      originalWordSearch: new OriginalWordSearch(state.db),
       bibleSearchService: new BibleSearchService(
         new BibleSearchRepository(state.db),
       ),
@@ -308,6 +314,64 @@ const plugin = new Elysia()
             200: BibleSearchResponseSchema,
             ...StandardErrorResponses,
             ...NotFoundResponse,
+          },
+        },
+      )
+      .get(
+        "/search/original-words",
+        async ({ query, set, store: { originalWordSearch } }) => {
+          set.headers["Cache-Control"] = "public, max-age=600";
+          return { words: await originalWordSearch.findWords(query.q) };
+        },
+        {
+          query: OriginalWordsQuerySchema,
+          beforeHandle: [searchRateLimit],
+          response: {
+            200: OriginalWordsResponseSchema,
+            ...StandardErrorResponses,
+          },
+          detail: {
+            tags: ["Bible"],
+            summary: "Greek and Hebrew words a search names",
+            description:
+              'For "agape", "chesed" or "G26": the matching words from the lexicon, each with how many verses use it (the KJV\'s Strong\'s numbers, which place a word in every English version).',
+          },
+        },
+      )
+      .get(
+        "/search/original-words/:strongs",
+        async ({ params, query, set, store: { originalWordSearch } }) => {
+          const page = await originalWordSearch.verses(
+            params.strongs,
+            query.bible_version ?? "NASB1995",
+            query.cursor,
+            query.limit,
+          );
+          if (!page)
+            throw new NotFoundError(
+              `No word ${params.strongs} or no version ${query.bible_version ?? "NASB1995"}`,
+            );
+          set.headers["Cache-Control"] = "public, max-age=600";
+          return page;
+        },
+        {
+          params: t.Object({
+            strongs: t.String({
+              description: "Strong's number, e.g. G26 or G0026",
+            }),
+          }),
+          query: OriginalWordVersesQuerySchema,
+          beforeHandle: [searchRateLimit],
+          response: {
+            200: OriginalWordVersesResponseSchema,
+            ...StandardErrorResponses,
+            ...NotFoundResponse,
+          },
+          detail: {
+            tags: ["Bible"],
+            summary: "The verses that use a Greek or Hebrew word",
+            description:
+              "In Bible order, 30 a page (cursor paging), each with its text in the version asked for.",
           },
         },
       )

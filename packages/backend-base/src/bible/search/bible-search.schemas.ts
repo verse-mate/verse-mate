@@ -40,3 +40,61 @@ export const BibleSearchResponseSchema = t.Object({
     t.Null(),
   ]),
 });
+
+export const OriginalWordsQuerySchema = t.Object({
+  q: t.String({
+    minLength: 1,
+    maxLength: 40,
+    description:
+      'A Greek or Hebrew word as spelled in English letters ("agape", "chesed", "elohim") or a Strong\'s number ("G26", "H1254")',
+  }),
+});
+
+export const OriginalWordsResponseSchema = t.Object({
+  words: t.Array(
+    t.Object({
+      strongs: t.String({ description: "Strong's number, e.g. G0026" }),
+      lemma: t.String({ description: "The word in Greek or Hebrew" }),
+      translit: t.Union([t.String(), t.Null()]),
+      gloss: t.Union([t.String(), t.Null()], {
+        description: "A short English meaning, where the lexicon has one",
+      }),
+      language: t.Union([t.Literal("greek"), t.Literal("hebrew")]),
+      verseCount: t.Number({ description: "How many verses use it" }),
+    }),
+    {
+      description:
+        "Best first: the Strong's number asked for, words spelled so, then words that start so; at most 5, only words some verse uses",
+    },
+  ),
+});
+
+export const OriginalWordVersesQuerySchema = t.Object({
+  /** Version key, e.g. NASB1995 (default). Same name as the search route. */
+  bible_version: t.Optional(t.String({ maxLength: 20 })),
+  cursor: t.Optional(
+    t.String({
+      maxLength: 10,
+      description: "The previous page's nextCursor",
+    }),
+  ),
+  limit: t.Optional(t.Numeric({ minimum: 1, maximum: 50 })),
+});
+
+export const OriginalWordVersesResponseSchema = t.Object({
+  strongs: t.String(),
+  total: t.Number({ description: "Every verse that uses the word" }),
+  results: t.Array(
+    t.Object({
+      bookId: t.Number(),
+      bookName: t.String(),
+      chapter: t.Number(),
+      verse: t.Number(),
+      text: t.Union([t.String(), t.Null()], {
+        description:
+          "The verse in the version asked for; null if it has no such verse",
+      }),
+    }),
+  ),
+  nextCursor: t.Union([t.String(), t.Null()]),
+});
