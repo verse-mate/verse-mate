@@ -59,6 +59,10 @@ export const OriginalWordsResponseSchema = t.Object({
       gloss: t.Union([t.String(), t.Null()], {
         description: "A short English meaning, where the lexicon has one",
       }),
+      kjvWords: t.Array(t.String(), {
+        description:
+          "The English the KJV translates it with, most frequent first, up to 4 (agapē: love, charity)",
+      }),
       language: t.Union([t.Literal("greek"), t.Literal("hebrew")]),
       verseCount: t.Number({ description: "How many verses use it" }),
     }),

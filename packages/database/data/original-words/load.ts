@@ -43,3 +43,21 @@ export function loadKjvWordIndex(
   }
   return rows;
 }
+
+/** A Greek or Hebrew word and the English the KJV translates it with, most frequent first. */
+export type OriginalWordRendering = { strongs: string; kjv_words: string[] };
+
+export function loadKjvRenderings(
+  file = path.join(import.meta.dir, "kjv-words.tsv"),
+): OriginalWordRendering[] {
+  const rows: OriginalWordRendering[] = [];
+  for (const line of readFileSync(file, "utf8").split("\n")) {
+    if (!line.trim()) continue;
+    const [number, ...fields] = line.split("\t");
+    rows.push({
+      strongs: padStrongs(number),
+      kjv_words: fields.map((f) => f.slice(0, f.lastIndexOf("="))),
+    });
+  }
+  return rows;
+}

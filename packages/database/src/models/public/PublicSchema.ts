@@ -90,6 +90,7 @@ import type { default as ModerationItemsTable } from "./ModerationItems";
 import type { default as ModerationReportsTable } from "./ModerationReports";
 import type { default as NotesTable } from "./Notes";
 import type { default as NotificationBroadcastsTable } from "./NotificationBroadcasts";
+import type { default as OriginalWordRenderingsTable } from "./OriginalWordRenderings";
 import type { default as OriginalWordVersesTable } from "./OriginalWordVerses";
 import type { default as PlanGroupMembersTable } from "./PlanGroupMembers";
 import type { default as PlanGroupNoticesTable } from "./PlanGroupNotices";
@@ -310,6 +311,8 @@ export default interface PublicSchema {
   user_memorize_verses: UserMemorizeVersesTable;
 
   original_word_verses: OriginalWordVersesTable;
+
+  original_word_renderings: OriginalWordRenderingsTable;
 
   support_conversations: SupportConversationsTable;
 

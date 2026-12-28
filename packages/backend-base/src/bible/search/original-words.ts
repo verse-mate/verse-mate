@@ -13,6 +13,8 @@ export interface OriginalWord {
   lemma: string;
   translit: string | null;
   gloss: string | null;
+  /** The English the KJV translates it with, most frequent first (agapē: love, charity) */
+  kjvWords: string[];
   language: "greek" | "hebrew";
   verseCount: number;
 }
@@ -139,7 +141,11 @@ export class OriginalWordSearch {
       // a few spare, since words no verse uses are left out below
       .slice(0, limit * 3);
     if (candidates.length === 0) return [];
-    const counts = await this.counts(candidates.map((c) => c.e.strongs));
+    const numbers = candidates.map((c) => c.e.strongs);
+    const [counts, renderings] = await Promise.all([
+      this.counts(numbers),
+      this.renderings(numbers),
+    ]);
     return candidates
       .filter((c) => (counts.get(c.e.strongs) ?? 0) > 0)
       .slice(0, limit)
@@ -148,9 +154,20 @@ export class OriginalWordSearch {
         lemma: e.lemma,
         translit: e.translit,
         gloss: e.gloss,
+        kjvWords: renderings.get(e.strongs) ?? [],
         language: e.strongs.startsWith("G") ? "greek" : "hebrew",
         verseCount: counts.get(e.strongs) ?? 0,
       }));
+  }
+
+  private async renderings(strongs: string[]): Promise<Map<string, string[]>> {
+    const rows = await this.db
+      .getOrCreateConnection()
+      .selectFrom("original_word_renderings")
+      .select(["strongs", "kjv_words"])
+      .where("strongs", "in", strongs)
+      .execute();
+    return new Map(rows.map((r) => [r.strongs, r.kjv_words]));
   }
 
   private async counts(strongs: string[]): Promise<Map<string, number>> {

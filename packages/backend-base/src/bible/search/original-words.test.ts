@@ -111,6 +111,7 @@ describe("search by a Greek or Hebrew word", () => {
       lemma: "ἀγάπη",
       translit: "agapē",
       gloss: "love",
+      kjvWords: ["love", "charity"],
       language: "greek",
       verseCount: 106,
     });
