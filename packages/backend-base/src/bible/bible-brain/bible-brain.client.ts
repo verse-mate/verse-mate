@@ -103,6 +103,14 @@ export class BibleBrainNotConfiguredError extends InternalServerError {
   }
 }
 
+export class BibleBrainRejectedError extends InternalServerError {
+  constructor() {
+    super(
+      "Bible Brain rejected the request (check BIBLE_BRAIN_API_KEY and params)",
+    );
+  }
+}
+
 interface Paginated<T> {
   data: T;
 }
@@ -165,11 +173,13 @@ export class BibleBrainClient {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     let response: Response;
+    let body: Paginated<T> | T | null = null;
     try {
       response = await this.fetchImpl(url.toString(), {
         signal: controller.signal,
         headers: { Accept: "application/json" },
       });
+      if (response.ok) body = (await response.json()) as Paginated<T> | T;
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       throw new InternalServerError(`Bible Brain request failed: ${reason}`);
@@ -184,7 +194,7 @@ export class BibleBrainClient {
     }
 
     if (response.ok) {
-      return unwrap<T>((await response.json()) as Paginated<T> | T);
+      return unwrap<T>(body as Paginated<T> | T);
     }
 
     // The key is scoped per fileset; 403 is a licence decision, not an outage.
@@ -203,9 +213,7 @@ export class BibleBrainClient {
     }
     // 422 means the key was rejected or a param was invalid.
     if (response.status === 422) {
-      throw new InternalServerError(
-        "Bible Brain rejected the request (check BIBLE_BRAIN_API_KEY and params)",
-      );
+      throw new BibleBrainRejectedError();
     }
     throw new InternalServerError(
       `Bible Brain returned ${response.status} for ${path}`,

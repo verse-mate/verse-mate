@@ -7,16 +7,21 @@
  * explicit `offline_capable` flag, letting the app offer downloads for the
  * subset that allows it while the rest stay online-only.
  */
+import { ForbiddenError } from "../../common/errors";
 import type { cache } from "../../shared/shared.plugin";
 import {
   type BibleBrainBible,
   BibleBrainClient,
   type BibleBrainFileset,
+  BibleBrainNotConfiguredError,
+  BibleBrainRejectedError,
 } from "./bible-brain.client";
 
 /** Download permissions are a property of the key and effectively static. */
 const DOWNLOADABLE_TTL_SECONDS = 7 * 24 * 60 * 60;
 const VERSIONS_TTL_SECONDS = 60 * 60;
+const LAST_GOOD_VERSIONS_TTL_SECONDS = 30 * 24 * 60 * 60;
+const UPSTREAM_RETRY_SECONDS = 5 * 60;
 /** Cap concurrent upstream probes so a cold listing doesn't fan out unbounded. */
 const PROBE_CONCURRENCY = 6;
 
@@ -188,15 +193,80 @@ export class BibleBrainService {
   ): Promise<BibleBrainVersion[]> {
     const includeOffline = options.includeOffline ?? true;
     const cacheKey = `biblebrain:versions:${languageCode}:${includeOffline}`;
+    const lastGoodKey = `${cacheKey}:last-good`;
+    const cached = await this.readVersions(cacheKey);
+    if (cached) return cached;
+
+    try {
+      const { versions, probesComplete } = await this.fetchVersions(
+        languageCode,
+        includeOffline,
+      );
+      await this.writeVersions(cacheKey, versions, VERSIONS_TTL_SECONDS);
+      if (probesComplete || !(await this.readVersions(lastGoodKey))) {
+        await this.writeVersions(
+          lastGoodKey,
+          versions,
+          LAST_GOOD_VERSIONS_TTL_SECONDS,
+        );
+      }
+      return versions;
+    } catch (error) {
+      if (error instanceof ForbiddenError) {
+        await this.forgetVersions(lastGoodKey);
+        throw error;
+      }
+      if (
+        error instanceof BibleBrainNotConfiguredError ||
+        error instanceof BibleBrainRejectedError
+      )
+        throw error;
+      const lastGood = await this.readVersions(lastGoodKey);
+      if (!lastGood) throw error;
+      console.warn(
+        `[bible-brain] serving the last good versions for ${languageCode}:`,
+        error instanceof Error ? error.message : error,
+      );
+      await this.writeVersions(cacheKey, lastGood, UPSTREAM_RETRY_SECONDS);
+      return lastGood;
+    }
+  }
+
+  private async readVersions(key: string): Promise<BibleBrainVersion[] | null> {
     try {
       const cached = await this.cache?.get<{ versions: BibleBrainVersion[] }>(
-        cacheKey,
+        key,
       );
-      if (cached) return cached.versions;
+      return cached?.versions ?? null;
     } catch {
-      // Cache unavailable: rebuild from upstream rather than failing the call.
+      return null;
     }
+  }
 
+  private async writeVersions(
+    key: string,
+    versions: BibleBrainVersion[],
+    ttlSeconds: number,
+  ): Promise<void> {
+    try {
+      await this.cache?.set(key, { versions }, `${ttlSeconds}s`);
+    } catch {
+      return;
+    }
+  }
+
+  private async forgetVersions(key: string): Promise<void> {
+    try {
+      await this.cache?.delete(key);
+    } catch {
+      return;
+    }
+  }
+
+  private async fetchVersions(
+    languageCode: string,
+    includeOffline: boolean,
+  ): Promise<{ versions: BibleBrainVersion[]; probesComplete: boolean }> {
     const [audioBibles, textBibles, timedBibles] = await Promise.all([
       this.client.listBibles({ languageCode, media: "audio" }),
       this.client.listBibles({ languageCode, media: "text_plain" }),
@@ -232,6 +302,7 @@ export class BibleBrainService {
       }
     }
     const probeList = [...audioIds.values()];
+    let probesComplete = true;
     const probeResults = await mapLimit(
       probeList,
       PROBE_CONCURRENCY,
@@ -240,13 +311,14 @@ export class BibleBrainService {
           return [f.id, await this.isDownloadable(f)] as const;
         } catch {
           // A probe failure must not sink the whole listing.
+          probesComplete = false;
           return [f.id, false] as const;
         }
       },
     );
     const downloadable = new Map(probeResults);
 
-    const versions: BibleBrainVersion[] = [...byAbbr.values()]
+    const versions = [...byAbbr.values()]
       .map((bible) => {
         const filesets = flattenFilesets(bible);
         const audio = filesets.filter(isAudio).map((f) => ({
@@ -273,13 +345,7 @@ export class BibleBrainService {
         };
       })
       .sort((a, b) => a.abbr.localeCompare(b.abbr));
-
-    try {
-      await this.cache?.set(cacheKey, { versions }, `${VERSIONS_TTL_SECONDS}s`);
-    } catch {
-      // Non-fatal: the caller still gets a correct answer.
-    }
-    return versions;
+    return { versions, probesComplete };
   }
 
   /** Freshly-signed audio URL for a chapter. */
