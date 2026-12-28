@@ -106,6 +106,8 @@ export class MemorizeRepository {
         "chapter_number",
         "verse_start",
         "verse_end",
+        "main_start",
+        "main_end",
         "step",
         "right_counts",
         "miss_counts",
@@ -137,6 +139,8 @@ export class MemorizeRepository {
       chapter_number: row.chapter_number,
       verse_start: row.verse_start,
       verse_end: row.verse_end,
+      main_start: row.main_start,
+      main_end: row.main_end,
       step: row.step,
       right: counts(row.right_counts),
       misses: counts(row.miss_counts),
@@ -184,6 +188,8 @@ export class MemorizeRepository {
       chapter_number: verse.chapter_number,
       verse_start: verse.verse_start,
       verse_end: verse.verse_end,
+      main_start: verse.main_start ?? null,
+      main_end: verse.main_end ?? null,
       step: verse.step,
       right_counts: JSON.stringify(verse.right),
       miss_counts: JSON.stringify(verse.misses),
@@ -262,6 +268,16 @@ export class MemorizeRepository {
     if (verse.verse_end - verse.verse_start + 1 > MAX_PASSAGE)
       return `a passage is at most ${MAX_PASSAGE} verses`;
     if (verse.verse_end > last) return "no such verse";
+    const mainStart = verse.main_start ?? null;
+    const mainEnd = verse.main_end ?? null;
+    if ((mainStart === null) !== (mainEnd === null))
+      return "main_start and main_end go together";
+    if (mainStart !== null && mainEnd !== null) {
+      if (mainEnd < mainStart) return "main_end is before main_start";
+      if (mainEnd - mainStart + 1 > MAX_PASSAGE)
+        return `a passage is at most ${MAX_PASSAGE} verses`;
+      if (mainEnd > last) return "no such verse";
+    }
     const times = [
       verse.created_at,
       verse.updated_at,
@@ -366,6 +382,15 @@ export class MemorizeRepository {
           const verse: MemorizeVerse = {
             ...sent,
             id: own?.id ?? sentId,
+            // A device from before main was kept sends none: the stored one stays.
+            main_start:
+              sent.main_start === undefined
+                ? own?.main_start ?? null
+                : sent.main_start,
+            main_end:
+              sent.main_end === undefined
+                ? own?.main_end ?? null
+                : sent.main_end,
             right: counts(sent.right),
             misses: counts(sent.misses),
             created_at: own

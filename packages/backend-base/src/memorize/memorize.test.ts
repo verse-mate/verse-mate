@@ -75,6 +75,8 @@ const verse = (changes: Partial<MemorizeVerse> = {}): MemorizeVerse => {
     chapter_number: 3,
     verse_start: number,
     verse_end: number,
+    main_start: null,
+    main_end: null,
     step: 0,
     right: { blanks: 0, rebuild: 0, letters: 0, write: 0 },
     misses: { blanks: 0, rebuild: 0, letters: 0, write: 0 },
@@ -471,6 +473,50 @@ describe("memorize list kept with the account", () => {
     const answer = await sync(user, [removalOfTheOldVerse]);
     expect(live(answer.verses)).toMatchObject([
       { id: passage.id, verse_end: 2, step: 3 },
+    ]);
+  });
+
+  it("keeps the verses a card began with, and keeps them when an app from before sends none", async () => {
+    const reader = await freshUser();
+    // Verse 5 first, then verse 4 added before it
+    const card = verse({
+      verse_start: 4,
+      verse_end: 5,
+      main_start: 5,
+      main_end: 5,
+    });
+    expect((await sync(reader, [card])).verses).toEqual([card]);
+    const {
+      main_start: _s,
+      main_end: _e,
+      ...older
+    } = {
+      ...card,
+      step: 1,
+      updated_at: later(card.updated_at),
+    };
+    const answer = await sync(reader, [older as MemorizeVerse]);
+    expect(answer.rejected).toEqual([]);
+    expect(answer.verses).toEqual([{ ...older, main_start: 5, main_end: 5 }]);
+  });
+
+  it("refuses first verses that are not a passage", async () => {
+    const reader = await freshUser();
+    const half = verse({ main_start: 3, main_end: null });
+    const backwards = verse({
+      verse_start: 6,
+      verse_end: 6,
+      main_start: 6,
+      main_end: 5,
+    });
+    const tooLong = verse({ main_start: 1, main_end: 4 });
+    const pastTheEnd = verse({ main_start: 199, main_end: 199 });
+    const answer = await sync(reader, [half, backwards, tooLong, pastTheEnd]);
+    expect(answer.rejected).toEqual([
+      { id: half.id, reason: "main_start and main_end go together" },
+      { id: backwards.id, reason: "main_end is before main_start" },
+      { id: tooLong.id, reason: "a passage is at most 3 verses" },
+      { id: pastTheEnd.id, reason: "no such verse" },
     ]);
   });
 

@@ -41,6 +41,17 @@ const Fields = {
     maximum: MAX_VERSE,
     description: "The last verse; a passage is at most 3 verses",
   }),
+  main_start: t.Optional(
+    t.Union([t.Integer({ minimum: 1, maximum: MAX_VERSE }), t.Null()], {
+      description:
+        "The first verse the card began with; verses outside main_start..main_end were added to it later. Null on cards saved before this was kept",
+    }),
+  ),
+  main_end: t.Optional(
+    t.Union([t.Integer({ minimum: 1, maximum: MAX_VERSE }), t.Null()], {
+      description: "The last verse the card began with",
+    }),
+  ),
   step: t.Integer({
     minimum: 0,
     maximum: 4,

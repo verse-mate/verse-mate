@@ -20,6 +20,14 @@ export default interface UserMemorizeVersesTable {
 
   verse_end: ColumnType<number, number, number>;
 
+  main_start: ColumnType<
+    number | null,
+    number | null | undefined,
+    number | null
+  >;
+
+  main_end: ColumnType<number | null, number | null | undefined, number | null>;
+
   step: ColumnType<number, number | undefined, number>;
 
   right_counts: ColumnType<unknown, unknown | undefined, unknown>;
