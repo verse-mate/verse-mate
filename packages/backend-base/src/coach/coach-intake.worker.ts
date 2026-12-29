@@ -86,6 +86,8 @@ export interface CoachIntakeRunResult {
   delivered: number;
   awaitingReview: number;
   scoringInBatch: number;
+  /** Settled without a report: nobody spoke in the recording (no class). */
+  noTranscript: number;
   pipelineFailed: number;
   /** Phase 4: recordings pruned past the per-leader bound. */
   pruned: number;
@@ -321,6 +323,7 @@ export async function runCoachIntakeTick(
     ).length,
     scoringInBatch: pipeline.filter((p) => p.outcome === "scoring-in-batch")
       .length,
+    noTranscript: pipeline.filter((p) => p.outcome === "no-transcript").length,
     pipelineFailed: pipeline.filter((p) =>
       ["scoring-failed", "delivery-blocked", "delivery-failed"].includes(
         p.outcome,
@@ -397,7 +400,7 @@ coachIntakeWorker.on("completed", (job) => {
       `floorSkipped=${r?.floorSkipped} ` +
       `retained=${r?.retained} held=${r?.held} failed=${r?.retrievalFailed} ` +
       `delivered=${r?.delivered} awaitingReview=${r?.awaitingReview} ` +
-      `scoringInBatch=${r?.scoringInBatch} ` +
+      `scoringInBatch=${r?.scoringInBatch} noTranscript=${r?.noTranscript} ` +
       `pipelineFailed=${r?.pipelineFailed} pruned=${r?.pruned}${shadow}`,
   );
 });

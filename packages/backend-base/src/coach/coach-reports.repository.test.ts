@@ -197,6 +197,44 @@ describe("CoachReportsRepository", () => {
     ).toEqual(["real"]);
   });
 
+  it("a report of a session nobody spoke in is in no list, count, trend, coach list or rollup, and still opens by id", async () => {
+    await repo.upsert(row("spoken", "c1", "2026-08-01"));
+    await repo.upsert({
+      ...row("empty-c1", "c1", "2026-08-15", { score: 0 }),
+      source_session_id: "ff_bot_repo_empty1",
+    });
+    await repo.upsert({
+      ...row("empty-c2", "c2", "2026-08-15", { score: 0 }),
+      source_session_id: "ff_bot_repo_empty2",
+    });
+    await session("ff_bot_repo_empty1", "c1", { state: "no_transcript" });
+    await session("ff_bot_repo_empty2", "c2", { state: "no_transcript" });
+    const roster = await repo.summaryByCoach();
+    expect(roster.get("c1")?.count).toBe(1);
+    expect(roster.get("c1")?.latest?.id).toBe("spoken");
+    expect(roster.has("c2")).toBe(false);
+    for (const includeHeld of [false, true]) {
+      expect(
+        (await repo.listSummaries("c1", { includeHeld })).map((r) => r.id),
+      ).toEqual(["spoken"]);
+      expect(await repo.countForCoach("c1", { includeHeld })).toBe(1);
+      expect(
+        (await repo.listSessionDates("c1", { includeHeld })).map((r) => r.id),
+      ).toEqual(["spoken"]);
+      expect(
+        (await repo.listFullReports("c1", { includeHeld })).map((r) => r.id),
+      ).toEqual(["spoken"]);
+    }
+    expect((await repo.listMetrics("c1")).map((m) => m.id)).toEqual(["spoken"]);
+    expect(await repo.listCoachIds()).not.toContain("c2");
+    expect(
+      (await repo.listAllMetrics())
+        .filter((m) => TEST_COACHES.includes(m.coachId))
+        .map((m) => m.id),
+    ).toEqual(["spoken"]);
+    expect((await repo.getDetail("c1", "empty-c1"))?.id).toBe("empty-c1");
+  });
+
   it("a live notetaker copy's report is counted and a fallback copy's is not", async () => {
     await repo.upsert({
       ...row("live-c1", "c1", "2026-08-15"),

@@ -5,7 +5,7 @@ import { ObjectStorageService } from "../shared/storage/storage.service";
 import { swapCopyOfRecord } from "./coach-class-meeting";
 import { coachPipelineLive } from "./coach-cutover";
 import { calendarDate } from "./coach-reminder.service";
-import { shownToAnyone } from "./coach-session-state";
+import { NO_TRANSCRIPT, shownToAnyone } from "./coach-session-state";
 import { notetakerLiveOn } from "./notetaker-settings";
 import type { CoachReportsWriter } from "./repository/coach-reports.repository";
 
@@ -95,6 +95,9 @@ export interface UploadParts {
 
 export const DISMISSED_DUPLICATE =
   "an admin found it repeats a session that was already recorded";
+
+export const NOBODY_HEARD =
+  "nobody could be heard in the recording, so there is nothing to coach";
 
 export function uploadSessionId(uploadId: string): string {
   return `upload:${uploadId}`;
@@ -709,6 +712,7 @@ function uploadStatus(r: {
   if (r.uploadState === "failed") return ["failed", r.failure];
   if (r.sessionState === "duplicate")
     return r.dismissedAt ? ["failed", DISMISSED_DUPLICATE] : ["held", null];
+  if (r.sessionState === NO_TRANSCRIPT) return ["failed", NOBODY_HEARD];
   if (r.sessionCoach === null && r.leaderCue === "none")
     return ["waiting-for-admin", null];
   if (r.sessionCoach !== null && r.sessionCoach !== r.coachId)
