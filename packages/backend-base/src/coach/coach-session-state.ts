@@ -16,9 +16,35 @@ export const SESSION_STATES = [
   "received",
   "upload_failed",
   "duplicate",
+  "no_transcript",
 ] as const;
 
 export type SessionState = (typeof SESSION_STATES)[number];
+
+/**
+ * A session whose recording has no transcript: nobody spoke in it. It is the
+ * empty Zoom room the notetaker records when a class does not meet, so it is
+ * not a class. The pipeline settles it here instead of scoring it, and it stays
+ * here: nothing retries, releases, lists or counts it. A report an earlier
+ * pipeline made from such a recording is kept (an admin can still open it by
+ * id) but out of every list and aggregate (see CLASS_RECORDED).
+ */
+export const NO_TRANSCRIPT = "no_transcript" satisfies SessionState;
+
+/** Whether a transcript has nothing anybody said in it. */
+export function noSpeech(transcript: ReadonlyArray<{ text: string }>): boolean {
+  return transcript.every((line) => line.text.trim() === "");
+}
+
+/**
+ * A report whose session was a class: not one the pipeline found with no
+ * transcript. For queries on `coach_reports`.
+ */
+export const CLASS_RECORDED = sql<boolean>`NOT EXISTS (
+  SELECT 1 FROM coach_intake_sessions nt
+  WHERE nt.source_session_id = coach_reports.source_session_id
+    AND nt.state = ${NO_TRANSCRIPT}
+)`;
 
 export const HOLD_KINDS = [
   "review",
@@ -227,6 +253,8 @@ export const COLD_RECALL_FEEDBACK = sql<unknown>`(
 export const stuck = (eb: Sessions) =>
   eb.and([
     notShadow(eb),
+    // Settled, not stuck: there was no class to report on
+    eb("state", "!=", NO_TRANSCRIPT),
     eb.or([
       headCopy(eb),
       eb("state", "in", ["retrieval_failed", "scoring_failed"]),

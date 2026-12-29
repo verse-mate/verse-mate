@@ -179,6 +179,18 @@ export default interface CoachIntakeSessionsTable {
     Date | string | null | undefined,
     Date | string | null
   >;
+
+  transcript_checked_at: ColumnType<
+    Date | null,
+    Date | string | null | undefined,
+    Date | string | null
+  >;
+
+  no_transcript_from: ColumnType<
+    string | null,
+    string | null | undefined,
+    string | null
+  >;
 }
 
 export type CoachIntakeSessions = Selectable<CoachIntakeSessionsTable>;

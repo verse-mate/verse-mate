@@ -3,6 +3,7 @@ import { sql } from "kysely";
 import type Database from "../../../../database/src/models/Database";
 
 import type { db } from "../../shared/shared.plugin";
+import { NO_TRANSCRIPT } from "../coach-session-state";
 import type { CoachReportRow } from "../coach-store.transform";
 
 /** A report's list-view row: the summary jsonb plus its identity. */
@@ -72,16 +73,18 @@ function clampInt(
 }
 
 /**
- * A shadow session's report, and the report of a copy that is not its class
- * meeting's copy of record, stay out of every list and count here. A shadow is
- * read through its own comparison, and listed with the leader's each class it
- * recorded would appear twice; a superseded or fallback copy's report is kept
- * unsent. A report by id is still readable.
+ * A shadow session's report, the report of a copy that is not its class
+ * meeting's copy of record, and the report of a session with no transcript stay
+ * out of every list and count here. A shadow is read through its own
+ * comparison, and listed with the leader's each class it recorded would appear
+ * twice; a superseded or fallback copy's report is kept unsent; a session
+ * nobody spoke in was no class (see NO_TRANSCRIPT). A report by id is still
+ * readable.
  */
 const NOT_COUNTED = sql<boolean>`NOT EXISTS (
   SELECT 1 FROM coach_intake_sessions s
   WHERE s.source_session_id = coach_reports.source_session_id
-    AND (s.shadow OR s.fallback_of IS NOT NULL)
+    AND (s.shadow OR s.fallback_of IS NOT NULL OR s.state = ${NO_TRANSCRIPT})
 )`;
 
 /** Select `session_date` as a yyyy-mm-dd string, never as a Date. */

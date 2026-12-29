@@ -213,6 +213,21 @@ describe("which copy of a class meeting goes ahead", () => {
     expect((await row(ff("1"))).state).toBe("observed");
   });
 
+  it("when nobody spoke in the copy going ahead, the other copy of the meeting goes ahead", async () => {
+    await copy(nt("1"));
+    await copy(ff("1"));
+    await settle();
+    expect(await headOf(ff("1"), nt("1"))).toEqual([nt("1")]);
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ state: "no_transcript", no_transcript_from: "retained" })
+      .where("source_session_id", "=", nt("1"))
+      .execute();
+    await settle();
+    expect(await headOf(ff("1"))).toEqual([ff("1")]);
+    expect((await row(nt("1"))).state).toBe("no_transcript");
+  });
+
   it("when both copies have failed neither is held as the other's fallback", async () => {
     await copy(nt("1"));
     await copy(ff("1"));

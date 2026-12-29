@@ -31,6 +31,9 @@ import {
   authenticityBaseline,
 } from "./coach-scoring.service";
 import {
+  CLASS_RECORDED,
+  NO_TRANSCRIPT,
+  noSpeech,
   notShadow,
   redeliverable,
   scorable,
@@ -73,7 +76,8 @@ export type PipelineOutcome =
   | "delivery-blocked"
   | "delivery-failed"
   | "attribution-changed"
-  | "attribution-unresolved";
+  | "attribution-unresolved"
+  | "no-transcript";
 
 export interface PipelineResult {
   sourceSessionId: string;
@@ -108,6 +112,19 @@ const DISPLACED_HOLD =
   "another copy of this class meeting is the report: this one is kept for admins and never sent";
 
 const NO_MAILER_HOLD = "held until delivered: no mailer is configured";
+
+/** Why a session ends in `no_transcript` (see coach-session-state). */
+export const NO_TRANSCRIPT_REASON =
+  "no class recorded: nobody spoke in the recording, so there is nothing to coach";
+
+/**
+ * How many sessions reported on before the empty-transcript check one run
+ * reads the transcript of (see settleEarlierEmptyRecordings).
+ */
+export const EARLIER_RECORDINGS_PER_RUN = 20;
+
+/** nameLeader's answer for a rotating class's recording nobody spoke in. */
+const NOBODY_SPOKE = Symbol("nobody spoke");
 
 const NOT_A_PARALLEL_RUN_COPY = sql<boolean>`NOT EXISTS (
   SELECT 1 FROM coach_intake_sessions s
@@ -236,6 +253,81 @@ export class CoachPipelineService {
       }
       out.push(result);
     }
+    if (!shadowOnly) out.push(...(await this.settleEarlierEmptyRecordings()));
+    return out;
+  }
+
+  /**
+   * Sessions reported on before the pipeline checked for an empty transcript:
+   * read each one's stored transcript once, and settle the ones nobody spoke
+   * in like a session found so today. Their reports are kept, out of every list
+   * and count (CLASS_RECORDED). A few per run, newest first; a transcript that
+   * is gone or unreadable leaves its session as it is.
+   */
+  private async settleEarlierEmptyRecordings(): Promise<PipelineResult[]> {
+    const conn = this.db.getOrCreateConnection();
+    const due = await conn
+      .selectFrom("coach_intake_sessions")
+      .select("source_session_id")
+      .where("report_id", "is not", null)
+      .where("transcript_checked_at", "is", null)
+      .where("state", "!=", NO_TRANSCRIPT)
+      .orderBy("session_date", "desc")
+      .orderBy("source_session_id")
+      .limit(EARLIER_RECORDINGS_PER_RUN)
+      .execute();
+    const out: PipelineResult[] = [];
+    for (const { source_session_id: id } of due) {
+      let stored: string | null;
+      try {
+        stored = await this.storage.getGlobalObjectText(
+          CoachArchiveService.transcriptKey(id),
+        );
+      } catch (error) {
+        console.error(
+          `[COACH-PIPELINE] ${id}: the stored transcript could not be read:`,
+          error,
+        );
+        continue;
+      }
+      let sentences: Array<{ text?: unknown }> | null = null;
+      try {
+        const parsed = stored
+          ? (JSON.parse(stored) as { sentences?: unknown })
+          : null;
+        sentences = Array.isArray(parsed?.sentences) ? parsed.sentences : null;
+      } catch {
+        sentences = null;
+      }
+      const nobodySpoke =
+        sentences !== null &&
+        noSpeech(sentences.map((s) => ({ text: String(s?.text ?? "") })));
+      const updated = await conn
+        .updateTable("coach_intake_sessions")
+        .set(
+          nobodySpoke
+            ? {
+                state: NO_TRANSCRIPT,
+                no_transcript_from: sql<string>`state`,
+                transcript_checked_at: sql`NOW()`,
+                updated_at: sql`NOW()`,
+              }
+            : { transcript_checked_at: sql`NOW()` },
+        )
+        .where("source_session_id", "=", id)
+        .where("transcript_checked_at", "is", null)
+        // A send in flight finishes first; the next run reads it again
+        .$if(nobodySpoke, (q) => q.where("state", "!=", "delivering"))
+        .executeTakeFirst();
+      if (nobodySpoke && Number(updated.numUpdatedRows ?? 0) > 0) {
+        console.log(`[COACH-PIPELINE] ${id}: ${NO_TRANSCRIPT_REASON}`);
+        out.push({
+          sourceSessionId: id,
+          outcome: "no-transcript",
+          detail: NO_TRANSCRIPT_REASON,
+        });
+      }
+    }
     return out;
   }
 
@@ -306,6 +398,7 @@ export class CoachPipelineService {
       .where("coach_reports.source_session_id", "!=", sourceSessionId)
       .where("coach_reports.held", "=", false)
       .where(NOT_A_PARALLEL_RUN_COPY)
+      .where(CLASS_RECORDED)
       .orderBy("coach_reports.session_date", "desc")
       .orderBy("coach_reports.updated_at", "desc")
       .execute();
@@ -355,6 +448,7 @@ export class CoachPipelineService {
       .where("source_session_id", "!=", sourceSessionId)
       .where("held", "=", false)
       .where(NOT_A_PARALLEL_RUN_COPY)
+      .where(CLASS_RECORDED)
       .orderBy("session_date", "desc")
       .orderBy("updated_at", "desc")
       .limit(HISTORY_SESSIONS)
@@ -383,6 +477,36 @@ export class CoachPipelineService {
       scoringVersionLiteral(version),
     )} AS delivered`.execute(this.db.getOrCreateConnection());
     return rows[0]?.delivered === true;
+  }
+
+  /**
+   * Settle a session whose recording nobody spoke in: `no_transcript`, the state
+   * it had kept beside it, any scoring batch it was in let go. Only from
+   * `retained`, the one state the run picks sessions in.
+   */
+  private async settleNoTranscript(
+    sourceSessionId: string,
+  ): Promise<PipelineResult> {
+    await this.db
+      .getOrCreateConnection()
+      .updateTable("coach_intake_sessions")
+      .set({
+        state: NO_TRANSCRIPT,
+        no_transcript_from: sql<string>`state`,
+        transcript_checked_at: sql`NOW()`,
+        scoring_batch_id: null,
+        scoring_batch_sent_at: null,
+        updated_at: sql`NOW()`,
+      })
+      .where("source_session_id", "=", sourceSessionId)
+      .where("state", "=", "retained")
+      .execute();
+    console.log(`[COACH-PIPELINE] ${sourceSessionId}: ${NO_TRANSCRIPT_REASON}`);
+    return {
+      sourceSessionId,
+      outcome: "no-transcript",
+      detail: NO_TRANSCRIPT_REASON,
+    };
   }
 
   private async queueForRedelivery(sourceSessionId: string): Promise<void> {
@@ -475,7 +599,7 @@ export class CoachPipelineService {
     source_session_id: string;
     source: string;
     rotating_class_id: number | null;
-  }): Promise<string | null> {
+  }): Promise<string | typeof NOBODY_SPOKE | null> {
     const conn = this.db.getOrCreateConnection();
     const leaders = await conn
       .selectFrom("coach_rotating_class_leaders")
@@ -490,8 +614,11 @@ export class CoachPipelineService {
       .execute();
     const detail = await this.detailFor(session, null);
     if (!detail) throw new Error("the transcript could not be read");
+    const transcript = timedLinesFrom(detail.sentences);
+    // Nobody to name in a room nobody spoke in
+    if (noSpeech(transcript)) return NOBODY_SPOKE;
     const named = await this.scoring.nameRotatingLeader({
-      transcript: timedLinesFrom(detail.sentences),
+      transcript,
       leaders: leaders.map((l) => ({
         slug: l.slug as string,
         name: l.name,
@@ -562,7 +689,10 @@ export class CoachPipelineService {
     mayPublishBatch: () => boolean,
   ): Promise<PipelineResult> {
     const conn = this.db.getOrCreateConnection();
-    const coachId = session.coach_id ?? (await this.nameLeader(session));
+    const named = session.coach_id ?? (await this.nameLeader(session));
+    if (named === NOBODY_SPOKE)
+      return this.settleNoTranscript(session.source_session_id);
+    const coachId = named;
     if (!coachId)
       return {
         sourceSessionId: session.source_session_id,
@@ -626,8 +756,13 @@ export class CoachPipelineService {
       };
     }
 
-    const lastAttempt = session.retry_count + 1 >= PIPELINE_ATTEMPT_LIMIT;
     const transcript = timedLinesFrom(detail.sentences);
+    // The empty Zoom room of a class that did not meet: no class, so no
+    // report. Before scoring, so nothing is spent on it either.
+    if (noSpeech(transcript))
+      return this.settleNoTranscript(session.source_session_id);
+
+    const lastAttempt = session.retry_count + 1 >= PIPELINE_ATTEMPT_LIMIT;
     const authenticity = await this.authenticityBaselineFor(
       coachId,
       session.date,
@@ -770,7 +905,11 @@ export class CoachPipelineService {
         );
         await trx
           .updateTable("coach_intake_sessions")
-          .set({ scoring_batch_id: null, scoring_batch_sent_at: null })
+          .set({
+            scoring_batch_id: null,
+            scoring_batch_sent_at: null,
+            transcript_checked_at: sql`NOW()`,
+          })
           .where("source_session_id", "=", session.source_session_id)
           .execute();
         await this.scoring.persistDimensions(

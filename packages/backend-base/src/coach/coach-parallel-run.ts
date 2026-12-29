@@ -1,6 +1,7 @@
 import { type QueryExecutorProvider, sql } from "kysely";
 
 import type { db } from "../shared/shared.plugin";
+import { NO_TRANSCRIPT } from "./coach-session-state";
 import { DIMENSIONS, composeBaseScore, composeComposite } from "./rubric";
 
 export const FLAG_COMPOSITE_DIFFERENCE = 5;
@@ -151,6 +152,8 @@ export async function parallelRunComparison(
     .where("coach_intake_sessions.shadow", "=", false)
     .where("coach_intake_sessions.fallback_of", "is", null)
     .where("coach_intake_sessions.coach_id", "is not", null)
+    // No class was recorded: nothing to compare with the host's report
+    .where("coach_intake_sessions.state", "!=", NO_TRANSCRIPT)
     .orderBy("coach_intake_sessions.session_date")
     .orderBy("coach_intake_sessions.source_session_id")
     .execute();

@@ -9,6 +9,7 @@ import { MemoryStorage } from "./coach-upload.fixture";
 import {
   CoachUploadService,
   DISMISSED_DUPLICATE,
+  NOBODY_HEARD,
   UPLOAD_MAX_BYTES,
   UPLOAD_PART_BYTES,
   botClassKey,
@@ -700,6 +701,19 @@ describe("A Leader Can Upload A Session Video (task 4.13)", () => {
       .where("source_session_id", "=", sid)
       .execute();
     expect(await status()).toMatchObject({ status: "ready", reportId: "up-r" });
+  });
+
+  it("an upload nobody could be heard in ends as failed with the reason, never processing for ever", async () => {
+    const id = await uploadComplete();
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ state: "no_transcript", no_transcript_from: "retained" })
+      .where("source_session_id", "=", uploadSessionId(id))
+      .execute();
+    expect((await uploads.list(LEADER))[0]).toMatchObject({
+      status: "failed",
+      reason: NOBODY_HEARD,
+    });
   });
 
   it("a recording-bot session's class is the registered class whose meeting link it recorded, else the leader's only class or own group", async () => {

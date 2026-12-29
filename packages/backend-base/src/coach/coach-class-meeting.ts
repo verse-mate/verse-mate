@@ -2,7 +2,11 @@ import type Database from "database/src/models/Database";
 import { type Selectable, sql } from "kysely";
 
 import type { db } from "../shared/shared.plugin";
-import { NOTETAKER_SOURCE, shownToAnyone } from "./coach-session-state";
+import {
+  NOTETAKER_SOURCE,
+  NO_TRANSCRIPT,
+  shownToAnyone,
+} from "./coach-session-state";
 
 /**
  * One report per class meeting across the two recorders (change:
@@ -19,7 +23,9 @@ import { NOTETAKER_SOURCE, shownToAnyone } from "./coach-session-state";
 
 export const PARTIAL_COPY_RATIO = 0.9;
 
-const FAILED_STATES = ["retrieval_failed", "scoring_failed"];
+// A copy nobody spoke in ends without a report too, and another copy of the
+// meeting (one that did record the class) goes ahead of it
+const FAILED_STATES = ["retrieval_failed", "scoring_failed", NO_TRANSCRIPT];
 const UNTOUCHABLE_STATES = ["delivered", "delivering"];
 const LOOKBACK_DAYS = 120;
 
