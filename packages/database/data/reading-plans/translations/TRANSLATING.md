@@ -56,6 +56,11 @@ compares every phrase without a download.
   fit and never quote another version, from memory or otherwise.
 - The point must survive. If the paragraph turns on a word that Bible does not use, turn it on
   what the verse does say in your language, without claiming more than the verse.
+- **That Bible is for quotes, not the judge of what a passage says.** Readers open the day in
+  their own Bible. Where it tells a detail differently from the English text (a "weaned child" that
+  becomes a child at the breast, a voice from the throne or from heaven), do not follow it alone into
+  the new detail. Keep the English detail when other Bibles in your language have it, or say
+  what holds in both ("como un niño con su madre").
 - Do not lift another version's well-known wording into your own words.
 - Quotation marks are straight double ones (`"`), only around Scripture. No other kind, and
   none for emphasis or for a title.
