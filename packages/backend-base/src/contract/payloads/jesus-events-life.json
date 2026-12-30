@@ -198,7 +198,7 @@
         "subtitle": "John 1–4",
         "description": "First disciples, first sign, first cleansing of the temple, and two conversations that define the gospel — with a ruler by night and a woman at noon.",
         "sort_order": 4,
-        "event_count": 10,
+        "event_count": 8,
         "events": [
           {
             "slug": "what-are-you-seeking",
@@ -442,52 +442,12 @@
             ]
           },
           {
-            "slug": "you-must-be-born-again",
-            "title": "You must be born again",
-            "summary": "To a Pharisee who came at night, He says the kingdom is not entered by improvement but by birth.",
-            "period_slug": "early-ministry",
-            "period_name": "Early Ministry",
-            "sequence": 6,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["John"],
-            "passages": [
-              {
-                "book_id": 43,
-                "book_name": "John",
-                "chapter": 3,
-                "verse_start": 1,
-                "verse_end": 21,
-                "is_primary": true,
-                "display": "John 3:1-21"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "TEACHING": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "kingdom",
-                "name": "Kingdom"
-              },
-              {
-                "slug": "salvation",
-                "name": "Salvation"
-              }
-            ]
-          },
-          {
             "slug": "the-samaritan-woman",
             "title": "The woman at the well",
             "summary": "Wrong nation, wrong gender, wrong hour, wrong history — and the longest recorded conversation He has with anyone.",
             "period_slug": "early-ministry",
             "period_name": "Early Ministry",
-            "sequence": 7,
+            "sequence": 6,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -522,48 +482,12 @@
             ]
           },
           {
-            "slug": "living-water",
-            "title": "Living water",
-            "summary": "At a well at noon, to a woman with five husbands, He offers water that ends thirst permanently.",
-            "period_slug": "early-ministry",
-            "period_name": "Early Ministry",
-            "sequence": 8,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["John"],
-            "passages": [
-              {
-                "book_id": 43,
-                "book_name": "John",
-                "chapter": 4,
-                "verse_start": 1,
-                "verse_end": 26,
-                "is_primary": true,
-                "display": "John 4:1-26"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "TEACHING": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "salvation",
-                "name": "Salvation"
-              }
-            ]
-          },
-          {
             "slug": "i-who-speak-to-you-am-he",
             "title": "I who speak to you am He",
             "summary": "The first person He tells plainly that He is the Messiah is a Samaritan woman at a well.",
             "period_slug": "early-ministry",
             "period_name": "Early Ministry",
-            "sequence": 9,
+            "sequence": 7,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -599,7 +523,7 @@
             "summary": "A royal official begs Him to come to Capernaum. Jesus heals from a day's journey away, and the father believes before he sees.",
             "period_slug": "early-ministry",
             "period_name": "Early Ministry",
-            "sequence": 10,
+            "sequence": 8,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -637,7 +561,7 @@
         "subtitle": "Matthew 4–15 · Mark 1–7 · Luke 4–9",
         "description": "The crowds swell. He preaches the Kingdom on a hillside, heals whoever comes, calms a sea, and feeds thousands from a boy's lunch.",
         "sort_order": 5,
-        "event_count": 83,
+        "event_count": 78,
         "events": [
           {
             "slug": "event-nazareth-rejection",
@@ -1293,48 +1217,12 @@
             ]
           },
           {
-            "slug": "do-you-want-to-be-healed",
-            "title": "Do you want to be healed?",
-            "summary": "Asked of a man who had been lying by the pool for thirty-eight years.",
-            "period_slug": "galilean-ministry",
-            "period_name": "The Galilean Ministry",
-            "sequence": 18,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["John"],
-            "passages": [
-              {
-                "book_id": 43,
-                "book_name": "John",
-                "chapter": 5,
-                "verse_start": 1,
-                "verse_end": 9,
-                "is_primary": true,
-                "display": "John 5:1-9"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "QUESTION": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "faith",
-                "name": "Faith"
-              }
-            ]
-          },
-          {
             "slug": "event-lord-of-sabbath",
             "title": "The Son of Man is Lord of the Sabbath",
             "summary": "Challenged over His disciples picking grain, He claims authority over the day itself.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 19,
+            "sequence": 18,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -1393,7 +1281,7 @@
             "summary": "Greater than the temple, greater than Jonah, greater than Solomon — three claims in one confrontation.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 21,
+            "sequence": 20,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -1429,7 +1317,7 @@
             "summary": "They watch to see if He will heal on the Sabbath. He does it in the middle of the synagogue, grieved at their hard hearts.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 22,
+            "sequence": 21,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark", "Luke", "Luke", "Luke"],
@@ -1506,7 +1394,7 @@
             "summary": "He opens the Sermon on the Mount by congratulating exactly the people nobody congratulates.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 24,
+            "sequence": 23,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke"],
@@ -1555,7 +1443,7 @@
             "summary": "He positions Himself not against the Scriptures but as their destination.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 25,
+            "sequence": 24,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -1595,7 +1483,7 @@
             "summary": "Two images for the same point: His followers are for the world, not withdrawn from it.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 26,
+            "sequence": 25,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -1626,48 +1514,12 @@
             ]
           },
           {
-            "slug": "let-your-light-shine",
-            "title": "Let your light shine before others",
-            "summary": "Visibility with a redirected credit line — so they see your works and glorify your Father.",
-            "period_slug": "galilean-ministry",
-            "period_name": "The Galilean Ministry",
-            "sequence": 27,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["Matthew"],
-            "passages": [
-              {
-                "book_id": 40,
-                "book_name": "Matthew",
-                "chapter": 5,
-                "verse_start": 13,
-                "verse_end": 16,
-                "is_primary": true,
-                "display": "Matthew 5:13-16"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "COMMAND": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "discipleship",
-                "name": "Discipleship"
-              }
-            ]
-          },
-          {
             "slug": "teaching-on-anger",
             "title": "On anger and reconciliation",
             "summary": "He traces murder back to contempt, and tells you to leave your gift at the altar and go make it right.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 28,
+            "sequence": 26,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -1707,7 +1559,7 @@
             "summary": "The commandment reaches past the act to the look, and the remedy He prescribes is drastic.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 29,
+            "sequence": 27,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -1747,7 +1599,7 @@
             "summary": "Do not swear at all. Let your yes be yes — integrity that needs no escalation.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 30,
+            "sequence": 28,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -1783,7 +1635,7 @@
             "summary": "The other cheek, the second mile, the cloak as well — refusing to let an aggressor set the terms.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 31,
+            "sequence": 29,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke"],
@@ -1823,61 +1675,12 @@
             ]
           },
           {
-            "slug": "give-to-the-one-who-asks",
-            "title": "Give to the one who asks of you",
-            "summary": "No means test, no assessment of deserving — an instruction that assumes you will sometimes be taken advantage of.",
-            "period_slug": "galilean-ministry",
-            "period_name": "The Galilean Ministry",
-            "sequence": 32,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["Matthew", "Luke"],
-            "passages": [
-              {
-                "book_id": 40,
-                "book_name": "Matthew",
-                "chapter": 5,
-                "verse_start": 38,
-                "verse_end": 42,
-                "is_primary": true,
-                "display": "Matthew 5:38-42"
-              },
-              {
-                "book_id": 42,
-                "book_name": "Luke",
-                "chapter": 6,
-                "verse_start": 30,
-                "verse_end": 35,
-                "is_primary": false,
-                "display": "Luke 6:30-35"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "COMMAND": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "money",
-                "name": "Money"
-              },
-              {
-                "slug": "love",
-                "name": "Love"
-              }
-            ]
-          },
-          {
             "slug": "event-love-your-enemies",
             "title": "Love your enemies",
             "summary": "The command that has no natural constituency — and the one He grounds in the character of the Father.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 33,
+            "sequence": 30,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke"],
@@ -1926,7 +1729,7 @@
             "summary": "Give so quietly that your left hand does not know. The audience you play to is the reward you get.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 34,
+            "sequence": 31,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -1966,7 +1769,7 @@
             "summary": "The prayer He gave when asked how to pray — short, corporate, and addressed to a Father.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 35,
+            "sequence": 32,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Luke"],
@@ -2012,7 +1815,7 @@
             "summary": "Wash your face and comb your hair. The point is not to be seen doing it.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 37,
+            "sequence": 34,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -2048,7 +1851,7 @@
             "summary": "Where your treasure is, your heart follows — and no one can serve God and money.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 38,
+            "sequence": 35,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke", "Luke"],
@@ -2106,7 +1909,7 @@
             "summary": "Part of a sustained argument that worry is not only painful but useless.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 39,
+            "sequence": 36,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Luke"],
@@ -2160,7 +1963,7 @@
             "summary": "The question is not whether the speck is there. It is what is in your own eye while you look.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 42,
+            "sequence": 39,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Luke"],
@@ -2210,7 +2013,7 @@
             "summary": "Three imperatives in the present tense: keep asking, keep seeking, keep knocking.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 44,
+            "sequence": 41,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke"],
@@ -2259,7 +2062,7 @@
             "summary": "Stated positively rather than as a prohibition — and called the sum of the Law and the Prophets.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 45,
+            "sequence": 42,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke"],
@@ -2304,7 +2107,7 @@
             "summary": "Two gates, two roads, two destinations — and the popular one is not the one He recommends.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 46,
+            "sequence": 43,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke"],
@@ -2353,7 +2156,7 @@
             "summary": "False prophets are identified not by their claims but by what grows on them over time.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 47,
+            "sequence": 44,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke"],
@@ -2402,7 +2205,7 @@
             "summary": "Two houses, one storm. The difference was invisible until the rain came — and it was the foundation.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 48,
+            "sequence": 45,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke"],
@@ -2451,7 +2254,7 @@
             "summary": "A Roman officer says a word from a distance will do. Jesus marvels — He has not found such faith in Israel.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 49,
+            "sequence": 46,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke"],
@@ -2496,7 +2299,7 @@
             "summary": "He meets a funeral procession, has compassion on the mother, stops the bier and gives her son back to her.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 50,
+            "sequence": 47,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -2531,48 +2334,12 @@
             ]
           },
           {
-            "slug": "the-widow-of-nain",
-            "title": "\"Do not weep\"",
-            "summary": "He interrupts a funeral for a woman who has now lost both husband and only son, because He saw her.",
-            "period_slug": "galilean-ministry",
-            "period_name": "The Galilean Ministry",
-            "sequence": 51,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["Luke"],
-            "passages": [
-              {
-                "book_id": 42,
-                "book_name": "Luke",
-                "chapter": 7,
-                "verse_start": 11,
-                "verse_end": 17,
-                "is_primary": true,
-                "display": "Luke 7:11-17"
-              }
-            ],
-            "facet_counts": {
-              "words": 0,
-              "actions": 1,
-              "by_type": {
-                "COMPASSION": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "love",
-                "name": "Love"
-              }
-            ]
-          },
-          {
             "slug": "come-to-me-all-who-labour",
             "title": "Come to me, all who labour",
             "summary": "An invitation offering not the removal of a yoke but the exchange of one for an easier one.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 52,
+            "sequence": 48,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -2612,7 +2379,7 @@
             "summary": "He names the towns that saw the most and repented least, and compares them unfavourably to Sodom.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 53,
+            "sequence": 49,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke"],
@@ -2661,7 +2428,7 @@
             "summary": "At a Pharisee's dinner, an uninvited woman with a bad reputation and an alabaster flask.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 54,
+            "sequence": 50,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -2701,7 +2468,7 @@
             "summary": "Two debts cancelled, one ten times the other. \"Which of them will love him more?\"",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 55,
+            "sequence": 51,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -2741,7 +2508,7 @@
             "summary": "Accused of casting out demons by the prince of demons, He points out that a divided kingdom cannot stand.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 56,
+            "sequence": 52,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -2804,7 +2571,7 @@
             "summary": "They want proof. He sighs deeply and says no sign will be given except the sign of Jonah.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 58,
+            "sequence": 54,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Matthew", "Mark"],
@@ -2862,7 +2629,7 @@
             "summary": "Told His family is outside asking for Him, He redraws the family line around obedience.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 59,
+            "sequence": 55,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -2920,7 +2687,7 @@
             "summary": "One seed, four soils. The difference is never the seed — it is the ground it lands on.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 60,
+            "sequence": 56,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -2978,7 +2745,7 @@
             "summary": "Nobody lights a lamp to hide it. Nothing is concealed that will not be brought into the open.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 61,
+            "sequence": 57,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -3032,7 +2799,7 @@
             "summary": "The farmer sleeps and rises; the seed sprouts and grows, he knows not how. Growth is not his doing.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 62,
+            "sequence": 58,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Mark"],
@@ -3072,7 +2839,7 @@
             "summary": "An enemy sows weeds in the night. The servants want to pull them; the owner says wait for the harvest.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 63,
+            "sequence": 59,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -3112,7 +2879,7 @@
             "summary": "The smallest of seeds becomes a tree the birds nest in. The Kingdom starts smaller than anyone expects.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 64,
+            "sequence": 60,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -3166,7 +2933,7 @@
             "summary": "A little yeast hidden in three measures of flour works through all of it — invisibly, and completely.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 65,
+            "sequence": 61,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke"],
@@ -3211,7 +2978,7 @@
             "summary": "A man finds treasure in a field and sells everything he has for it — joyfully.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 66,
+            "sequence": 62,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -3251,7 +3018,7 @@
             "summary": "A merchant who knows pearls finds one worth more than all the rest, and liquidates his life to own it.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 67,
+            "sequence": 63,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -3291,7 +3058,7 @@
             "summary": "A dragnet gathers fish of every kind. The sorting happens on the shore, not in the water.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 68,
+            "sequence": 64,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -3331,7 +3098,7 @@
             "summary": "Asleep in the stern through a squall. He rebukes the wind, then asks them why they were afraid.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 69,
+            "sequence": 65,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -3386,7 +3153,7 @@
             "summary": "Not \"do you have faith\" but where it went when the water started coming in.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 71,
+            "sequence": 67,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -3422,7 +3189,7 @@
             "summary": "A man no chain could hold is left clothed and in his right mind. The town asks Jesus to leave.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 72,
+            "sequence": 68,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -3489,7 +3256,7 @@
             "summary": "Twelve years of bleeding, and no doctor could help. She touches the fringe of His cloak in a crowd and He stops everything to find her.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 74,
+            "sequence": 70,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -3549,7 +3316,7 @@
             "summary": "A synagogue ruler's daughter dies while Jesus is delayed. He tells him only to believe, then takes her hand: \"Little girl, arise.\"",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 77,
+            "sequence": 73,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -3612,7 +3379,7 @@
             "summary": "\"Do you believe that I am able to do this?\" He touches their eyes according to their faith.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 79,
+            "sequence": 75,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -3643,48 +3410,12 @@
             ]
           },
           {
-            "slug": "do-you-believe-that-i-am-able",
-            "title": "Do you believe that I am able to do this?",
-            "summary": "Asked of two blind men before He touches their eyes — the healing follows the answer.",
-            "period_slug": "galilean-ministry",
-            "period_name": "The Galilean Ministry",
-            "sequence": 80,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["Matthew"],
-            "passages": [
-              {
-                "book_id": 40,
-                "book_name": "Matthew",
-                "chapter": 9,
-                "verse_start": 27,
-                "verse_end": 31,
-                "is_primary": true,
-                "display": "Matthew 9:27-31"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "QUESTION": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "faith",
-                "name": "Faith"
-              }
-            ]
-          },
-          {
             "slug": "healing-a-mute-demoniac",
             "title": "Healing a mute demoniac",
             "summary": "The crowds marvel; the Pharisees say He casts out demons by the prince of demons. The same act, two verdicts.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 81,
+            "sequence": 76,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -3724,7 +3455,7 @@
             "summary": "He sees them harassed and helpless, like sheep without a shepherd — and tells the disciples to pray for workers.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 82,
+            "sequence": 77,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark"],
@@ -3773,7 +3504,7 @@
             "summary": "He sends the Twelve out with His own authority and His own message — and tells them to go without provisions.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 83,
+            "sequence": 78,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -3831,7 +3562,7 @@
             "summary": "He promises the Twelve opposition, not success — courts, floggings, family betrayal — and the Spirit's words when they are on trial.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 84,
+            "sequence": 79,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -3871,7 +3602,7 @@
             "summary": "Fear moves from men to God, and in the same breath the God who numbers every hair on their heads.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 85,
+            "sequence": 80,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -3911,7 +3642,7 @@
             "summary": "Loyalty to Him will divide households, and whoever will not take up the cross is not worthy of Him.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 86,
+            "sequence": 81,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke"],
@@ -3960,7 +3691,7 @@
             "summary": "His messengers carry Him with them: to welcome them is to welcome Him and the Father who sent Him, down to a cup of cold water.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 87,
+            "sequence": 82,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -4000,7 +3731,7 @@
             "summary": "Five loaves, two fish, and twelve baskets left over — the only miracle all four gospels record.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 88,
+            "sequence": 83,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark", "Luke", "John"],
@@ -4067,7 +3798,7 @@
             "summary": "Before He multiplies anything He asks them to inventory what little they actually hold.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 89,
+            "sequence": 84,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Mark", "Mark"],
@@ -4112,7 +3843,7 @@
             "summary": "He comes to them in the fourth watch. Peter walks, then looks at the wind, then sinks — and is caught.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 90,
+            "sequence": 85,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark", "John"],
@@ -4166,7 +3897,7 @@
             "summary": "They run through the whole region carrying the sick on mats and beg only to touch the fringe of His cloak. Everyone who touches it is made well.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 91,
+            "sequence": 86,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark"],
@@ -4215,7 +3946,7 @@
             "summary": "The hardest sermon He preached, measured by results: many of His disciples turned back and no longer walked with Him.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 92,
+            "sequence": 87,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -4255,7 +3986,7 @@
             "summary": "Said the day after He fed five thousand, to a crowd that came back wanting more bread.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 93,
+            "sequence": 88,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -4295,7 +4026,7 @@
             "summary": "Challenged about unwashed hands, He accuses them of using tradition to nullify the commandment of God.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 94,
+            "sequence": 89,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark"],
@@ -4341,7 +4072,7 @@
             "summary": "A Gentile mother refuses to be turned away and answers Him from inside His own metaphor. He calls her faith great.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 96,
+            "sequence": 91,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark"],
@@ -4390,7 +4121,7 @@
             "summary": "He takes the man aside privately, sighs, and says \"Ephphatha\" — be opened.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 97,
+            "sequence": 92,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Mark"],
@@ -4426,7 +4157,7 @@
             "summary": "Three days without food in Gentile territory. \"I have compassion on the crowd\" — and He does it again.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 98,
+            "sequence": 93,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark"],
@@ -4475,7 +4206,7 @@
             "summary": "The only healing that comes in two stages — first men like trees walking, then everything clearly.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 99,
+            "sequence": 94,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Mark"],
@@ -4511,7 +4242,7 @@
             "summary": "Seven rapid-fire questions to disciples worried about bread, days after two mass feedings.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 100,
+            "sequence": 95,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Mark"],
@@ -4551,7 +4282,7 @@
             "summary": "A small amount of hypocrisy, He warns, does to a life what yeast does to dough.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 101,
+            "sequence": 96,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -5197,7 +4928,7 @@
         "subtitle": "Luke 9:51–19:27 · John 7–11",
         "description": "He sets His face toward Jerusalem. Most of the parables belong to this stretch, told to crowds who do not yet know where the road ends.",
         "sort_order": 7,
-        "event_count": 52,
+        "event_count": 47,
         "events": [
           {
             "slug": "teaching-on-forgiveness-and-prayer",
@@ -5329,48 +5060,12 @@
             ]
           },
           {
-            "slug": "which-proved-to-be-a-neighbour",
-            "title": "Which of these three proved to be a neighbour?",
-            "summary": "The lawyer asked who his neighbour was. Jesus makes him answer who acted like one.",
-            "period_slug": "journey-to-jerusalem",
-            "period_name": "The Road to Jerusalem",
-            "sequence": 4,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["Luke"],
-            "passages": [
-              {
-                "book_id": 42,
-                "book_name": "Luke",
-                "chapter": 10,
-                "verse_start": 25,
-                "verse_end": 37,
-                "is_primary": true,
-                "display": "Luke 10:25-37"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "QUESTION": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "love",
-                "name": "Love"
-              }
-            ]
-          },
-          {
             "slug": "mary-and-martha",
             "title": "Mary and Martha",
             "summary": "One sister is serving, one is sitting. He defends the one who is not being useful.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 5,
+            "sequence": 4,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5410,7 +5105,7 @@
             "summary": "A neighbour gets up not out of friendship but because of shameless persistence. So keep asking.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 6,
+            "sequence": 5,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5446,7 +5141,7 @@
             "summary": "A bumper crop, bigger barns, and a comfortable retirement plan. \"This night your soul is required of you.\"",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 7,
+            "sequence": 6,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5490,7 +5185,7 @@
             "summary": "Servants waiting up for a master returning from a wedding. Blessed are the ones he finds awake.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 8,
+            "sequence": 7,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5530,7 +5225,7 @@
             "summary": "Put in charge while the master is away. To whom much is given, much will be required.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 9,
+            "sequence": 8,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Luke"],
@@ -5579,7 +5274,7 @@
             "summary": "Three fruitless years and an owner ready to cut it down. The gardener asks for one more year.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 10,
+            "sequence": 9,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5619,7 +5314,7 @@
             "summary": "He calls her over on a Sabbath and straightens her. The synagogue ruler is indignant; the crowd rejoices.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 11,
+            "sequence": 10,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5659,7 +5354,7 @@
             "summary": "At a Pharisee's table, on a Sabbath, He asks whether it is lawful to heal — and no one will answer.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 12,
+            "sequence": 11,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5699,7 +5394,7 @@
             "summary": "Every invited guest has an excuse, so the host fills his house from the streets and the hedgerows.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 13,
+            "sequence": 12,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5739,7 +5434,7 @@
             "summary": "Great crowds are following Him, so He turns and tells them exactly what it will take.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 14,
+            "sequence": 13,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5779,7 +5474,7 @@
             "summary": "Count the cost before you start building, or going to battle. Discipleship is not an impulse purchase.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 15,
+            "sequence": 14,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5815,7 +5510,7 @@
             "summary": "A woman sweeps the whole house for one coin, and calls in the neighbours when she finds it.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 16,
+            "sequence": 15,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5851,7 +5546,7 @@
             "summary": "A son who wanted his father dead, a father who ran to meet him, and an older brother who would not come in.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 17,
+            "sequence": 16,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5891,7 +5586,7 @@
             "summary": "A dishonest steward buys himself a future. Use worldly wealth the way he used his last week of access.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 18,
+            "sequence": 17,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5931,7 +5626,7 @@
             "summary": "A beggar at the gate and a man in purple. The gulf that was invisible in life turns out to be fixed.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 19,
+            "sequence": 18,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -5975,7 +5670,7 @@
             "summary": "When you have done everything commanded, say: we are unworthy servants; we have only done our duty.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 20,
+            "sequence": 19,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -6011,7 +5706,7 @@
             "summary": "Ten are healed on the way. One comes back — and he is a Samaritan.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 21,
+            "sequence": 20,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -6046,52 +5741,12 @@
             ]
           },
           {
-            "slug": "where-are-the-nine",
-            "title": "Were not ten cleansed? Where are the nine?",
-            "summary": "Ten lepers healed, one returned. The question is about gratitude, and it is left open.",
-            "period_slug": "journey-to-jerusalem",
-            "period_name": "The Road to Jerusalem",
-            "sequence": 22,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["Luke"],
-            "passages": [
-              {
-                "book_id": 42,
-                "book_name": "Luke",
-                "chapter": 17,
-                "verse_start": 11,
-                "verse_end": 19,
-                "is_primary": true,
-                "display": "Luke 17:11-19"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "QUESTION": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "faith",
-                "name": "Faith"
-              },
-              {
-                "slug": "salvation",
-                "name": "Salvation"
-              }
-            ]
-          },
-          {
             "slug": "parable-of-the-persistent-widow",
             "title": "The Persistent Widow",
             "summary": "She wears down an unjust judge. If he relents, how much more will a just Father hear?",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 23,
+            "sequence": 21,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -6131,7 +5786,7 @@
             "summary": "Two men pray. One lists his virtues; one will not lift his eyes. Only one goes home justified.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 24,
+            "sequence": 22,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -6171,7 +5826,7 @@
             "summary": "Asked which grounds are permissible, He goes back past Moses to Genesis and the intention behind it.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 25,
+            "sequence": 23,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Matthew", "Mark"],
@@ -6225,7 +5880,7 @@
             "summary": "Parents bring children, disciples turn them away, and He takes them in His arms.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 26,
+            "sequence": 24,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -6285,7 +5940,7 @@
             "summary": "The only person in the gospels who is invited to follow Him and refuses. Mark notes that Jesus loved him.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 29,
+            "sequence": 27,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -6349,7 +6004,7 @@
             "summary": "Everyone gets a denarius, whether they worked twelve hours or one. Grace looks like unfairness from the front of the line.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 32,
+            "sequence": 30,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew"],
@@ -6389,7 +6044,7 @@
             "summary": "Two disciples ask for the best seats. He redefines the ranking: whoever would be great must serve.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 33,
+            "sequence": 31,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -6447,7 +6102,7 @@
             "summary": "Asked of a blind beggar — and, in the same week, of two disciples angling for thrones.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 34,
+            "sequence": 32,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Mark", "Luke"],
@@ -6496,7 +6151,7 @@
             "summary": "Shouted down by the crowd, he shouts louder. Jesus stops the procession and asks what he wants.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 35,
+            "sequence": 33,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -6555,7 +6210,7 @@
             "summary": "He invites Himself to lunch at the house of the most hated man in Jericho, and the man gives half his goods away.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 37,
+            "sequence": 35,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -6590,52 +6245,12 @@
             ]
           },
           {
-            "slug": "to-seek-and-save-the-lost",
-            "title": "The Son of Man came to seek and to save the lost",
-            "summary": "His own summary of why He came, said in the house of a tax collector everyone was grumbling about.",
-            "period_slug": "journey-to-jerusalem",
-            "period_name": "The Road to Jerusalem",
-            "sequence": 38,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["Luke"],
-            "passages": [
-              {
-                "book_id": 42,
-                "book_name": "Luke",
-                "chapter": 19,
-                "verse_start": 1,
-                "verse_end": 10,
-                "is_primary": true,
-                "display": "Luke 19:1-10"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "CLAIM": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "salvation",
-                "name": "Salvation"
-              },
-              {
-                "slug": "love",
-                "name": "Love"
-              }
-            ]
-          },
-          {
             "slug": "parable-of-the-minas",
             "title": "The Ten Minas",
             "summary": "A nobleman leaves to receive a kingdom, and his citizens send word that they will not have him reign.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 39,
+            "sequence": 36,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -6675,7 +6290,7 @@
             "summary": "Asked openly in the temple courts, to a crowd that denied they were doing any such thing.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 40,
+            "sequence": 37,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -6715,7 +6330,7 @@
             "summary": "He writes in the dust, disarms a mob with one sentence, and is the only one left with standing to condemn her — and doesn't.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 41,
+            "sequence": 38,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -6750,52 +6365,12 @@
             ]
           },
           {
-            "slug": "go-and-sin-no-more",
-            "title": "Go, and from now on sin no more",
-            "summary": "Said after every accuser had walked away — neither condemnation nor permission.",
-            "period_slug": "journey-to-jerusalem",
-            "period_name": "The Road to Jerusalem",
-            "sequence": 42,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["John"],
-            "passages": [
-              {
-                "book_id": 43,
-                "book_name": "John",
-                "chapter": 8,
-                "verse_start": 1,
-                "verse_end": 11,
-                "is_primary": true,
-                "display": "John 8:1-11"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "COMMAND": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "salvation",
-                "name": "Salvation"
-              },
-              {
-                "slug": "love",
-                "name": "Love"
-              }
-            ]
-          },
-          {
             "slug": "i-am-the-light-of-the-world",
             "title": "I am the light of the world",
             "summary": "Spoken in the temple treasury, during a feast lit by enormous lampstands.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 43,
+            "sequence": 39,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John", "John"],
@@ -6844,7 +6419,7 @@
             "summary": "The claim that made them pick up stones — He took the divine name for Himself.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 44,
+            "sequence": 40,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -6880,7 +6455,7 @@
             "summary": "The sharpest exchange in the gospels, over descent from Abraham and who is actually doing whose works.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 45,
+            "sequence": 41,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -6920,7 +6495,7 @@
             "summary": "Mud, a wash in Siloam, and an interrogation. \"One thing I know: I was blind, now I see.\"",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 46,
+            "sequence": 42,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -6960,7 +6535,7 @@
             "summary": "He goes looking for the man born blind after the synagogue throws him out.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 47,
+            "sequence": 43,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -7000,7 +6575,7 @@
             "summary": "The sheep know the shepherd's voice. The hired hand runs; the shepherd lays down his life.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 48,
+            "sequence": 44,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -7040,7 +6615,7 @@
             "summary": "Set against the thief who comes only to steal, kill and destroy.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 49,
+            "sequence": 45,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -7076,7 +6651,7 @@
             "summary": "Not one way among several into the fold — the way in.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 50,
+            "sequence": 46,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -7112,7 +6687,7 @@
             "summary": "The claim He defines by what it costs: the shepherd lays down his life for the sheep.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 51,
+            "sequence": 47,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -7147,52 +6722,12 @@
             ]
           },
           {
-            "slug": "the-good-shepherd-discourse",
-            "title": "The Good Shepherd discourse",
-            "summary": "Sheep, shepherd, hired hand, thief, and one flock — an extended claim about who He is and what He will do.",
-            "period_slug": "journey-to-jerusalem",
-            "period_name": "The Road to Jerusalem",
-            "sequence": 52,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["John"],
-            "passages": [
-              {
-                "book_id": 43,
-                "book_name": "John",
-                "chapter": 10,
-                "verse_start": 1,
-                "verse_end": 21,
-                "is_primary": true,
-                "display": "John 10:1-21"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "TEACHING": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "salvation",
-                "name": "Salvation"
-              },
-              {
-                "slug": "love",
-                "name": "Love"
-              }
-            ]
-          },
-          {
             "slug": "i-and-the-father-are-one",
             "title": "I and the Father are one",
             "summary": "At the Feast of Dedication, pressed to say plainly whether He is the Christ.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 53,
+            "sequence": 48,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -7228,7 +6763,7 @@
             "summary": "Four days in the tomb. He weeps at the grave of a friend He is about to raise, and calls him out by name.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 54,
+            "sequence": 49,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -7268,7 +6803,7 @@
             "summary": "He knew He was about to raise Lazarus. He cried anyway, and the shortest verse in the Bible records it.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 55,
+            "sequence": 50,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -7304,7 +6839,7 @@
             "summary": "Raising Lazarus is what finally decides them. The council reasons that it is expedient for one man to die for the people — and from that day they plan His death.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 56,
+            "sequence": 51,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -7344,7 +6879,7 @@
             "summary": "Said to Martha outside a tomb, four days too late — and then proved.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 57,
+            "sequence": 52,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -7386,7 +6921,7 @@
         "subtitle": "Matthew 21–26 · Mark 11–14 · Luke 19–22 · John 12–17",
         "description": "From the colt on Palm Sunday to the bread and cup in the upper room — seven days that the gospels slow almost to a standstill.",
         "sort_order": 8,
-        "event_count": 33,
+        "event_count": 31,
         "events": [
           {
             "slug": "event-bethany-anointing",
@@ -8828,92 +8363,12 @@
             ]
           },
           {
-            "slug": "abide-in-me",
-            "title": "Abide in me",
-            "summary": "The one command in the vineyard discourse, and everything else is said to follow from it.",
-            "period_slug": "passion-week",
-            "period_name": "Passion Week",
-            "sequence": 34,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["John"],
-            "passages": [
-              {
-                "book_id": 43,
-                "book_name": "John",
-                "chapter": 15,
-                "verse_start": 1,
-                "verse_end": 11,
-                "is_primary": true,
-                "display": "John 15:1-11"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "COMMAND": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "faith",
-                "name": "Faith"
-              },
-              {
-                "slug": "discipleship",
-                "name": "Discipleship"
-              }
-            ]
-          },
-          {
-            "slug": "parable-of-the-vine-and-branches",
-            "title": "The Vine and the Branches",
-            "summary": "Fruit is not produced by effort but by connection. \"Apart from me you can do nothing.\"",
-            "period_slug": "passion-week",
-            "period_name": "Passion Week",
-            "sequence": 35,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["John"],
-            "passages": [
-              {
-                "book_id": 43,
-                "book_name": "John",
-                "chapter": 15,
-                "verse_start": 1,
-                "verse_end": 8,
-                "is_primary": true,
-                "display": "John 15:1-8"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "PARABLE": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "faith",
-                "name": "Faith"
-              },
-              {
-                "slug": "discipleship",
-                "name": "Discipleship"
-              }
-            ]
-          },
-          {
             "slug": "the-upper-room-discourse",
             "title": "The Upper Room Discourse",
             "summary": "Four chapters of last words: a place prepared, a Helper promised, a vine, and peace not as the world gives.",
             "period_slug": "passion-week",
             "period_name": "Passion Week",
-            "sequence": 36,
+            "sequence": 34,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John", "John", "John"],
@@ -8975,7 +8430,7 @@
             "summary": "He prays aloud for Himself, for the eleven, and for everyone who would ever believe through their word.",
             "period_slug": "passion-week",
             "period_name": "Passion Week",
-            "sequence": 37,
+            "sequence": 35,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -9499,7 +8954,7 @@
         "subtitle": "Matthew 28 · Mark 16 · Luke 24 · John 20–21",
         "description": "An empty tomb, a gardener who says her name, a road to Emmaus, breakfast on a beach, and a commission that reaches every nation.",
         "sort_order": 10,
-        "event_count": 11,
+        "event_count": 7,
         "events": [
           {
             "slug": "event-resurrection-morning",
@@ -9552,52 +9007,12 @@
             ]
           },
           {
-            "slug": "woman-why-are-you-weeping",
-            "title": "Woman, why are you weeping?",
-            "summary": "The risen Christ's first recorded words, asked of someone who thought He was the gardener.",
-            "period_slug": "resurrection",
-            "period_name": "Resurrection & Ascension",
-            "sequence": 2,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["John"],
-            "passages": [
-              {
-                "book_id": 43,
-                "book_name": "John",
-                "chapter": 20,
-                "verse_start": 11,
-                "verse_end": 18,
-                "is_primary": true,
-                "display": "John 20:11-18"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "QUESTION": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "salvation",
-                "name": "Salvation"
-              },
-              {
-                "slug": "love",
-                "name": "Love"
-              }
-            ]
-          },
-          {
             "slug": "the-road-to-emmaus",
             "title": "The road to Emmaus",
             "summary": "Seven miles of Bible study with a stranger, and they only recognise Him when He breaks the bread.",
             "period_slug": "resurrection",
             "period_name": "Resurrection & Ascension",
-            "sequence": 4,
+            "sequence": 3,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -9637,7 +9052,7 @@
             "summary": "He returns a week later specifically for the one man who wasn't there, and offers him his hands.",
             "period_slug": "resurrection",
             "period_name": "Resurrection & Ascension",
-            "sequence": 5,
+            "sequence": 4,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -9673,7 +9088,7 @@
             "summary": "After the resurrection, another empty night and another word from the shore — and breakfast already cooking.",
             "period_slug": "resurrection",
             "period_name": "Resurrection & Ascension",
-            "sequence": 6,
+            "sequence": 5,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -9713,7 +9128,7 @@
             "summary": "Three denials by a charcoal fire, three questions by another charcoal fire.",
             "period_slug": "resurrection",
             "period_name": "Resurrection & Ascension",
-            "sequence": 7,
+            "sequence": 6,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -9748,92 +9163,12 @@
             ]
           },
           {
-            "slug": "do-you-love-me",
-            "title": "Do you love me?",
-            "summary": "Asked three times on a beach, once for each denial, and answered with a commission each time.",
-            "period_slug": "resurrection",
-            "period_name": "Resurrection & Ascension",
-            "sequence": 8,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["John"],
-            "passages": [
-              {
-                "book_id": 43,
-                "book_name": "John",
-                "chapter": 21,
-                "verse_start": 15,
-                "verse_end": 19,
-                "is_primary": true,
-                "display": "John 21:15-19"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "QUESTION": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "love",
-                "name": "Love"
-              },
-              {
-                "slug": "discipleship",
-                "name": "Discipleship"
-              }
-            ]
-          },
-          {
-            "slug": "feed-my-sheep",
-            "title": "Feed my sheep",
-            "summary": "Peter's restoration is not a pardon and a discharge — it is a pardon and a job.",
-            "period_slug": "resurrection",
-            "period_name": "Resurrection & Ascension",
-            "sequence": 9,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["John"],
-            "passages": [
-              {
-                "book_id": 43,
-                "book_name": "John",
-                "chapter": 21,
-                "verse_start": 15,
-                "verse_end": 19,
-                "is_primary": true,
-                "display": "John 21:15-19"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "COMMAND": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "love",
-                "name": "Love"
-              },
-              {
-                "slug": "discipleship",
-                "name": "Discipleship"
-              }
-            ]
-          },
-          {
             "slug": "make-disciples-of-all-nations",
             "title": "Go and make disciples of all nations",
             "summary": "The last command, given on a mountain in Galilee to eleven men, some of whom still doubted.",
             "period_slug": "resurrection",
             "period_name": "Resurrection & Ascension",
-            "sequence": 10,
+            "sequence": 7,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark"],
@@ -9877,52 +9212,12 @@
             ]
           },
           {
-            "slug": "all-authority-has-been-given-to-me",
-            "title": "All authority has been given to me",
-            "summary": "The claim that grounds the Great Commission — the sending rests on the authority.",
-            "period_slug": "resurrection",
-            "period_name": "Resurrection & Ascension",
-            "sequence": 11,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["Matthew"],
-            "passages": [
-              {
-                "book_id": 40,
-                "book_name": "Matthew",
-                "chapter": 28,
-                "verse_start": 18,
-                "verse_end": 20,
-                "is_primary": true,
-                "display": "Matthew 28:18-20"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "CLAIM": 1
-              }
-            },
-            "matched_facets": [],
-            "themes": [
-              {
-                "slug": "kingdom",
-                "name": "Kingdom"
-              },
-              {
-                "slug": "discipleship",
-                "name": "Discipleship"
-              }
-            ]
-          },
-          {
             "slug": "the-ascension",
             "title": "The Ascension",
             "summary": "He blesses them, and while blessing them is carried up — with a promise about how He will return.",
             "period_slug": "resurrection",
             "period_name": "Resurrection & Ascension",
-            "sequence": 12,
+            "sequence": 8,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Mark", "Luke", "Acts"],

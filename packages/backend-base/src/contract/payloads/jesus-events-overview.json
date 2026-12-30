@@ -1,15 +1,15 @@
 {
   "status": 200,
   "body": {
-    "total_events": 214,
-    "total_facets": 248,
+    "total_events": 196,
+    "total_facets": 230,
     "sections": [
       {
         "section": "words",
         "label": "His Words",
         "blurb": "Teachings, questions, commands and claims",
         "sort_order": 1,
-        "facet_count": 109,
+        "facet_count": 93,
         "types": [
           {
             "type": "TEACHING",
@@ -18,7 +18,7 @@
             "label": "Teachings",
             "singular": "Teaching",
             "blurb": "What He taught, and what it means",
-            "facet_count": 30
+            "facet_count": 27
           },
           {
             "type": "QUESTION",
@@ -27,7 +27,7 @@
             "label": "Questions",
             "singular": "Question",
             "blurb": "The questions He asked, and why",
-            "facet_count": 27
+            "facet_count": 21
           },
           {
             "type": "COMMAND",
@@ -36,7 +36,7 @@
             "label": "Commands",
             "singular": "Command",
             "blurb": "What He told His followers to do",
-            "facet_count": 30
+            "facet_count": 25
           },
           {
             "type": "CLAIM",
@@ -45,7 +45,7 @@
             "label": "Claims",
             "singular": "Claim",
             "blurb": "What He said about Himself",
-            "facet_count": 22
+            "facet_count": 20
           },
           {
             "type": "PROMISE",
@@ -90,7 +90,7 @@
         "label": "His Actions",
         "blurb": "Miracles, healings, encounters, compassion and confrontations",
         "sort_order": 2,
-        "facet_count": 99,
+        "facet_count": 98,
         "types": [
           {
             "type": "MIRACLE",
@@ -126,7 +126,7 @@
             "label": "Compassion",
             "singular": "Act of compassion",
             "blurb": "Where He stopped, touched, and wept",
-            "facet_count": 17
+            "facet_count": 16
           },
           {
             "type": "CONFRONTATION",
@@ -153,7 +153,7 @@
         "label": "Parables",
         "blurb": "Study all of Jesus' parables",
         "sort_order": 3,
-        "facet_count": 40,
+        "facet_count": 39,
         "types": [
           {
             "type": "PARABLE",
@@ -162,7 +162,7 @@
             "label": "Parables",
             "singular": "Parable",
             "blurb": "Every story He told",
-            "facet_count": 40
+            "facet_count": 39
           }
         ]
       }
@@ -198,7 +198,7 @@
         "subtitle": "John 1–4",
         "description": "First disciples, first sign, first cleansing of the temple, and two conversations that define the gospel — with a ruler by night and a woman at noon.",
         "sort_order": 4,
-        "event_count": 10
+        "event_count": 8
       },
       {
         "slug": "galilean-ministry",
@@ -206,7 +206,7 @@
         "subtitle": "Matthew 4–15 · Mark 1–7 · Luke 4–9",
         "description": "The crowds swell. He preaches the Kingdom on a hillside, heals whoever comes, calms a sea, and feeds thousands from a boy's lunch.",
         "sort_order": 5,
-        "event_count": 101
+        "event_count": 96
       },
       {
         "slug": "turning-point",
@@ -222,7 +222,7 @@
         "subtitle": "Luke 9:51–19:27 · John 7–11",
         "description": "He sets His face toward Jerusalem. Most of the parables belong to this stretch, told to crowds who do not yet know where the road ends.",
         "sort_order": 7,
-        "event_count": 57
+        "event_count": 52
       },
       {
         "slug": "passion-week",
@@ -230,7 +230,7 @@
         "subtitle": "Matthew 21–26 · Mark 11–14 · Luke 19–22 · John 12–17",
         "description": "From the colt on Palm Sunday to the bread and cup in the upper room — seven days that the gospels slow almost to a standstill.",
         "sort_order": 8,
-        "event_count": 37
+        "event_count": 35
       },
       {
         "slug": "cross",
@@ -246,7 +246,7 @@
         "subtitle": "Matthew 28 · Mark 16 · Luke 24 · John 20–21",
         "description": "An empty tomb, a gardener who says her name, a road to Emmaus, breakfast on a beach, and a commission that reaches every nation.",
         "sort_order": 10,
-        "event_count": 12
+        "event_count": 8
       }
     ],
     "themes": [
@@ -255,21 +255,21 @@
         "name": "Kingdom",
         "description": "The reign of God breaking into the world — what it is like, who enters it, and how it grows.",
         "sort_order": 1,
-        "event_count": 57
+        "event_count": 55
       },
       {
         "slug": "faith",
         "name": "Faith",
         "description": "Trust that acts. Where Jesus found it, where He marvelled at its absence, and what He said it could do.",
         "sort_order": 2,
-        "event_count": 59
+        "event_count": 54
       },
       {
         "slug": "salvation",
         "name": "Salvation",
         "description": "Being found, forgiven, and given life — why He came and what He came to accomplish.",
         "sort_order": 3,
-        "event_count": 59
+        "event_count": 52
       },
       {
         "slug": "prayer",
@@ -283,7 +283,7 @@
         "name": "Money",
         "description": "Possessions, generosity, and the two masters no one can serve at once.",
         "sort_order": 5,
-        "event_count": 21
+        "event_count": 20
       },
       {
         "slug": "judgment",
@@ -297,14 +297,14 @@
         "name": "Love",
         "description": "Love for God, neighbour, stranger and enemy — the command He called greatest and the mark He gave His followers.",
         "sort_order": 7,
-        "event_count": 73
+        "event_count": 64
       },
       {
         "slug": "discipleship",
         "name": "Discipleship",
         "description": "What it costs to follow Him, and what He promised those who do.",
         "sort_order": 8,
-        "event_count": 57
+        "event_count": 51
       },
       {
         "slug": "prophecy",
@@ -338,7 +338,7 @@
         "description": "Jesus is asked roughly 180 questions in the gospels and answers a handful of them directly. He asks over 300. This study walks through them — because the questions are the teaching.",
         "is_featured": true,
         "sort_order": 2,
-        "event_count": 27
+        "event_count": 21
       },
       {
         "slug": "every-miracle-of-jesus",
@@ -365,7 +365,7 @@
         "description": "Forty stories about soil, seeds, sons, servants, feasts and money — told to crowds who thought they were being entertained.",
         "is_featured": true,
         "sort_order": 5,
-        "event_count": 40
+        "event_count": 39
       },
       {
         "slug": "jesus-and-the-pharisees",

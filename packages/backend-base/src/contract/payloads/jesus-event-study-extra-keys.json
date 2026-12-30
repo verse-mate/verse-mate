@@ -699,46 +699,6 @@
         ]
       },
       {
-        "slug": "you-must-be-born-again",
-        "title": "You must be born again",
-        "summary": "To a Pharisee who came at night, He says the kingdom is not entered by improvement but by birth.",
-        "period_slug": "early-ministry",
-        "period_name": "Early Ministry",
-        "sequence": 6,
-        "chronology_confidence": "probable",
-        "parallel_confidence": "high",
-        "gospels": ["John"],
-        "passages": [
-          {
-            "book_id": 43,
-            "book_name": "John",
-            "chapter": 3,
-            "verse_start": 1,
-            "verse_end": 21,
-            "is_primary": true,
-            "display": "John 3:1-21"
-          }
-        ],
-        "facet_counts": {
-          "words": 1,
-          "actions": 0,
-          "by_type": {
-            "TEACHING": 1
-          }
-        },
-        "matched_facets": [],
-        "themes": [
-          {
-            "slug": "kingdom",
-            "name": "Kingdom"
-          },
-          {
-            "slug": "salvation",
-            "name": "Salvation"
-          }
-        ]
-      },
-      {
         "slug": "event-first-preaching",
         "title": "Repent, for the kingdom of heaven is at hand",
         "summary": "The first thing He preaches, and the summary of everything after.",
@@ -829,6 +789,69 @@
           {
             "slug": "kingdom",
             "name": "Kingdom"
+          }
+        ]
+      },
+      {
+        "slug": "event-paralytic-roof",
+        "title": "The paralytic lowered through the roof",
+        "summary": "Four friends dig through a roof. He forgives the man's sins first — then heals him to prove He had the right to.",
+        "period_slug": "galilean-ministry",
+        "period_name": "The Galilean Ministry",
+        "sequence": 12,
+        "chronology_confidence": "probable",
+        "parallel_confidence": "probable",
+        "gospels": ["Matthew", "Mark", "Luke"],
+        "passages": [
+          {
+            "book_id": 40,
+            "book_name": "Matthew",
+            "chapter": 9,
+            "verse_start": 1,
+            "verse_end": 8,
+            "is_primary": true,
+            "display": "Matthew 9:1-8"
+          },
+          {
+            "book_id": 41,
+            "book_name": "Mark",
+            "chapter": 2,
+            "verse_start": 1,
+            "verse_end": 12,
+            "is_primary": false,
+            "display": "Mark 2:1-12"
+          },
+          {
+            "book_id": 42,
+            "book_name": "Luke",
+            "chapter": 5,
+            "verse_start": 17,
+            "verse_end": 26,
+            "is_primary": false,
+            "display": "Luke 5:17-26"
+          }
+        ],
+        "facet_counts": {
+          "words": 0,
+          "actions": 2,
+          "by_type": {
+            "HEALING": 1,
+            "CONFRONTATION": 1
+          }
+        },
+        "matched_facets": [],
+        "themes": [
+          {
+            "slug": "kingdom",
+            "name": "Kingdom"
+          },
+          {
+            "slug": "faith",
+            "name": "Faith"
+          },
+          {
+            "slug": "salvation",
+            "name": "Salvation"
           }
         ]
       }
