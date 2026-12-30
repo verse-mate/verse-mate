@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { loadReadingPlanSeed } from "database/data/reading-plans/load";
-import { loadTranslatedNames } from "database/data/reading-plans/translations/load";
+import {
+  loadTranslatedNames,
+  publishDevotionals,
+  takeBackDevotionals,
+} from "database/data/reading-plans/translations/load";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
 import {
@@ -375,7 +379,7 @@ describe("a reader's own plans across languages", () => {
     });
   });
 
-  it("keep a day complete when its devotional appears in their language and when it is taken back", async () => {
+  it("keep a day complete when its devotional is published in their language, corrected and taken back", async () => {
     const reader = await spanishReader();
     const id = (await start(reader, "romans-in-16-days")).body.run
       .subscription_id;
@@ -393,16 +397,49 @@ describe("a reader's own plans across languages", () => {
           `/reading-plans/me/${id}?today=${today()}&lang=${lang}`,
         )
       ).body.days[0].complete;
-    await devotionalIn("xx", "romans-in-16-days", 1, "# Xevotional");
+    const plan_id = await planId("romans-in-16-days");
+    await conn()
+      .insertInto("reading_plan_day_texts")
+      .values({ plan_id, day_number: 1, language_code: "xx", title: "Xay" })
+      .execute();
+    await devotionalIn("xx", "hope", 1, "# Xope");
+    const publish = (first: string) =>
+      publishDevotionals(
+        conn(),
+        "xx",
+        ["romans-in-16-days"],
+        [
+          {
+            slug: "romans-in-16-days",
+            credit: "VerseMate",
+            days: Object.fromEntries(
+              [first, "# Xecond"].map((text, index) => [
+                index + 1,
+                { text, made_from: "", translator: "" },
+              ]),
+            ),
+          },
+        ],
+      );
+    const shown = async () =>
+      (await plan("romans-in-16-days", "xx")).days
+        .slice(0, 2)
+        .map((day: any) => day.devotional.text);
+    const english = await plan("romans-in-16-days");
+    await publish("# Xevotional");
+    expect(await shown()).toEqual(["# Xevotional", "# Xecond"]);
     expect(await complete("xx")).toBe(true);
-    expect(
-      (await plan("romans-in-16-days", "xx")).days[0].devotional.text,
-    ).toBe("# Xevotional");
-    await devotionalIn("xx", "romans-in-16-days", 1, null);
+    await publish("# Xorrected");
+    expect(await shown()).toEqual(["# Xorrected", "# Xecond"]);
     expect(await complete("xx")).toBe(true);
-    expect(await plan("romans-in-16-days", "xx")).toEqual(
-      await plan("romans-in-16-days"),
-    );
+    await takeBackDevotionals(conn(), "xx", ["romans-in-16-days"]);
+    expect(await complete("xx")).toBe(true);
+    const [first, ...others] = english.days;
+    expect((await plan("romans-in-16-days", "xx")).days).toEqual([
+      { ...first, title: "Xay" },
+      ...others,
+    ]);
+    expect((await plan("hope", "xx")).days[0].devotional.text).toBe("# Xope");
   });
 
   it("stay in English for an app that says no language, whatever the account says", async () => {

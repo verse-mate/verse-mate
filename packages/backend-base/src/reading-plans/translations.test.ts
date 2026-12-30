@@ -8,11 +8,13 @@ import {
 } from "database/data/reading-plans/load";
 import {
   type TranslatedNames,
+  loadTranslatedDevotionals,
   loadTranslatedNames,
   publishNames,
 } from "database/data/reading-plans/translations/load";
 import * as tables from "database/migrations/20261230180000-reading-plan-texts-by-language";
 import * as names from "database/migrations/20261230180100-spanish-plan-names";
+import * as threeShortPlans from "database/migrations/20261230190000-spanish-devotionals-of-three-short-plans";
 import { sql } from "kysely";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
@@ -23,7 +25,7 @@ import { PLAN_LANGUAGES } from "./plan-language";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "70d38d2c1114b623f51d2d46ee2b9bf875a98a9d32ed9709f1c68f360ed70e28";
+  "7ae18e26b49b4e79ddac954cc1793df8755b5e441e77467e1391dd4e52aa9c0d";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
@@ -100,7 +102,10 @@ describe("the translated names", () => {
   it("match the files the latest migration applied", () => {
     const hash = createHash("sha256");
     for (const file of (readdirSync(directory, { recursive: true }) as string[])
-      .filter((name) => name.endsWith(".json"))
+      .filter(
+        (name) =>
+          name.endsWith(".json") && path.basename(name) !== "bible.json",
+      )
       .sort())
       hash
         .update(file)
@@ -200,6 +205,7 @@ describe("the check of translated names", () => {
 });
 
 describe("the migrations of the texts by language", () => {
+  const devotionals = [threeShortPlans];
   const inSpanish = async (on: Conn) =>
     Promise.all(
       (
@@ -267,20 +273,52 @@ describe("the migrations of the texts by language", () => {
         `/reading-plans/me/${started.body.run.subscription_id}/progress`,
         { day_number: 1, position, completed: true, today },
       );
-    const texts = await inSpanish(conn);
+    const spanish = await inSpanish(conn);
     const progress = await progressOf(conn, reader.id);
     expect(progress.ticks).toHaveLength(2);
     expect(progress.days).toHaveLength(1);
     await undone(async (trx) => {
+      for (const release of devotionals.toReversed()) await release.down(trx);
+      const [, days] = await inSpanish(trx);
+      expect(days.filter((day) => day.title)).toHaveLength(52);
+      expect(days.filter((day) => day.devotional_text)).toEqual([]);
       await names.down(trx);
       expect((await inSpanish(trx)).flat()).toEqual([]);
       await tables.down(trx);
       expect(await progressOf(trx, reader.id)).toEqual(progress);
       await tables.up(trx);
       await names.up(trx);
-      expect(await inSpanish(trx)).toEqual(texts);
+      for (const release of devotionals) await release.up(trx);
+      expect(await inSpanish(trx)).toEqual(spanish);
       expect(await progressOf(trx, reader.id)).toEqual(progress);
     });
+  });
+
+  it("published every devotional the files hold", async () => {
+    const stored = await conn
+      .selectFrom("reading_plan_day_texts as day")
+      .innerJoin("reading_plans as plan", "plan.plan_id", "day.plan_id")
+      .select(["plan.slug", "day.day_number", "day.devotional_text"])
+      .where("day.language_code", "=", "es")
+      .where("day.devotional_text", "is not", null)
+      .execute();
+    expect(
+      new Map(
+        stored.map((day) => [
+          `${day.slug} ${day.day_number}`,
+          day.devotional_text,
+        ]),
+      ),
+    ).toEqual(
+      new Map(
+        loadTranslatedDevotionals("es").flatMap(({ slug, days }) =>
+          Object.entries(days).map(([day, { text }]) => [
+            `${slug} ${day}`,
+            text,
+          ]),
+        ),
+      ),
+    );
   });
 
   it("correct a name without touching the day's devotional, and drop a title no longer written", async () => {

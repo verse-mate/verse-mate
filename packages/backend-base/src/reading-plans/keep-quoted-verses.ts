@@ -1,0 +1,64 @@
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import {
+  loadQuotedBible,
+  loadTranslatedDevotionals,
+} from "database/data/reading-plans/translations/load";
+import { quotedPhrases } from "./devotional-validation";
+import { booksIn, verseKeys } from "./translated-devotional";
+
+const VERSE = /^(\S+) (\d+):(\d+) (.*)$/;
+
+export function versesOf(file: string) {
+  const books: string[] = [];
+  const verses = new Map<string, string>();
+  for (const line of file.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const [, code, chapter, verse, text] = line.match(VERSE) ?? [];
+    if (!code) continue;
+    if (!books.includes(code)) books.push(code);
+    verses.set(`${books.indexOf(code) + 1}:${chapter}:${verse}`, text);
+  }
+  return verses;
+}
+
+function keep(language: string, bibleFile: string) {
+  const bible = loadQuotedBible(language);
+  const content = readFileSync(bibleFile);
+  if (createHash("sha256").update(content).digest("hex") !== bible.sha256)
+    throw new Error(`${bibleFile} is not the pinned ${bible.file}`);
+  const verses = versesOf(content.toString("utf8"));
+  const books = booksIn(language);
+  const quoted = new Set(
+    loadTranslatedDevotionals(language).flatMap(({ days }) =>
+      Object.values(days).flatMap(({ text }) =>
+        quotedPhrases(text, books).flatMap((quote) =>
+          quote.verses.flatMap(verseKeys),
+        ),
+      ),
+    ),
+  );
+  const kept = [...verses].filter(([key]) => quoted.has(key));
+  const target = path.join(
+    path.dirname(
+      Bun.resolveSync(
+        "database/data/reading-plans/translations/load",
+        import.meta.dir,
+      ),
+    ),
+    language,
+    "bible.json",
+  );
+  writeFileSync(
+    target,
+    `${JSON.stringify({ ...bible, verses: Object.fromEntries(kept) }, null, 2)}\n`,
+  );
+  console.log(`${kept.length} quoted verses kept in ${target}`);
+}
+
+if (import.meta.main) {
+  const [language, bibleFile] = process.argv.slice(2);
+  if (!language || !bibleFile)
+    throw new Error("usage: plans:keep-verses <language> <pinned Bible file>");
+  keep(language, bibleFile);
+}
