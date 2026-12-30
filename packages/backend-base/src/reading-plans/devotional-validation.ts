@@ -51,7 +51,7 @@ export type Reference = {
   verseEnd?: number;
 };
 
-function escapeRegExp(text: string) {
+export function escapeRegExp(text: string) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
@@ -102,13 +102,23 @@ function citedReferences(text: string, ids: ReadonlyMap<string, number>) {
   return { references, malformed };
 }
 
-function proseReferences(text: string, ids: ReadonlyMap<string, number>) {
-  const mention = new RegExp(
+const mentionOf = (ids: ReadonlyMap<string, number>) =>
+  new RegExp(
     `(?<![\\p{L}\\p{N}_])(${bookPattern(ids)})\\s+(\\d+)(?::(\\d+)(?:[-–](\\d+))?)?`,
     "gu",
   );
+
+export const withoutReferences = (
+  text: string,
+  books: ReadonlyMap<string, number>,
+) =>
+  text
+    .replace(PARENTHESIS_WITH_NUMBER, " ")
+    .replace(mentionOf(bookIds(books)), " ");
+
+function proseReferences(text: string, ids: ReadonlyMap<string, number>) {
   const prose = text.replace(PARENTHESIS_WITH_NUMBER, " ");
-  return [...prose.matchAll(mention)]
+  return [...prose.matchAll(mentionOf(ids))]
     .map((match) => toReference(match, ids))
     .filter((reference): reference is Reference => reference !== undefined);
 }
@@ -159,7 +169,7 @@ function insideSegment(reference: Reference, segment: DevotionalSegment) {
 
 function sentences(text: string) {
   return text
-    .split(/(?<=[.!?]["”]?)\s+(?!\()/)
+    .split(/(?<=[.!?]["”]?)\s+(?![(\p{Ll}])(?=[^"]*(?:"[^"]*"[^"]*)*$)/u)
     .filter((sentence) => sentence.trim());
 }
 

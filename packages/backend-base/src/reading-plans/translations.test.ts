@@ -8,6 +8,7 @@ import {
 } from "database/data/reading-plans/load";
 import {
   type TranslatedNames,
+  loadTranslatedDevotionals,
   loadTranslatedNames,
   publishNames,
 } from "database/data/reading-plans/translations/load";
@@ -204,7 +205,7 @@ describe("the check of translated names", () => {
 });
 
 describe("the migrations of the texts by language", () => {
-  const texts = [names, threeShortPlans];
+  const devotionals = [threeShortPlans];
   const inSpanish = async (on: Conn) =>
     Promise.all(
       (
@@ -277,15 +278,47 @@ describe("the migrations of the texts by language", () => {
     expect(progress.ticks).toHaveLength(2);
     expect(progress.days).toHaveLength(1);
     await undone(async (trx) => {
-      for (const text of texts.toReversed()) await text.down(trx);
+      for (const release of devotionals.toReversed()) await release.down(trx);
+      const [, days] = await inSpanish(trx);
+      expect(days.filter((day) => day.title)).toHaveLength(52);
+      expect(days.filter((day) => day.devotional_text)).toEqual([]);
+      await names.down(trx);
       expect((await inSpanish(trx)).flat()).toEqual([]);
       await tables.down(trx);
       expect(await progressOf(trx, reader.id)).toEqual(progress);
       await tables.up(trx);
-      for (const text of texts) await text.up(trx);
+      await names.up(trx);
+      for (const release of devotionals) await release.up(trx);
       expect(await inSpanish(trx)).toEqual(spanish);
       expect(await progressOf(trx, reader.id)).toEqual(progress);
     });
+  });
+
+  it("published every devotional the files hold", async () => {
+    const stored = await conn
+      .selectFrom("reading_plan_day_texts as day")
+      .innerJoin("reading_plans as plan", "plan.plan_id", "day.plan_id")
+      .select(["plan.slug", "day.day_number", "day.devotional_text"])
+      .where("day.language_code", "=", "es")
+      .where("day.devotional_text", "is not", null)
+      .execute();
+    expect(
+      new Map(
+        stored.map((day) => [
+          `${day.slug} ${day.day_number}`,
+          day.devotional_text,
+        ]),
+      ),
+    ).toEqual(
+      new Map(
+        loadTranslatedDevotionals("es").flatMap(({ slug, days }) =>
+          Object.entries(days).map(([day, { text }]) => [
+            `${slug} ${day}`,
+            text,
+          ]),
+        ),
+      ),
+    );
   });
 
   it("correct a name without touching the day's devotional, and drop a title no longer written", async () => {

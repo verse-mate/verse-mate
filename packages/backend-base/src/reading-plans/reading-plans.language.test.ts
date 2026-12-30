@@ -397,6 +397,12 @@ describe("a reader's own plans across languages", () => {
           `/reading-plans/me/${id}?today=${today()}&lang=${lang}`,
         )
       ).body.days[0].complete;
+    const plan_id = await planId("romans-in-16-days");
+    await conn()
+      .insertInto("reading_plan_day_texts")
+      .values({ plan_id, day_number: 1, language_code: "xx", title: "Xay" })
+      .execute();
+    await devotionalIn("xx", "hope", 1, "# Xope");
     const publish = (first: string) =>
       publishDevotionals(
         conn(),
@@ -428,7 +434,12 @@ describe("a reader's own plans across languages", () => {
     expect(await complete("xx")).toBe(true);
     await takeBackDevotionals(conn(), "xx", ["romans-in-16-days"]);
     expect(await complete("xx")).toBe(true);
-    expect(await plan("romans-in-16-days", "xx")).toEqual(english);
+    const [first, ...others] = english.days;
+    expect((await plan("romans-in-16-days", "xx")).days).toEqual([
+      { ...first, title: "Xay" },
+      ...others,
+    ]);
+    expect((await plan("hope", "xx")).days[0].devotional.text).toBe("# Xope");
   });
 
   it("stay in English for an app that says no language, whatever the account says", async () => {
