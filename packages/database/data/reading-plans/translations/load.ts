@@ -5,6 +5,8 @@ import { type Kysely, sql } from "kysely";
 import type Database from "../../../src/models/Database";
 import type { SeedPlan, SeedShelf } from "../load";
 
+type Db = Pick<Kysely<Database>, "selectFrom" | "insertInto" | "updateTable">;
+
 type Reviewed = {
   made_from: string;
   translator: string;
@@ -79,7 +81,7 @@ export function loadTranslatedDevotionals(
 }
 
 export async function publishDevotionals(
-  db: Kysely<Database>,
+  db: Db,
   language: string,
   slugs: string[],
   files = loadTranslatedDevotionals(language),
@@ -109,7 +111,7 @@ export async function publishDevotionals(
 }
 
 export async function takeBackDevotionals(
-  db: Kysely<Database>,
+  db: Db,
   language: string,
   slugs: string[],
 ) {
@@ -127,7 +129,7 @@ export async function takeBackDevotionals(
 }
 
 export async function publishNames(
-  db: Kysely<Database>,
+  db: Db,
   language: string,
   { plans, shelves } = loadTranslatedNames(language),
 ) {
@@ -181,7 +183,7 @@ export async function publishNames(
   }
 }
 
-async function idsOf(db: Kysely<Database>, slugs: string[]) {
+async function idsOf(db: Db, slugs: string[]) {
   const rows = await db
     .selectFrom("reading_plans")
     .select(["slug", "plan_id"])
