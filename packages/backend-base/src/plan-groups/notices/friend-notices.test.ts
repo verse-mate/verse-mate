@@ -229,6 +229,37 @@ describe("a notice about a friend", () => {
     expect(bodies()).toEqual(expected);
   });
 
+  it("names the plan in the language of the person who gets it", async () => {
+    const { group, ana, others } = await together("Bruno", "Clara");
+    const [bruno, clara] = others;
+    const phonesOf = new Map([
+      [await phoneOf(ana.reader), "Hope"],
+      [await phoneOf(clara.reader), "Esperanza"],
+    ]);
+    await conn()
+      .updateTable("user")
+      .set({ preferred_language: "es-MX" })
+      .where("id", "=", clara.reader.id)
+      .execute();
+    await finishDay(bruno.reader, bruno.run, 1);
+    await deliver();
+    expect(
+      new Map(phones.got.map(({ to, title }) => [to, title as string])),
+    ).toEqual(phonesOf);
+
+    await conn()
+      .updateTable("user")
+      .set({ preferred_language: "de" })
+      .where("id", "=", clara.reader.id)
+      .execute();
+    phones.got.length = 0;
+    await daysLater(clara.reader, 25);
+    await deliver([
+      { kind: "joined", group_id: group.id, person_id: bruno.reader.id },
+    ]);
+    expect(phones.got.map(({ title }) => title)).toEqual(["Hope"]);
+  });
+
   it("does not say the name the team hid", async () => {
     const { ana, others } = await together("Bruno");
     const [bruno] = others;

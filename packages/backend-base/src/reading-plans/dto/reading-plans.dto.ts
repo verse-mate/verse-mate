@@ -1,8 +1,15 @@
 import { t } from "elysia";
 
-const Language = t.Optional(t.String({ minLength: 2, maxLength: 10 }));
+const Language = t.Optional(
+  t.String({
+    minLength: 2,
+    maxLength: 10,
+    description:
+      "The language the app's own words are in, such as es or es-MX. A text that does not exist in it comes in English, and so does everything when it is left out.",
+  }),
+);
 
-export const CatalogQueryDto = t.Object({ lang: Language });
+export const LanguageQueryDto = t.Object({ lang: Language });
 
 export const SearchQueryDto = t.Object({
   q: t.String({ maxLength: 200 }),
@@ -16,6 +23,8 @@ export const SlugParamsDto = t.Object({
 const LocalDate = t.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
 
 export const TodayQueryDto = t.Object({ today: LocalDate });
+
+export const RunQueryDto = t.Object({ today: LocalDate, lang: Language });
 
 export const StopQueryDto = t.Object({
   today: LocalDate,

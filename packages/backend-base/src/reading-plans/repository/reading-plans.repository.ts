@@ -38,7 +38,7 @@ export type RunRow = {
   created_at: Date;
 };
 
-const DEFAULT_LANGUAGE = "en";
+const ENGLISH = "en";
 const SEARCH_LIMIT = 50;
 
 const escapeLike = (word: string) => word.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -65,26 +65,33 @@ export class ReadingPlansRepository {
     return this.database.getOrCreateConnection();
   }
 
-  private cards() {
-    return this.conn
-      .selectFrom("reading_plans")
-      .select([
-        "reading_plans.plan_id",
-        "reading_plans.slug",
-        "reading_plans.title",
-        "reading_plans.duration_days",
-        "reading_plans.cover_style",
-      ])
-      .where("reading_plans.is_active", "=", true);
+  async inLanguage<
+    Plan extends {
+      plan_id: number;
+      title: string;
+      description: string;
+      language_code: string;
+    },
+  >(plan: Plan, language: string): Promise<Plan> {
+    if (language === ENGLISH) return plan;
+    const text = await this.conn
+      .selectFrom("reading_plan_texts")
+      .select(["title", "description", "language_code"])
+      .where("plan_id", "=", plan.plan_id)
+      .where("language_code", "=", language)
+      .executeTakeFirst();
+    return { ...plan, ...text };
   }
 
-  async catalogLanguage(requested: string | undefined): Promise<string> {
-    if (!requested || requested === DEFAULT_LANGUAGE) return DEFAULT_LANGUAGE;
-    const any = await this.cards()
-      .where("reading_plans.language_code", "=", requested)
-      .limit(1)
-      .executeTakeFirst();
-    return any ? requested : DEFAULT_LANGUAGE;
+  async titles(planId: number, languages: string[]) {
+    if (languages.length === 0) return new Map<string, string>();
+    const rows = await this.conn
+      .selectFrom("reading_plan_texts")
+      .select(["language_code", "title"])
+      .where("plan_id", "=", planId)
+      .where("language_code", "in", languages)
+      .execute();
+    return new Map(rows.map((row) => [row.language_code, row.title]));
   }
 
   async shelves(language: string) {
@@ -100,16 +107,30 @@ export class ReadingPlansRepository {
         "reading_plans.plan_id",
         "reading_plan_shelf_items.plan_id",
       )
+      .leftJoin("reading_plan_texts as text", (join) =>
+        join
+          .onRef("text.plan_id", "=", "reading_plans.plan_id")
+          .on("text.language_code", "=", language),
+      )
+      .leftJoin("reading_plan_shelf_texts as shelf_text", (join) =>
+        join
+          .onRef("shelf_text.shelf_id", "=", "reading_plan_shelves.shelf_id")
+          .on("shelf_text.language_code", "=", language),
+      )
       .select([
         "reading_plan_shelves.slug as shelf_slug",
-        "reading_plan_shelves.title as shelf_title",
         "reading_plans.slug",
-        "reading_plans.title",
         "reading_plans.duration_days",
         "reading_plans.cover_style",
+        "text.language_code",
+      ])
+      .select((eb) => [
+        eb.fn
+          .coalesce("shelf_text.title", "reading_plan_shelves.title")
+          .as("shelf_title"),
+        eb.fn.coalesce("text.title", "reading_plans.title").as("title"),
       ])
       .where("reading_plans.is_active", "=", true)
-      .where("reading_plans.language_code", "=", language)
       .orderBy("reading_plan_shelves.position")
       .orderBy("reading_plan_shelf_items.position")
       .execute();
@@ -131,25 +152,39 @@ export class ReadingPlansRepository {
         cover_style: row.cover_style,
       });
     }
-    return shelves;
+    return {
+      language_code: rows.some((row) => row.language_code) ? language : ENGLISH,
+      shelves,
+    };
   }
 
   async search(language: string, words: string[]): Promise<PlanCardRow[]> {
-    let query = this.cards().where(
-      "reading_plans.language_code",
-      "=",
-      language,
-    );
+    let query = this.conn
+      .selectFrom("reading_plans")
+      .leftJoin("reading_plan_texts as text", (join) =>
+        join
+          .onRef("text.plan_id", "=", "reading_plans.plan_id")
+          .on("text.language_code", "=", language),
+      )
+      .select([
+        "reading_plans.plan_id",
+        "reading_plans.slug",
+        "reading_plans.duration_days",
+        "reading_plans.cover_style",
+      ])
+      .select((eb) =>
+        eb.fn.coalesce("text.title", "reading_plans.title").as("title"),
+      )
+      .where("reading_plans.is_active", "=", true);
     for (const word of words) {
       const pattern = `%${escapeLike(word)}%`;
-      query = query.where((eb) =>
-        eb.or([
-          eb("reading_plans.title", "ilike", pattern),
-          eb("reading_plans.description", "ilike", pattern),
-        ]),
+      query = query.where(
+        sql<string>`unaccent(concat_ws(E'\\n', reading_plans.title, reading_plans.description, text.title, text.description))`,
+        "ilike",
+        sql<string>`unaccent(${pattern})`,
       );
     }
-    return query.orderBy("reading_plans.title").limit(SEARCH_LIMIT).execute();
+    return query.orderBy("title").limit(SEARCH_LIMIT).execute();
   }
 
   async planBySlug(slug: string) {
@@ -169,22 +204,34 @@ export class ReadingPlansRepository {
       .executeTakeFirstOrThrow();
   }
 
-  async days(planId: number): Promise<DayRow[]> {
+  private dayRows(planId: number, language: string) {
     return this.conn
-      .selectFrom("reading_plan_days")
-      .select(["day_number", "title", "devotional_text", "devotional_credit"])
-      .where("plan_id", "=", planId)
-      .orderBy("day_number")
+      .selectFrom("reading_plan_days as day")
+      .leftJoin("reading_plan_day_texts as text", (join) =>
+        join
+          .onRef("text.plan_id", "=", "day.plan_id")
+          .onRef("text.day_number", "=", "day.day_number")
+          .on("text.language_code", "=", language),
+      )
+      .select("day.day_number")
+      .select((eb) => eb.fn.coalesce("text.title", "day.title").as("title"))
+      .where("day.plan_id", "=", planId)
+      .orderBy("day.day_number");
+  }
+
+  async days(planId: number, language: string): Promise<DayRow[]> {
+    return this.dayRows(planId, language)
+      .select("day.devotional_credit")
+      .select((eb) =>
+        eb.fn
+          .coalesce("text.devotional_text", "day.devotional_text")
+          .as("devotional_text"),
+      )
       .execute();
   }
 
-  async dayTitles(planId: number) {
-    return this.conn
-      .selectFrom("reading_plan_days")
-      .select(["day_number", "title"])
-      .where("plan_id", "=", planId)
-      .orderBy("day_number")
-      .execute();
+  async dayTitles(planId: number, language: string) {
+    return this.dayRows(planId, language).execute();
   }
 
   async segments(planId: number, dayNumber?: number): Promise<SegmentRow[]> {
@@ -298,7 +345,7 @@ export class ReadingPlansRepository {
       .executeTakeFirst();
   }
 
-  async listedRuns(userId: string) {
+  async listedRuns(userId: string, language: string) {
     return this.conn
       .selectFrom("user_reading_plans")
       .innerJoin(
@@ -306,13 +353,20 @@ export class ReadingPlansRepository {
         "reading_plans.plan_id",
         "user_reading_plans.plan_id",
       )
+      .leftJoin("reading_plan_texts as text", (join) =>
+        join
+          .onRef("text.plan_id", "=", "reading_plans.plan_id")
+          .on("text.language_code", "=", language),
+      )
       .select(runColumns)
       .select([
         "reading_plans.slug",
-        "reading_plans.title",
         "reading_plans.duration_days",
         "reading_plans.cover_style",
       ])
+      .select((eb) =>
+        eb.fn.coalesce("text.title", "reading_plans.title").as("title"),
+      )
       .where("user_reading_plans.user_id", "=", userId)
       .where("user_reading_plans.status", "in", ["active", "completed"])
       .orderBy(sql`user_reading_plans.last_read_at DESC NULLS LAST`)
