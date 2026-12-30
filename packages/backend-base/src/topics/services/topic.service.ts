@@ -381,9 +381,8 @@ export class TopicService {
         )
         .join("\n");
 
-      // Call GPT-5 via the AiProvider abstraction (D-001)
       const response = await this.ai.responsesCreate({
-        model: "gpt-5",
+        model: "gpt-6.1-sol",
         reasoningEffort: "medium",
         instructions: "", // We leave instructions empty as requested
         input: prompt.prompt
@@ -402,34 +401,24 @@ export class TopicService {
         return match ? match[1].trim() : line.trim();
       });
 
-      // Create a map of topic names to topic IDs for lookup
-      const topicNameToIdMap = topics.reduce(
-        (map, topic) => {
-          map[topic.name] = topic.topic_id;
-          return map;
-        },
-        {} as Record<string, string>,
+      const idOf = new Map(
+        topics.map(({ name, topic_id }) => [name, topic_id]),
+      );
+      const sorted = [...new Set(sortedTopicNames)].flatMap(
+        (name) => idOf.get(name) ?? [],
       );
 
-      // Update sort_order for each topic based on chronological position
-      const updates = sortedTopicNames
-        .map(async (topicName: string, index: number) => {
-          const topicId = topicNameToIdMap[topicName];
-          if (topicId) {
-            return await this.topicRepository.updateTopic(topicId, {
-              sort_order: index + 1,
-            });
-          }
-          return null;
-        })
-        .filter(Boolean); // Remove null values
-
-      await Promise.all(updates);
+      await Promise.all(
+        sorted.map((topicId, index) =>
+          this.topicRepository.updateTopic(topicId, { sort_order: index + 1 }),
+        ),
+      );
 
       return {
         success: true,
-        message: `Successfully sorted ${sortedTopicNames.length} topics chronologically`,
-        sortedCount: sortedTopicNames.length,
+        message: `Successfully sorted ${sorted.length} of ${topics.length} topics chronologically`,
+        sortedCount: sorted.length,
+        total: topics.length,
       };
     } catch (error: unknown) {
       if (error instanceof ApiError) throw error;

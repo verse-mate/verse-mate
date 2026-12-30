@@ -1,8 +1,16 @@
 "use client";
-import { useRouter } from "next/navigation";
+import { whenAccessIsLost } from "backend-api";
 import type { ReactNode } from "react";
-import { useEffect } from "react";
+import { createContext, useContext, useEffect } from "react";
+import { signInAddressFromHere } from "../../auth/return-address";
+import type { UserSession } from "../../hooks/session";
 import { userSession } from "../../hooks/userSession";
+
+const StaffContext = createContext<UserSession | null>(null);
+
+export const useStaff = () => useContext(StaffContext);
+
+const theGuardSendsThemToSignIn = () => {};
 
 interface AdminGuardProps {
   children: ReactNode;
@@ -10,13 +18,16 @@ interface AdminGuardProps {
 
 export const AdminGuard = ({ children }: AdminGuardProps) => {
   const { session, loading } = userSession();
-  const router = useRouter();
+
+  useEffect(() => {
+    if (loading) return whenAccessIsLost(theGuardSendsThemToSignIn);
+  }, [loading]);
 
   useEffect(() => {
     if (!loading && (!session || !session.is_admin)) {
-      router.push("/");
+      window.location.replace(signInAddressFromHere());
     }
-  }, [session, loading, router]);
+  }, [session, loading]);
 
   if (loading) {
     return (
@@ -48,5 +59,7 @@ export const AdminGuard = ({ children }: AdminGuardProps) => {
     );
   }
 
-  return <>{children}</>;
+  return (
+    <StaffContext.Provider value={session}>{children}</StaffContext.Provider>
+  );
 };

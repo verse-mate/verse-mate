@@ -1,4 +1,5 @@
 import { Elysia, t } from "elysia";
+import { noTimeLimit } from "../common/no-time-limit";
 import { TopicDto, UpdateTopicDto } from "../topics/dto/topic.dto";
 
 // This is now a simple Elysia instance that defines a group of routes.
@@ -58,6 +59,7 @@ const adminTopicPlugin = new Elysia().group("/topics", (app) =>
         return result;
       },
       {
+        beforeHandle: noTimeLimit,
         body: t.Object({
           category: t.String(),
         }),
@@ -97,6 +99,7 @@ const adminTopicPlugin = new Elysia().group("/topics", (app) =>
         };
       },
       {
+        beforeHandle: noTimeLimit,
         body: t.Object({
           model: t.String(),
           source_language_code: t.Optional(t.String()),
@@ -145,6 +148,7 @@ const adminTopicPlugin = new Elysia().group("/topics", (app) =>
         };
       },
       {
+        beforeHandle: noTimeLimit,
         body: t.Object({
           model: t.String(),
           source_language_code: t.Optional(t.String()),
@@ -174,28 +178,20 @@ const adminTopicPlugin = new Elysia().group("/topics", (app) =>
         } = body;
 
         const batchOperationService = store.getBatchOperationService();
-        const result =
-          await batchOperationService.generateTopicCompleteTranslationBatch(
-            model,
-            currentUserId,
-            source_language_code,
-            target_language_code,
-            explanation_types,
-            skip_existing,
-            effort,
-            category,
-            topic_id,
-          );
-
-        return {
-          success: true,
-          parentBatchId: result.parentBatchId,
-          childBatches: result.childBatches,
-          totalRequests: result.totalRequests,
-          message: "Complete topic translation batch created successfully",
-        };
+        return batchOperationService.generateTopicCompleteTranslationBatch(
+          model,
+          currentUserId,
+          source_language_code,
+          target_language_code,
+          explanation_types,
+          skip_existing,
+          effort,
+          category,
+          topic_id,
+        );
       },
       {
+        beforeHandle: noTimeLimit,
         body: t.Object({
           model: t.String(),
           source_language_code: t.Optional(t.String()),

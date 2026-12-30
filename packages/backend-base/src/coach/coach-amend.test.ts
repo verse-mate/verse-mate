@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { db as Database } from "database";
-import { getCleanConnectionString } from "database/src/utils/ssl-config";
-import { Kysely, PostgresDialect, sql } from "kysely";
-import { Pool } from "pg";
+import { sql } from "kysely";
 
+import { withPoolOf } from "../shared/pool.test-helpers";
 import { CoachAmendService } from "./coach-amend.service";
 import { reattributeSession } from "./coach-attribution";
 import { COACH_PIPELINE_LIVE } from "./coach-cutover";
@@ -311,44 +310,6 @@ describe("a delivered report can be revised", () => {
     expect(feedback.headline).toBe("first concurrent headline");
     expect(feedback.strengths).toEqual(["second concurrent strength"]);
   });
-
-  const POOL_PROBE = "coach-amend-pool-probe";
-
-  async function withPoolOf<T>(
-    max: number,
-    run: (pool: typeof Database) => Promise<T>,
-  ): Promise<T> {
-    const kysely = new Kysely<never>({
-      dialect: new PostgresDialect({
-        pool: new Pool({
-          connectionString: getCleanConnectionString(),
-          max,
-          application_name: POOL_PROBE,
-        }),
-      }),
-    });
-    const pool = {
-      getOrCreateConnection: () => kysely,
-      closeConnection: () => undefined,
-    } as unknown as typeof Database;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      return await Promise.race([
-        run(pool),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(async () => {
-            await sql`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = ${POOL_PROBE}`.execute(
-              conn,
-            );
-            reject(new Error(`pool of ${max} deadlocked`));
-          }, 3000);
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-      void kysely.destroy();
-    }
-  }
 
   it("an amendment completes on a pool of one connection", async () => {
     await seed();
@@ -780,6 +741,7 @@ describe("a delivered report can be revised", () => {
     });
     expect(amended.applied).toBe(true);
     const [revision] = await new CoachService(Database).listRevisions(REPORT);
+    if (revision.kind !== "revision") throw new Error("expected a revision");
     expect(revision.changes.body).toEqual({
       improvements: {
         from: ["Call on quiet members"],

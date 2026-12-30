@@ -1,4 +1,8 @@
 import OpenAI from "openai";
+import {
+  AI_MODERATION_CATEGORIES,
+  type AiModerationScores,
+} from "./ai-provider.interface";
 import type {
   AiBatchCreateOptions,
   AiBatchResult,
@@ -14,7 +18,9 @@ import type {
   AiResponseResult,
   AiTranscription,
 } from "./ai-provider.interface";
+import { currentModel } from "./model-ids";
 
+const MODERATION_MODEL = "omni-moderation-latest";
 const REASONING_MODEL = /^(?!.*-chat)(gpt-([5-9]|[1-9]\d)|o\d)/;
 const STREAM_IDLE_MS = 90_000;
 const STREAM_TOTAL_MS = 15 * 60_000;
@@ -39,8 +45,6 @@ interface OpenAiStreamEvent {
 /**
  * OpenAI implementation of AiProvider. Uses the `openai` SDK; chat requests go
  * through the Responses API, streamed.
- *
- * Apikey from `OPEN_AI_KEY` env. Models passed through as-is.
  */
 export class OpenAiProvider implements AiProvider {
   readonly name = "openai";
@@ -79,9 +83,30 @@ export class OpenAiProvider implements AiProvider {
     };
   }
 
+  async moderate(opts: {
+    text: string;
+    signal?: AbortSignal;
+  }): Promise<AiModerationScores> {
+    const response = await this.client.moderations.create(
+      { model: MODERATION_MODEL, input: opts.text },
+      { signal: opts.signal },
+    );
+    const scores = response.results?.[0]?.category_scores as
+      | Partial<AiModerationScores>
+      | undefined;
+    if (
+      !AI_MODERATION_CATEGORIES.every((name) => Number.isFinite(scores?.[name]))
+    )
+      throw new Error("OpenAI moderation answered without every score");
+    return scores as AiModerationScores;
+  }
+
   async chatComplete(opts: AiChatOptions): Promise<AiChatResponse> {
     const body = responsesBody(opts);
     const abort = new AbortController();
+    const stop = () => abort.abort();
+    if (opts.signal?.aborted) stop();
+    opts.signal?.addEventListener("abort", stop, { once: true });
     let stalled = false;
     let idle: ReturnType<typeof setTimeout> | undefined;
     const quiet = () => {
@@ -96,13 +121,16 @@ export class OpenAiProvider implements AiProvider {
       return await this.streamChat(opts, body, abort.signal, quiet, () =>
         stalled
           ? `no data for ${this.idleMs} ms`
-          : abort.signal.aborted
-            ? `ran past the ${this.totalMs} ms limit`
-            : null,
+          : opts.signal?.aborted
+            ? "the caller stopped waiting"
+            : abort.signal.aborted
+              ? `ran past the ${this.totalMs} ms limit`
+              : null,
       );
     } finally {
       clearTimeout(idle);
       clearTimeout(total);
+      opts.signal?.removeEventListener("abort", stop);
     }
   }
 
@@ -184,7 +212,7 @@ export class OpenAiProvider implements AiProvider {
 
   async responsesCreate(opts: AiResponseOptions): Promise<AiResponseResult> {
     const response = await (this.client as any).responses.create({
-      model: opts.model,
+      model: currentModel(opts.model),
       ...(opts.instructions !== undefined && {
         instructions: opts.instructions,
       }),
@@ -240,13 +268,16 @@ export class OpenAiProvider implements AiProvider {
       expires_after: BATCH_FILE_EXPIRY,
     });
     try {
-      const batch = await this.client.batches.create({
-        input_file_id: file.id,
-        endpoint: "/v1/responses",
-        completion_window: "24h",
-        metadata,
-        output_expires_after: BATCH_FILE_EXPIRY,
-      });
+      const batch = await this.client.batches.create(
+        {
+          input_file_id: file.id,
+          endpoint: "/v1/responses",
+          completion_window: "24h",
+          metadata,
+          output_expires_after: BATCH_FILE_EXPIRY,
+        },
+        ONCE,
+      );
       return batch.id;
     } catch (error) {
       await this.client.files.delete(file.id).catch(() => undefined);
@@ -287,12 +318,15 @@ export class OpenAiProvider implements AiProvider {
   }
 
   async batchesCreate(opts: AiBatchCreateOptions): Promise<AiBatchResult> {
-    const batch = await this.client.batches.create({
-      input_file_id: opts.inputFileId,
-      endpoint: opts.endpoint,
-      completion_window: opts.completionWindow ?? "24h",
-      ...(opts.metadata && { metadata: opts.metadata }),
-    });
+    const batch = await this.client.batches.create(
+      {
+        input_file_id: opts.inputFileId,
+        endpoint: opts.endpoint,
+        completion_window: opts.completionWindow ?? "24h",
+        ...(opts.metadata && { metadata: opts.metadata }),
+      },
+      ONCE,
+    );
     return mapOpenAiBatch(batch);
   }
 
@@ -336,6 +370,8 @@ interface BatchRow {
   } | null;
   error?: { message?: string } | null;
 }
+
+const ONCE = { maxRetries: 0 };
 
 const BATCH_FILE_EXPIRY = {
   anchor: "created_at" as const,
@@ -389,9 +425,10 @@ function responsesBody(opts: AiChatOptions): Record<string, unknown> {
     throw new Error(
       `OpenAI images must be inline data: image URLs for model=${opts.model}`,
     );
-  const reasons = REASONING_MODEL.test(opts.model);
+  const model = currentModel(opts.model);
+  const reasons = REASONING_MODEL.test(model);
   return {
-    model: opts.model,
+    model,
     input: opts.messages.map((m) =>
       m.role === "user" && m.images?.length
         ? {

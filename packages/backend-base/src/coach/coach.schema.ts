@@ -1,5 +1,7 @@
-import { t } from "elysia";
+import { type Static, t } from "elysia";
+import { DateTime, DateTimeOrNull } from "../common/response-schemas";
 
+import { CLASS_RECURRENCES } from "./dto/coach.dto";
 import { DIMENSIONS } from "./rubric";
 
 export const MODEL_INITIATIVES_MAX = 3;
@@ -61,11 +63,14 @@ const CLASS_FIELDS = {
   id: t.String(),
   name: t.String(),
   classDate: t.Union([t.String(), t.Null()]),
-  recurrence: t.String(),
+  recurrence: t.UnionEnum(CLASS_RECURRENCES),
   zoomLink: t.String(),
   startTime: t.Union([t.String(), t.Null()]),
   timeZone: t.Union([t.String(), t.Null()]),
   notetaker: t.Boolean(),
+  // The class's recordings page, opened without signing in, or null when it
+  // is turned off (ThorSPB/notetaker D33).
+  shareUrl: t.Union([t.String(), t.Null()]),
 };
 
 export const CoachClassSchema = t.Object(CLASS_FIELDS);
@@ -89,12 +94,31 @@ export const NotetakerStatusSchema = t.Object({
   connected: t.Boolean(),
   zoomEmail: t.Union([t.String(), t.Null()]),
   connectUrl: t.String(),
+  // The same, started in the portal: Zoom brings the coach back to it.
+  portalConnectUrl: t.String(),
+  // The connection lets Class Setup create, change and delete its meetings;
+  // false while connected → connect again to grant that (notetaker D31).
+  canManageMeetings: t.Boolean(),
 });
 
 const LeaderRefSchema = t.Union([
   t.Object({ id: t.String(), name: t.String() }),
   t.Null(),
 ]);
+
+// A connected coach's scheduled Zoom meeting, in Class Setup's terms.
+const MEETING_FIELDS = {
+  meetingId: t.String(),
+  topic: t.String(),
+  joinUrl: t.String(),
+  hostEmail: t.String(),
+  classDate: t.Union([t.String(), t.Null()]),
+  startTime: t.Union([t.String(), t.Null()]),
+  timeZone: t.Union([t.String(), t.Null()]),
+  recurrence: t.String(),
+  invited: t.Boolean(),
+  classId: t.Union([t.String(), t.Null()]),
+};
 
 // The admin's view of the notetaker: connected Zoom accounts and their
 // scheduled meetings, in Class Setup's terms. `classId` names the class that
@@ -112,19 +136,48 @@ export const NotetakerZoomSchema = t.Object({
   ),
   meetings: t.Array(
     t.Object({
-      meetingId: t.String(),
-      topic: t.String(),
-      joinUrl: t.String(),
-      hostEmail: t.String(),
-      classDate: t.Union([t.String(), t.Null()]),
-      startTime: t.Union([t.String(), t.Null()]),
-      timeZone: t.Union([t.String(), t.Null()]),
-      recurrence: t.String(),
-      invited: t.Boolean(),
+      ...MEETING_FIELDS,
       leader: LeaderRefSchema,
-      classId: t.Union([t.String(), t.Null()]),
     }),
   ),
+});
+
+// The signed-in leader's own scheduled Zoom meetings (their connected
+// account), to pick the ones the bot records. `classId` names their class
+// that already records a meeting.
+export const NotetakerMeetingsSchema = t.Object({
+  available: t.Boolean(),
+  meetings: t.Array(t.Object(MEETING_FIELDS)),
+});
+
+// What the bot did, per class id: its next start on the bot's calendar and
+// its latest runs. `status`: starting, joining, waiting_room, in_meeting,
+// recording, recording_denied, processing, recorded, failed. `reason` (a
+// failure): not_admitted, recording_denied, meeting_not_started, bot_error.
+// `available` false: the notetaker did not answer.
+export const NotetakerActivitySchema = t.Object({
+  available: t.Boolean(),
+  classes: t.Record(
+    t.String(),
+    t.Object({
+      next: t.Union([t.String(), t.Null()]),
+      recent: t.Array(
+        t.Object({
+          start: t.Union([t.String(), t.Null()]),
+          status: t.String(),
+          reason: t.Union([t.String(), t.Null()]),
+          updatedAt: t.Union([t.String(), t.Null()]),
+        }),
+      ),
+    }),
+  ),
+});
+
+// A leader disconnected their Zoom account from the notetaker. `disconnected`
+// false: nothing was connected on their addresses.
+export const NotetakerDisconnectSchema = t.Object({
+  available: t.Boolean(),
+  disconnected: t.Boolean(),
 });
 
 // A coaching note as returned to the portal. Declared so Elysia passes
@@ -182,6 +235,32 @@ export const ReportSchema = t.Object({
   hasRetainedRecording: t.Optional(t.Boolean()),
   notes: t.Optional(t.Array(NoteSchema)),
 });
+
+const keeps = { additionalProperties: true } as const;
+
+export const ReportSummaryItemSchema = t.Object(
+  {
+    id: t.String(),
+    date: t.String(),
+    dateLabel: t.Optional(t.String()),
+    session: t.Optional(t.String()),
+    topic: t.Optional(t.String()),
+    duration: t.Optional(t.String()),
+    attendees: t.Optional(t.Union([t.Number(), t.Null()])),
+    newcomers: t.Optional(t.Number()),
+    score: t.Optional(t.Number()),
+    status: t.Optional(t.String()),
+    statusEmoji: t.Optional(t.String()),
+    pdfUrl: t.Optional(t.String()),
+    docUrl: t.Optional(t.String()),
+    held: t.Optional(t.Boolean()),
+    hasRetainedRecording: t.Optional(t.Boolean()),
+    attachedRecordingUrl: t.Optional(t.Union([t.String(), t.Null()])),
+  },
+  keeps,
+);
+
+export type ReportSummaryItem = Static<typeof ReportSummaryItemSchema>;
 
 // ─── Monthly cross-leader analysis ─────────────────────────────────────────
 
@@ -567,27 +646,168 @@ export const RevisionSendSchema = t.Object({
   skipped: t.Optional(t.Array(t.String())),
 });
 
+const StoredProseSchema = t.Array(
+  t.Object(
+    {
+      title: t.String(),
+      paragraphs: t.Array(t.String()),
+      evidence: t.Optional(
+        t.Object({ quote: t.String(), timestamp: t.String() }),
+      ),
+    },
+    keeps,
+  ),
+);
+
+const AmendedFieldValue = t.Union([
+  t.String(),
+  t.Array(t.String()),
+  StoredProseSchema,
+  t.Null(),
+]);
+
+const FieldChangeSchema = t.Object({
+  from: t.Optional(AmendedFieldValue),
+  to: AmendedFieldValue,
+});
+
+const ScoreAndRationaleSchema = t.Object({
+  score: t.Union([t.Number(), t.Null()]),
+  rationale: t.String(),
+});
+
+const RevisionPreviousSchema = t.Partial(
+  t.Object(
+    {
+      summary: t.Object(
+        {
+          dateLabel: t.Optional(t.String()),
+          session: t.Optional(t.String()),
+          topic: t.Optional(t.String()),
+          duration: t.Optional(t.String()),
+          attendees: t.Optional(t.Union([t.Number(), t.Null()])),
+          newcomers: t.Optional(t.Number()),
+          score: t.Optional(t.Number()),
+          status: t.Optional(t.String()),
+          statusEmoji: t.Optional(t.String()),
+          pdfUrl: t.Optional(t.String()),
+          docUrl: t.Optional(t.String()),
+        },
+        keeps,
+      ),
+      metrics: t.Object(
+        {
+          base: t.Optional(t.Number()),
+          newcomerBonus: t.Optional(t.Number()),
+          sizeBonus: t.Optional(t.Number()),
+          clusters: t.Optional(
+            t.Array(t.Object(ClusterSchema.properties, keeps)),
+          ),
+          dimensions: t.Optional(
+            t.Array(t.Object(DimensionSchema.properties, keeps)),
+          ),
+        },
+        keeps,
+      ),
+      body: t.Object(
+        {
+          bigIdeas: t.Optional(t.Array(t.String())),
+          feedback: t.Optional(
+            t.Object(
+              {
+                headline: t.Optional(t.String()),
+                overview: t.Optional(t.Array(t.String())),
+                strengths: t.Optional(t.Array(t.String())),
+                improvements: t.Optional(t.Array(t.String())),
+                recommendations: t.Optional(t.Array(t.String())),
+                strengthsProse: t.Optional(StoredProseSchema),
+                improvementsProse: t.Optional(StoredProseSchema),
+                recommendationsProse: t.Optional(StoredProseSchema),
+              },
+              keeps,
+            ),
+          ),
+          sections: t.Optional(
+            t.Array(t.Object(SectionSchema.properties, keeps)),
+          ),
+        },
+        keeps,
+      ),
+      firstLesson: t.Boolean(),
+      dimensions: t.Array(
+        t.Object({
+          n: t.Number(),
+          score: t.Union([t.Number(), t.Null()]),
+          rationale: t.String(),
+          provenance: t.String(),
+        }),
+      ),
+    },
+    keeps,
+  ),
+);
+
+const RevisionChangesSchema = t.Object(
+  {
+    dimensions: t.Optional(
+      t.Array(
+        t.Object({
+          n: t.Number(),
+          from: ScoreAndRationaleSchema,
+          to: ScoreAndRationaleSchema,
+        }),
+      ),
+    ),
+    firstLesson: t.Optional(t.Object({ from: t.Boolean(), to: t.Boolean() })),
+    body: t.Optional(
+      t.Object({
+        headline: t.Optional(FieldChangeSchema),
+        overview: t.Optional(FieldChangeSchema),
+        strengths: t.Optional(FieldChangeSchema),
+        improvements: t.Optional(FieldChangeSchema),
+        recommendations: t.Optional(FieldChangeSchema),
+        strengthsProse: t.Optional(FieldChangeSchema),
+        improvementsProse: t.Optional(FieldChangeSchema),
+        recommendationsProse: t.Optional(FieldChangeSchema),
+      }),
+    ),
+  },
+  keeps,
+);
+
+const EditChangesSchema = t.Object(
+  {
+    improvements: t.Optional(FieldChangeSchema),
+    improvementsProse: t.Optional(FieldChangeSchema),
+  },
+  keeps,
+);
+
+export type RevisionPrevious = Static<typeof RevisionPreviousSchema>;
+export type RevisionChanges = Static<typeof RevisionChangesSchema>;
+export type EditChanges = Static<typeof EditChangesSchema>;
+
 export const RevisionsSchema = t.Object({
   revisions: t.Array(
     t.Union([
       t.Object({
         kind: t.Literal("revision"),
         revision: t.Number(),
-        previous: t.Record(t.String(), t.Unknown()),
-        changes: t.Record(t.String(), t.Unknown()),
+        previous: RevisionPreviousSchema,
+        changes: RevisionChangesSchema,
         amendedBy: t.Union([t.String(), t.Null()]),
-        amendedAt: t.Date(),
+        amendedAt: DateTime,
         sentTo: t.Array(t.String()),
         skipped: t.Array(t.String()),
-        sentAt: t.Union([t.Date(), t.Null()]),
+        sentAt: DateTimeOrNull,
         attemptedTo: t.Array(t.String()),
       }),
       t.Object({
         kind: t.Literal("edit"),
         edit: t.Number(),
-        changes: t.Record(t.String(), t.Unknown()),
+        changes: EditChangesSchema,
         editedBy: t.Union([t.String(), t.Null()]),
-        editedAt: t.Date(),
+        editedAt: DateTime,
       }),
     ]),
   ),
@@ -692,6 +912,85 @@ export const ParallelRunComparisonSchema = t.Object({
     needsPairing: t.Number(),
     unmatchedBackend: t.Number(),
     unmatchedHost: t.Number(),
+  }),
+});
+
+const NotetakerSideSchema = t.Object({
+  sourceSessionId: t.String(),
+  state: t.String(),
+  reportId: t.Union([t.String(), t.Null()]),
+  composite: t.Union([t.Number(), t.Null()]),
+});
+
+const NotetakerPlaceSchema = {
+  coachId: t.Union([t.String(), t.Null()]),
+  rotatingClassId: t.Union([t.Number(), t.Null()]),
+  date: t.String(),
+};
+
+/** The notetaker shadow beside the Fireflies bot (COACH_NOTETAKER_SHADOW). */
+export const NotetakerComparisonSchema = t.Object({
+  enabled: t.Boolean(),
+  since: t.Union([t.String(), t.Null()]),
+  pairs: t.Array(
+    t.Object({
+      ...NotetakerPlaceSchema,
+      classKey: t.Union([t.String(), t.Null()]),
+      fireflies: NotetakerSideSchema,
+      notetaker: NotetakerSideSchema,
+      comparison: t.Union([
+        t.Object({
+          compositeDifference: t.Union([t.Number(), t.Null()]),
+          dimensions: t.Array(
+            t.Object({
+              n: t.Number(),
+              fireflies: t.Union([t.Number(), t.Null()]),
+              notetaker: t.Union([t.Number(), t.Null()]),
+              difference: t.Union([t.Number(), t.Null()]),
+            }),
+          ),
+          withinOne: t.Number(),
+          comparable: t.Number(),
+          flagged: t.Boolean(),
+          flagReasons: t.Array(
+            t.Union([
+              t.Literal("composite"),
+              t.Literal("dimension"),
+              t.Literal("one-sided-not-applicable"),
+            ]),
+          ),
+        }),
+        t.Null(),
+      ]),
+    }),
+  ),
+  needsPairing: t.Array(
+    t.Object({
+      ...NotetakerPlaceSchema,
+      fireflies: t.Array(NotetakerSideSchema),
+      notetaker: t.Array(NotetakerSideSchema),
+    }),
+  ),
+  unmatched: t.Object({
+    fireflies: t.Array(
+      t.Object({ ...NotetakerPlaceSchema, ...NotetakerSideSchema.properties }),
+    ),
+    notetaker: t.Array(
+      t.Object({ ...NotetakerPlaceSchema, ...NotetakerSideSchema.properties }),
+    ),
+  }),
+  share: t.Object({
+    withinOne: t.Number(),
+    comparable: t.Number(),
+    ratio: t.Union([t.Number(), t.Null()]),
+  }),
+  counts: t.Object({
+    pairs: t.Number(),
+    compared: t.Number(),
+    flagged: t.Number(),
+    needsPairing: t.Number(),
+    unmatchedFireflies: t.Number(),
+    unmatchedNotetaker: t.Number(),
   }),
 });
 
@@ -859,6 +1158,11 @@ const UPLOAD_COMPLETE = {
 const UNKNOWN_CLASS = { "unknown-class": refusal(404, "Class not found") };
 
 const UNKNOWN_UPLOAD = { "unknown-upload": refusal(404, "Upload not found") };
+const SUPERSEDED = refusal(
+  409,
+  "This is not the copy of record of its class meeting: only the copy of record is released, requeued, redelivered or re-shared",
+);
+
 const NOT_A_DUPLICATE = {
   "not-a-duplicate": refusal(404, "No likely duplicate waits on that session"),
 };
@@ -921,9 +1225,22 @@ export const COACH_REFUSALS = {
       409,
       "The upload's report was already delivered, so the recording-bot session cannot replace it",
     ),
+    "shown-to-leader": refusal(
+      409,
+      "A leader can already see the copy of record's report, so another copy cannot replace it",
+    ),
+    "notetaker-off": refusal(
+      409,
+      "The notetaker's copies cannot become the copy of record while the notetaker switch is off",
+    ),
+    "copy-of-record": refusal(
+      409,
+      "That copy is already the copy of record of its class meeting",
+    ),
   },
   "POST /coach/admin/classes": UNKNOWN_LEADER,
   "PUT /coach/admin/classes/:id": UNKNOWN_CLASS,
+  "POST /coach/admin/classes/:id/share-link": UNKNOWN_CLASS,
   "DELETE /coach/admin/classes/:id": UNKNOWN_CLASS,
   "POST /coach/admin/rotating-classes": ROTATING_CLASS,
   "PUT /coach/admin/rotating-classes/:id": {
@@ -995,15 +1312,18 @@ export const COACH_REFUSALS = {
   "DELETE /coach/admin/leaders/:id/not-teaching": UNKNOWN_LEADER,
   "POST /coach/admin/reports/:reportId/release": {
     "not-held": refusal(404, "No report held for review"),
+    superseded: SUPERSEDED,
     "parallel-run-session": refusal(409, PARALLEL_RUN_SESSION),
     "no-mailer": refusal(409, NO_MAILER),
     "parallel-run": refusal(409, PARALLEL_RUN),
   },
   "POST /coach/admin/pipeline-failures/:sourceSessionId/requeue": {
     "parallel-run-session": refusal(409, PARALLEL_RUN_SESSION),
+    superseded: SUPERSEDED,
     "not-parked": refusal(404, "No parked session"),
   },
   "POST /coach/admin/reshares/:sourceSessionId/send": {
+    superseded: SUPERSEDED,
     "parallel-run": refusal(409, PARALLEL_RUN),
     "parallel-run-session": refusal(409, PARALLEL_RUN_SESSION),
     "unknown-session": refusal(404, "Session not found"),
@@ -1217,20 +1537,26 @@ export const UploadViewSchema = t.Object({
 
 export const LikelyDuplicateSchema = t.Object({
   sourceSessionId: t.String(),
-  source: t.Union([t.Literal("bot"), t.Literal("upload")]),
+  source: t.Union([
+    t.Literal("bot"),
+    t.Literal("upload"),
+    t.Literal("notetaker"),
+  ]),
   coachId: t.Union([t.String(), t.Null()]),
   classKey: t.Union([t.String(), t.Null()]),
   title: t.String(),
   sessionDate: t.String(),
   duplicateOf: t.Union([t.String(), t.Null()]),
-  against: t.Union([t.Literal("upload"), t.Literal("host-report")]),
+  against: t.Union([
+    t.Literal("upload"),
+    t.Literal("host-report"),
+    t.Literal("another-copy"),
+  ]),
   canScoreInstead: t.Boolean(),
+  canDismiss: t.Boolean(),
 });
 
-export const MonthlyReportRowSchema = t.Object({
-  id: t.Number(),
-  kind: t.Union([t.Literal("leader"), t.Literal("program")]),
-  coachId: t.Union([t.String(), t.Null()]),
+const monthlyReportRow = {
   month: t.String(),
   state: t.Union([
     t.Literal("held"),
@@ -1241,8 +1567,24 @@ export const MonthlyReportRowSchema = t.Object({
   ]),
   holdReason: t.Union([t.String(), t.Null()]),
   skipped: t.Array(t.String()),
-  summary: t.Unknown(),
-});
+};
+
+export const MonthlyReportRowSchema = t.Union([
+  t.Object({
+    id: t.Number(),
+    kind: t.Literal("leader"),
+    coachId: t.String(),
+    ...monthlyReportRow,
+    summary: LeaderMonthlySummarySchema,
+  }),
+  t.Object({
+    id: t.Number(),
+    kind: t.Literal("program"),
+    coachId: t.Null(),
+    ...monthlyReportRow,
+    summary: ProgramReportSchema,
+  }),
+]);
 
 export const MonthlyReportEditSchema = t.Object({
   strengths: t.Optional(
@@ -1289,4 +1631,17 @@ export const IdentityAuditSchema = t.Object({
     }),
   ),
   atRisk: t.Number(),
+});
+
+// A class's recordings page, as anyone with its link sees it (D33).
+export const PublicClassPageSchema = t.Object({
+  className: t.String(),
+  timeZone: t.Union([t.String(), t.Null()]),
+  recordings: t.Array(
+    t.Object({
+      id: t.String(),
+      startedAt: t.String(),
+      durationS: t.Union([t.Number(), t.Null()]),
+    }),
+  ),
 });

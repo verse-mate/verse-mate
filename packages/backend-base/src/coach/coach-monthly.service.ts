@@ -16,6 +16,7 @@ import {
 import { checkBenchmarkName, normalizeQuote } from "./coach-governance.service";
 import { coachModel } from "./coach-models";
 import { groupAddresses } from "./coach-rotating.service";
+import { CLASS_RECORDED } from "./coach-session-state";
 import { rowToReport } from "./coach-store.transform";
 import { MODEL_INITIATIVES_MAX } from "./coach.schema";
 import {
@@ -210,6 +211,7 @@ export class CoachMonthlyService {
       )
       .where("coach_id", "=", coachId)
       .where("held", "=", false)
+      .where(CLASS_RECORDED)
       .where(sql`to_char(session_date, 'YYYY-MM')`, "<=", upTo)
       .orderBy("session_date")
       .execute();

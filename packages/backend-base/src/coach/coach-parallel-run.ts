@@ -1,6 +1,7 @@
 import { type QueryExecutorProvider, sql } from "kysely";
 
 import type { db } from "../shared/shared.plugin";
+import { NO_TRANSCRIPT } from "./coach-session-state";
 import { DIMENSIONS, composeBaseScore, composeComposite } from "./rubric";
 
 export const FLAG_COMPOSITE_DIFFERENCE = 5;
@@ -148,7 +149,11 @@ export async function parallelRunComparison(
       ),
     )
     .where("coach_intake_sessions.parallel_run", "=", true)
+    .where("coach_intake_sessions.shadow", "=", false)
+    .where("coach_intake_sessions.fallback_of", "is", null)
     .where("coach_intake_sessions.coach_id", "is not", null)
+    // No class was recorded: nothing to compare with the host's report
+    .where("coach_intake_sessions.state", "!=", NO_TRANSCRIPT)
     .orderBy("coach_intake_sessions.session_date")
     .orderBy("coach_intake_sessions.source_session_id")
     .execute();
@@ -166,6 +171,8 @@ export async function parallelRunComparison(
       "coach_report_dimension_scores.machine_score as machine_score",
     ])
     .where("coach_intake_sessions.parallel_run", "=", true)
+    .where("coach_intake_sessions.shadow", "=", false)
+    .where("coach_intake_sessions.fallback_of", "is", null)
     .where("coach_intake_sessions.coach_id", "is not", null)
     .execute();
   const machineByReport = new Map<string, Map<number, number | null>>();
@@ -184,6 +191,7 @@ export async function parallelRunComparison(
         ),
       )
       .where("parallel_run", "=", true)
+      .where("shadow", "=", false)
       .executeTakeFirst()
   )?.first;
   const hostRows = since
@@ -316,6 +324,11 @@ export async function endParallelRun(
     UPDATE coach_intake_sessions s
     SET parallel_run = false, updated_at = now()
     WHERE s.parallel_run
+      -- A notetaker shadow session stays a parallel run for good: neither the
+      -- cutover nor a re-attribution may make it sendable. A copy waiting
+      -- behind another copy of its class meeting leaves with it, so it can go
+      -- ahead if the copy of record fails; only the copy of record is ever sent.
+      AND NOT s.shadow
       AND (s.coach_id IS NOT NULL OR s.rotating_class_id IS NOT NULL)
       ${only ? sql`AND s.source_session_id IN (${sql.join(only)})` : sql``}
       AND NOT EXISTS (

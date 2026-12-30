@@ -1,5 +1,7 @@
-import { InternalServerError } from "../../common/errors";
+import type Database from "database/src/models/Database";
+import { type Kysely, sql } from "kysely";
 import type { db } from "../../shared/shared.plugin";
+import { refuseSecondOfAType } from "./prompt.repository";
 
 export class UserPromptRepository {
   constructor(private readonly db: db) {}
@@ -75,28 +77,30 @@ export class UserPromptRepository {
     }
   }
 
-  async updatePromptTemplate(id: number, promptTemplate: string) {
-    console.log(`[TEMPLATE] Updating prompt template ${id}`);
+  async update(id: number, promptTemplate: string, startedFrom?: string) {
+    const { numUpdatedRows } = await this.db
+      .getOrCreateConnection()
+      .updateTable("user_prompt_templates")
+      .set({ prompt_template: promptTemplate, updated_at: new Date() })
+      .where("id", "=", id)
+      .$if(startedFrom !== undefined, (query) =>
+        query.where("prompt_template", "in", [
+          promptTemplate,
+          startedFrom as string,
+        ]),
+      )
+      .executeTakeFirst();
+    return numUpdatedRows > 0;
+  }
 
-    try {
-      await this.db
-        .getOrCreateConnection()
-        .updateTable("user_prompt_templates")
-        .set({
-          prompt_template: promptTemplate,
-          updated_at: new Date(),
-        })
-        .where("id", "=", id)
-        .execute();
-
-      return { success: true, updatedId: id };
-    } catch (error) {
-      console.error(`[TEMPLATE] Error updating prompt template ${id}:`, error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Unknown error",
-      };
-    }
+  async exists(id: number) {
+    const prompt = await this.db
+      .getOrCreateConnection()
+      .selectFrom("user_prompt_templates")
+      .where("id", "=", id)
+      .select("id")
+      .executeTakeFirst();
+    return prompt !== undefined;
   }
 
   async createPromptTemplate(
@@ -105,65 +109,24 @@ export class UserPromptRepository {
     promptTemplate: string,
     status: "active" | "inactive" = "active",
   ) {
-    console.log(`[TEMPLATE] Creating prompt template: ${templateName}`);
-
-    try {
-      const result = await this.db
-        .getOrCreateConnection()
-        .insertInto("user_prompt_templates")
-        .values({
-          template_name: templateName,
-          explanation_type: explanationType,
-          prompt_template: promptTemplate,
-          status,
-        })
-        .returning([
-          "id",
-          "template_name",
-          "explanation_type",
-          "prompt_template",
-          "status",
-        ])
-        .executeTakeFirst();
-
-      if (result) {
-        return result;
-      }
-      throw new InternalServerError("Failed to create prompt template");
-    } catch (error) {
-      console.error("[TEMPLATE] Error creating prompt template:", error);
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Unknown error",
-      };
-    }
-  }
-
-  async deactivatePromptTemplate(id: number) {
-    console.log(`[TEMPLATE] Deactivating prompt template ${id}`);
-
-    try {
-      await this.db
-        .getOrCreateConnection()
-        .updateTable("user_prompt_templates")
-        .set({
-          status: "inactive",
-          updated_at: new Date(),
-        })
-        .where("id", "=", id)
-        .execute();
-
-      return { success: true, deactivatedId: id };
-    } catch (error) {
-      console.error(
-        `[TEMPLATE] Error deactivating prompt template ${id}:`,
-        error,
-      );
-      return {
-        success: false,
-        error: error instanceof Error ? error.message : "Unknown error",
-      };
-    }
+    return this.db
+      .getOrCreateConnection()
+      .insertInto("user_prompt_templates")
+      .values({
+        template_name: templateName,
+        explanation_type: explanationType,
+        prompt_template: promptTemplate,
+        status,
+      })
+      .returning([
+        "id",
+        "template_name",
+        "explanation_type",
+        "prompt_template",
+        "status",
+      ])
+      .executeTakeFirstOrThrow()
+      .catch(refuseSecondOfAType);
   }
 
   async delete(id: number) {
@@ -174,24 +137,26 @@ export class UserPromptRepository {
       .execute();
   }
 
-  async getTypeById(id: number) {
-    const prompt = await this.db
-      .getOrCreateConnection()
-      .selectFrom("user_prompt_templates")
-      .where("id", "=", id)
-      .select("explanation_type")
-      .executeTakeFirst();
-    return prompt?.explanation_type;
-  }
-
-  async setInactiveByType(type: string) {
-    return this.db
-      .getOrCreateConnection()
+  async setActive(
+    id: number,
+    connection: Pick<
+      Kysely<Database>,
+      "updateTable"
+    > = this.db.getOrCreateConnection(),
+  ) {
+    const { numUpdatedRows } = await connection
       .updateTable("user_prompt_templates")
-      .set({ status: "inactive" })
-      .where("explanation_type", "=", type)
-      .where("status", "=", "active")
-      .execute();
+      .set({
+        status: sql<string>`case when id = ${id} then 'active' else 'inactive' end`,
+      })
+      .where("explanation_type", "=", (eb) =>
+        eb
+          .selectFrom("user_prompt_templates as chosen")
+          .where("chosen.id", "=", id)
+          .select("chosen.explanation_type"),
+      )
+      .executeTakeFirst();
+    return numUpdatedRows > 0;
   }
 
   async setStatus(id: number, status: "active" | "inactive") {

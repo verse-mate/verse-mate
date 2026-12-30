@@ -18,7 +18,7 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Fonts (Inter and Merriweather) are bundled from `src/fonts` through `next/font/local`, so the build never fetches Google Fonts. Keep the font files as shipped and leave their OFL licences beside them.
 
 ## Learn More
 

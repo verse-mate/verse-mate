@@ -1,8 +1,11 @@
+export const SHARED_LABEL = "room-shared";
+
 export interface TimedLine {
   speakerId: string;
   isLeader: boolean;
   text: string;
   startTime?: number | null;
+  sharedLabel?: boolean;
 }
 
 export function timedLinesFrom(
@@ -11,6 +14,7 @@ export function timedLinesFrom(
     isLeader: boolean;
     text: string;
     start_time: number | null;
+    sharedLabel?: boolean;
   }>,
 ): TimedLine[] {
   return sentences.map((s) => ({
@@ -18,6 +22,7 @@ export function timedLinesFrom(
     isLeader: s.isLeader,
     text: s.text,
     startTime: s.start_time,
+    ...(s.sharedLabel ? { sharedLabel: true } : {}),
   }));
 }
 

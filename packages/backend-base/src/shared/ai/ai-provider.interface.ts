@@ -29,7 +29,6 @@ export interface AiChatMessage {
 }
 
 export interface AiChatOptions {
-  /** Model identifier, provider-specific. e.g. "gpt-5", "gpt-5-nano", "stub". */
   model: string;
   /** Conversation messages in order. */
   messages: AiChatMessage[];
@@ -44,6 +43,7 @@ export interface AiChatOptions {
    * Pass-through; not all providers honor this.
    */
   responseFormat?: { type: "text" | "json_object" };
+  signal?: AbortSignal;
 }
 
 export interface AiChatResponse {
@@ -65,7 +65,6 @@ export interface AiChatResponse {
  * translation where instruction-style input is preferred over messages.
  */
 export interface AiResponseOptions {
-  /** Model identifier (e.g. "gpt-5", "gpt-5-nano"). */
   model: string;
   /** Free-form instruction string (system role equivalent). */
   instructions?: string;
@@ -184,6 +183,26 @@ export interface AiTranscription {
   segments: Array<{ start: number; end: number; text: string }>;
 }
 
+export const AI_MODERATION_CATEGORIES = [
+  "harassment",
+  "harassment/threatening",
+  "hate",
+  "hate/threatening",
+  "illicit",
+  "illicit/violent",
+  "self-harm",
+  "self-harm/instructions",
+  "self-harm/intent",
+  "sexual",
+  "sexual/minors",
+  "violence",
+  "violence/graphic",
+] as const;
+
+export type AiModerationCategory = (typeof AI_MODERATION_CATEGORIES)[number];
+
+export type AiModerationScores = Record<AiModerationCategory, number>;
+
 export interface AiProvider {
   /** Provider identifier (e.g. "openai", "stub"). */
   readonly name: string;
@@ -192,6 +211,11 @@ export interface AiProvider {
     file: File | Blob;
     model?: string;
   }): Promise<AiTranscription>;
+
+  moderate?(opts: {
+    text: string;
+    signal?: AbortSignal;
+  }): Promise<AiModerationScores>;
 
   /** Send a chat completion request. */
   chatComplete(opts: AiChatOptions): Promise<AiChatResponse>;

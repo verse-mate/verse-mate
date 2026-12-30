@@ -10,6 +10,7 @@ import type { default as BooksTable } from "./Books";
 import type { default as ChaptersTable } from "./Chapters";
 import type { default as CoachAdminsTable } from "./CoachAdmins";
 import type { default as CoachCalibrationRunsTable } from "./CoachCalibrationRuns";
+import type { default as CoachClassRecordingsTable } from "./CoachClassRecordings";
 import type { default as CoachClassesTable } from "./CoachClasses";
 import type { default as CoachDatasetMetaTable } from "./CoachDatasetMeta";
 import type { default as CoachIntakeSessionsTable } from "./CoachIntakeSessions";
@@ -40,6 +41,8 @@ import type { default as CoachRotatingClassesTable } from "./CoachRotatingClasse
 import type { default as CoachSessionAssetsTable } from "./CoachSessionAssets";
 import type { default as CoachUploadsTable } from "./CoachUploads";
 import type { default as CoachZoomLinksTable } from "./CoachZoomLinks";
+import type { default as CommentStopsTable } from "./CommentStops";
+import type { default as CommentsTable } from "./Comments";
 import type { default as ConversationsTable } from "./Conversations";
 import type { default as DailyVerseHistoryTable } from "./DailyVerseHistory";
 import type { default as DailyVerseTagsTable } from "./DailyVerseTags";
@@ -52,7 +55,10 @@ import type { default as ExplanationLanguagesTable } from "./ExplanationLanguage
 import type { default as ExplanationRatingsTable } from "./ExplanationRatings";
 import type { default as ExplanationsTable } from "./Explanations";
 import type { default as FavoritesTable } from "./Favorites";
+import type { default as FeatureFlagOverridesTable } from "./FeatureFlagOverrides";
+import type { default as FeatureFlagsTable } from "./FeatureFlags";
 import type { default as GenresTable } from "./Genres";
+import type { default as HiddenProfilesTable } from "./HiddenProfiles";
 import type { default as HighlightThemesTable } from "./HighlightThemes";
 import type { default as JesusCollectionEntriesTable } from "./JesusCollectionEntries";
 import type { default as JesusCollectionEventsTable } from "./JesusCollectionEvents";
@@ -79,9 +85,22 @@ import type { default as KyselyMigrationLockTable } from "./KyselyMigrationLock"
 import type { default as LemmaTranslationsTable } from "./LemmaTranslations";
 import type { default as LemmasTable } from "./Lemmas";
 import type { default as MessagesTable } from "./Messages";
+import type { default as ModerationDecisionsTable } from "./ModerationDecisions";
+import type { default as ModerationItemsTable } from "./ModerationItems";
+import type { default as ModerationReportsTable } from "./ModerationReports";
 import type { default as NotesTable } from "./Notes";
 import type { default as NotificationBroadcastsTable } from "./NotificationBroadcasts";
+import type { default as OriginalWordRenderingsTable } from "./OriginalWordRenderings";
+import type { default as OriginalWordVersesTable } from "./OriginalWordVerses";
+import type { default as PlanGroupMembersTable } from "./PlanGroupMembers";
+import type { default as PlanGroupNoticesTable } from "./PlanGroupNotices";
+import type { default as PlanGroupsTable } from "./PlanGroups";
 import type { default as PromptsTable } from "./Prompts";
+import type { default as ReadingPlanDaysTable } from "./ReadingPlanDays";
+import type { default as ReadingPlanSegmentsTable } from "./ReadingPlanSegments";
+import type { default as ReadingPlanShelfItemsTable } from "./ReadingPlanShelfItems";
+import type { default as ReadingPlanShelvesTable } from "./ReadingPlanShelves";
+import type { default as ReadingPlansTable } from "./ReadingPlans";
 import type { default as RefreshTokensTable } from "./RefreshTokens";
 import type { default as StudiesTable } from "./Studies";
 import type { default as StudyLabelsTable } from "./StudyLabels";
@@ -90,6 +109,7 @@ import type { default as StudyTranslationsTable } from "./StudyTranslations";
 import type { default as SubtitlesTable } from "./Subtitles";
 import type { default as SupportConversationsTable } from "./SupportConversations";
 import type { default as SupportMessagesTable } from "./SupportMessages";
+import type { default as TermsAgreementsTable } from "./TermsAgreements";
 import type { default as TopicExplanationsTable } from "./TopicExplanations";
 import type { default as TopicReferencesTable } from "./TopicReferences";
 import type { default as TopicTranslationsTable } from "./TopicTranslations";
@@ -97,12 +117,19 @@ import type { default as TopicsTable } from "./Topics";
 import type { default as TranslationJobsTable } from "./TranslationJobs";
 import type { default as TranslationTemplatesTable } from "./TranslationTemplates";
 import type { default as UserTable } from "./User";
+import type { default as UserBlocksTable } from "./UserBlocks";
+import type { default as UserChapterActivityTable } from "./UserChapterActivity";
+import type { default as UserMemorizeVersesTable } from "./UserMemorizeVerses";
 import type { default as UserProgressTable } from "./UserProgress";
 import type { default as UserPromptTemplatesTable } from "./UserPromptTemplates";
+import type { default as UserReadingDaysTable } from "./UserReadingDays";
+import type { default as UserReadingPlanProgressTable } from "./UserReadingPlanProgress";
+import type { default as UserReadingPlansTable } from "./UserReadingPlans";
 import type { default as UserRecentlyViewedBooksTable } from "./UserRecentlyViewedBooks";
 import type { default as UserSsoAccountsTable } from "./UserSsoAccounts";
 import type { default as UserThemePreferencesTable } from "./UserThemePreferences";
 import type { default as UserViewedBookIntroductionsTable } from "./UserViewedBookIntroductions";
+import type { default as UserWordLookupsTable } from "./UserWordLookups";
 import type { default as VerseHighlightsTable } from "./VerseHighlights";
 import type { default as VersesTable } from "./Verses";
 import type { default as VersionBookNamesTable } from "./VersionBookNames";
@@ -200,11 +227,14 @@ export default interface PublicSchema {
 
   jesus_collection_events: JesusCollectionEventsTable;
 
+  user_chapter_activity: UserChapterActivityTable;
   user_recently_viewed_books: UserRecentlyViewedBooksTable;
 
   coach_zoom_links: CoachZoomLinksTable;
 
   coach_classes: CoachClassesTable;
+
+  coach_class_recordings: CoachClassRecordingsTable;
 
   coach_leaders: CoachLeadersTable;
   coach_learning_enrolments: CoachLearningEnrolmentsTable;
@@ -276,6 +306,13 @@ export default interface PublicSchema {
   book_introductions: BookIntroductionsTable;
 
   user_viewed_book_introductions: UserViewedBookIntroductionsTable;
+  user_word_lookups: UserWordLookupsTable;
+
+  user_memorize_verses: UserMemorizeVersesTable;
+
+  original_word_verses: OriginalWordVersesTable;
+
+  original_word_renderings: OriginalWordRenderingsTable;
 
   support_conversations: SupportConversationsTable;
 
@@ -310,4 +347,46 @@ export default interface PublicSchema {
   device_tokens: DeviceTokensTable;
 
   notification_broadcasts: NotificationBroadcastsTable;
+
+  reading_plans: ReadingPlansTable;
+
+  reading_plan_days: ReadingPlanDaysTable;
+
+  reading_plan_segments: ReadingPlanSegmentsTable;
+
+  reading_plan_shelves: ReadingPlanShelvesTable;
+
+  reading_plan_shelf_items: ReadingPlanShelfItemsTable;
+
+  user_reading_plans: UserReadingPlansTable;
+
+  user_reading_plan_progress: UserReadingPlanProgressTable;
+
+  user_reading_days: UserReadingDaysTable;
+
+  feature_flags: FeatureFlagsTable;
+
+  feature_flag_overrides: FeatureFlagOverridesTable;
+
+  plan_groups: PlanGroupsTable;
+
+  plan_group_members: PlanGroupMembersTable;
+
+  plan_group_notices: PlanGroupNoticesTable;
+
+  comments: CommentsTable;
+
+  moderation_items: ModerationItemsTable;
+
+  moderation_decisions: ModerationDecisionsTable;
+
+  moderation_reports: ModerationReportsTable;
+
+  user_blocks: UserBlocksTable;
+
+  terms_agreements: TermsAgreementsTable;
+
+  comment_stops: CommentStopsTable;
+
+  hidden_profiles: HiddenProfilesTable;
 }

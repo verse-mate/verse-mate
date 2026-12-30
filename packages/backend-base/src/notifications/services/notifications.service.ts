@@ -11,7 +11,10 @@ import {
   type PushMessage,
 } from "../../shared/notification/push-client";
 import type { cache, db } from "../../shared/shared.plugin";
-import { NotificationsRepository } from "../repository/notifications.repository";
+import {
+  type DeviceRegistration,
+  NotificationsRepository,
+} from "../repository/notifications.repository";
 
 const DEFAULT_VERSION_KEY = "NASB1995";
 
@@ -117,16 +120,8 @@ export class NotificationsService {
     this.logger = opts.logger ?? {};
   }
 
-  async registerDevice({
-    userId,
-    token,
-    platform,
-  }: {
-    userId: string;
-    token: string;
-    platform: string;
-  }): Promise<void> {
-    await this.repo.upsertDeviceToken({ userId, token, platform });
+  async registerDevice(device: DeviceRegistration): Promise<void> {
+    await this.repo.upsertDeviceToken(device);
   }
 
   async unregisterDevice({

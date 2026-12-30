@@ -79,6 +79,10 @@ export class CoachMondayReminderService {
     const arrived = await conn
       .selectFrom("coach_intake_sessions")
       .select(["coach_id", "rotating_class_id"])
+      // A notetaker shadow session is no sign the session reached the
+      // pipeline that reports to the leader. A waiting copy is one: it was
+      // observed.
+      .where("shadow", "=", false)
       .where("observed_at", ">=", utc(from))
       .where("observed_at", "<", utc(to))
       .execute();
@@ -100,7 +104,7 @@ export class CoachMondayReminderService {
         "not_teaching_attested_at",
       ])
       .select(
-        sql<Date | null>`(SELECT max(s.observed_at) FROM coach_intake_sessions s WHERE s.coach_id = coach_leaders.slug)`.as(
+        sql<Date | null>`(SELECT max(s.observed_at) FROM coach_intake_sessions s WHERE s.coach_id = coach_leaders.slug AND NOT s.shadow)`.as(
           "last_observed",
         ),
       )

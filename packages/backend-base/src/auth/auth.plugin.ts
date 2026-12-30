@@ -7,8 +7,12 @@ import { UnauthorizedError, ValidationError } from "../common/errors";
 import { authRateLimiters } from "../common/rate-limit.middleware";
 import {
   BooleanResponse,
+  ConflictResponse,
+  GuardedUnauthorizedResponse,
+  NotFoundResponse,
   StandardErrorResponses,
   SuccessResponse,
+  UnauthorizedResponse,
 } from "../common/response-schemas";
 import cacheConstants from "../shared/cache.constants";
 import shared, { type cache as cacheStore } from "../shared/shared.plugin";
@@ -98,6 +102,13 @@ const limitSSORedirect =
     }
   };
 
+const SSO_REDIRECT_QUERY = ["challenge", "returnTo"].map((name) => ({
+  name,
+  in: "query" as const,
+  required: false,
+  schema: { type: "string" as const },
+}));
+
 const plugin = new Elysia()
   .use(shared)
   .onError(createErrorHandler("auth plugin"))
@@ -123,6 +134,7 @@ const plugin = new Elysia()
               response: {
                 200: UserIdResponseSchema,
                 ...StandardErrorResponses,
+                ...GuardedUnauthorizedResponse,
               },
             },
           )
@@ -143,6 +155,7 @@ const plugin = new Elysia()
               response: {
                 200: BooleanResponse,
                 ...StandardErrorResponses,
+                ...GuardedUnauthorizedResponse,
               },
             },
           )
@@ -163,6 +176,7 @@ const plugin = new Elysia()
               response: {
                 200: BooleanResponse,
                 ...StandardErrorResponses,
+                ...GuardedUnauthorizedResponse,
               },
             },
           )
@@ -181,6 +195,7 @@ const plugin = new Elysia()
               response: {
                 200: BooleanResponse,
                 ...StandardErrorResponses,
+                ...GuardedUnauthorizedResponse,
               },
             },
           )
@@ -199,6 +214,8 @@ const plugin = new Elysia()
               response: {
                 204: t.Undefined(),
                 ...StandardErrorResponses,
+                ...GuardedUnauthorizedResponse,
+                ...NotFoundResponse,
               },
             },
           )
@@ -226,6 +243,9 @@ const plugin = new Elysia()
               response: {
                 200: AuthPayloadSchema,
                 ...StandardErrorResponses,
+                ...GuardedUnauthorizedResponse,
+                ...NotFoundResponse,
+                ...ConflictResponse,
               },
             },
           )
@@ -245,6 +265,7 @@ const plugin = new Elysia()
               response: {
                 200: UserSchema,
                 ...StandardErrorResponses,
+                ...GuardedUnauthorizedResponse,
               },
             },
           )
@@ -269,6 +290,7 @@ const plugin = new Elysia()
               response: {
                 200: UserSchema,
                 ...StandardErrorResponses,
+                ...GuardedUnauthorizedResponse,
               },
             },
           )
@@ -295,6 +317,9 @@ const plugin = new Elysia()
                   message: t.String(),
                 }),
                 ...StandardErrorResponses,
+                ...GuardedUnauthorizedResponse,
+                ...NotFoundResponse,
+                ...ConflictResponse,
               },
             },
           ),
@@ -310,6 +335,7 @@ const plugin = new Elysia()
           response: {
             200: AuthPayloadSchema,
             ...StandardErrorResponses,
+            ...ConflictResponse,
           },
         },
       )
@@ -336,6 +362,7 @@ const plugin = new Elysia()
           response: {
             200: AuthPayloadSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
           },
         },
       )
@@ -515,6 +542,8 @@ const plugin = new Elysia()
           response: {
             200: AuthPayloadSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -528,6 +557,7 @@ const plugin = new Elysia()
           response: {
             200: AuthPayloadSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
           },
           detail: {
             summary: "Trade a single-use SSO callback code for the session",
@@ -583,6 +613,7 @@ const plugin = new Elysia()
             302: t.Any(),
             ...StandardErrorResponses,
           },
+          detail: { parameters: SSO_REDIRECT_QUERY },
         },
       )
       /**
@@ -732,9 +763,9 @@ const plugin = new Elysia()
         "/sso/apple/redirect",
         async ({ query, store: { cache } }) => {
           const config = getSSOConfig();
-          if (!config.appleClientId) {
+          if (!config.appleWebClientId) {
             throw new ValidationError(
-              "Apple Sign In is not configured. Missing APPLE_CLIENT_ID.",
+              "Apple Sign In is not configured. Missing APPLE_WEB_CLIENT_ID or APPLE_CLIENT_ID.",
             );
           }
 
@@ -771,6 +802,7 @@ const plugin = new Elysia()
             302: t.Any(),
             ...StandardErrorResponses,
           },
+          detail: { parameters: SSO_REDIRECT_QUERY },
         },
       )
       /**
@@ -921,7 +953,7 @@ const plugin = new Elysia()
           request,
           server,
         }) => {
-          const { state, code, error, id_token, user } = body;
+          const { state, code, error, user } = body;
 
           // Handle OAuth errors from Apple
           if (error) {
@@ -973,13 +1005,11 @@ const plugin = new Elysia()
             return createRedirectResponse(callbackUrl(SSO_STATE_INVALID));
           }
 
-          // Apple can send either code or id_token
-          const tokenToVerify = code || id_token;
-          if (!tokenToVerify) {
+          if (!code) {
             return createRedirectResponse(
               callbackUrl({
                 error: "missing_code",
-                errorDescription: "Missing authorization code or ID token",
+                errorDescription: "Missing authorization code",
               }),
             );
           }
@@ -988,14 +1018,7 @@ const plugin = new Elysia()
             // Get the Apple SSO provider
             const ssoProvider = ssoProviderFactory.getProvider("apple");
 
-            // Determine if we have a code or id_token
-            // If id_token is present, use mobile flow (direct token verification)
-            // If only code is present, use web flow (exchange code for tokens)
-            const platform = id_token && !code ? "mobile" : "web";
-            const tokenPayload = await ssoProvider.verifyToken(
-              tokenToVerify,
-              platform,
-            );
+            const tokenPayload = await ssoProvider.verifyToken(code, "web");
             const userInfo = await ssoProvider.getUserInfo(tokenPayload);
 
             // Apple may include user info in the first authorization only

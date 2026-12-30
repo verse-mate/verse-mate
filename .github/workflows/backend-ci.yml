@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
@@ -50,12 +50,45 @@ jobs:
             ${{ runner.os }}-bun-
 
       - name: Install dependencies
-        run: bun install --ignore-scripts
+        run: bun install --frozen-lockfile --ignore-scripts
 
   # ============================================
   # QUALITY CHECK JOBS
   # Run in parallel after compile job completes
   # ============================================
+
+  migration-order:
+    name: Migration Order
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: New migrations sort after every migration on main
+        env:
+          LC_ALL: C
+        run: |
+          set -o pipefail
+          git fetch --no-tags --depth=1 origin main
+          last=$(git ls-tree --name-only origin/main packages/database/migrations/ | xargs -r -n1 basename | sort | tail -1)
+          if [ -z "$last" ]; then
+            echo "::error::no migrations found on origin/main"
+            exit 1
+          fi
+          for file in $(git diff --no-renames --diff-filter=D --name-only origin/main HEAD -- packages/database/migrations/); do
+            echo "::warning file=$file::$(basename "$file") is removed or renamed; a database that already ran it will refuse to migrate."
+          done
+          status=0
+          for file in $(git diff --no-renames --diff-filter=A --name-only origin/main HEAD -- packages/database/migrations/); do
+            name=$(basename "$file")
+            if [[ ! "$name" > "$last" ]]; then
+              echo "::error file=$file::$name sorts before $last, which main already has. Give it a later timestamp."
+              status=1
+            fi
+          done
+          exit $status
 
   lint:
     name: Lint
@@ -69,7 +102,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
@@ -82,6 +115,9 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Run linter
         run: bun run lint
@@ -98,7 +134,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
@@ -111,6 +147,9 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Run TypeScript compiler
         run: bun tsc
@@ -127,7 +166,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
@@ -140,6 +179,9 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Run Stylelint
         run: bun stylelint
@@ -210,7 +252,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
@@ -223,6 +265,9 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Copy environment files
         run: |
@@ -254,7 +299,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
@@ -267,6 +312,9 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Build backend
         run: cd apps/backend && bun run build
@@ -289,7 +337,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
@@ -302,6 +350,9 @@ jobs:
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Build backend
         run: cd apps/backend && bun run build

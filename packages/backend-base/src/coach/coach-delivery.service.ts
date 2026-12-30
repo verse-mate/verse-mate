@@ -16,6 +16,8 @@ import {
   STALE_DELIVERY_CLAIM,
   VERSION_DELIVERED_TO_LEADER,
   claimable,
+  headCopy,
+  notShadow,
   shownToAnyone,
 } from "./coach-session-state";
 import type { CoachMailer, CoachSendResult } from "./coach.service";
@@ -182,6 +184,8 @@ export async function releaseDeliveredVersions(
     .where("hold_kind", "=", "scoring-version")
     .where("state", "in", ["scored", "delivery_pending"])
     .where("parallel_run", "=", false)
+    .where(notShadow)
+    .where(headCopy)
     .where("release_required", "=", false)
     .$if(coachId !== undefined, (q) =>
       q.where("coach_id", "=", coachId as string),
@@ -267,11 +271,19 @@ export class CoachDeliveryService {
     }
     const session = await conn
       .selectFrom("coach_intake_sessions")
-      .select(["state", "release_required", "parallel_run", "hold_kind"])
+      .select([
+        "state",
+        "release_required",
+        "parallel_run",
+        "hold_kind",
+        "shadow",
+        "fallback_of",
+      ])
       .where("report_id", "=", reportId)
       .executeTakeFirst();
     if (!session) return { status: "unknown-report" };
-    if (session.parallel_run) return { status: "parallel-run-session" };
+    if (session.parallel_run || session.shadow || session.fallback_of)
+      return { status: "parallel-run-session" };
     if (session.state === "delivered") return { status: "already-delivered" };
     return {
       status:

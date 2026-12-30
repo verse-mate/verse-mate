@@ -1,56 +1,35 @@
-.container {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-  }
-  
-  .header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 1rem;
-  }
-  
-  .header h2 {
-    margin: 0;
-    font-size: 1.5rem;
-    color: var(--text-primary, #333);
-  }
-  
-  .error {
-    padding: 1rem;
-    background-color: #fee;
-    border: 1px solid #fcc;
-    border-radius: 4px;
-    color: #c33;
-  }
-  
-  .tableContainer {
-    overflow-x: auto;
-  }
-  
-  .adminStatus {
-    padding: 0.25rem 0.5rem;
-    border-radius: 4px;
-    font-size: 0.875rem;
-    font-weight: 500;
-  }
-  
-  .adminStatus.admin {
-    background-color: #d4edda;
-    color: #155724;
-  }
-  
-  .adminStatus.regular {
-    background-color: #f8f9fa;
-    color: #495057;
-  }
-  
-  @media (max-width: 768px) {
-    .header {
-      flex-direction: column;
-      align-items: stretch;
-    }
-  }
-  
+.email {
+  overflow-wrap: anywhere;
+}
+
+.admin {
+  font-weight: 600;
+}
+
+.people {
+  padding: 0;
+  list-style: none;
+}
+
+.people li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--admin-line);
+}
+
+.people button {
+  align-self: center;
+}
+
+.facts {
+  flex: 1 1 min(100%, 12rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  font-weight: 600;
+}

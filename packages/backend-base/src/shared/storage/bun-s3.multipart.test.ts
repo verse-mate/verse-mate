@@ -203,3 +203,25 @@ describe("a streamed put is a multipart upload that holds one part at a time", (
     expect(s3.completed()?.byteLength).toBe(0);
   });
 });
+
+describe("a multipart upload takes its parts in any order", () => {
+  it("parts uploaded out of order complete in part-number order", async () => {
+    const s3 = fakeS3();
+    const upload = await helperWith(s3, 10).startMultipart("k", "video/mp4");
+    await upload.uploadPart(3, new Uint8Array([7, 8]));
+    await upload.uploadPart(1, new Uint8Array([1, 2, 3]));
+    await upload.uploadPart(2, new Uint8Array([4, 5, 6]));
+    expect(await upload.complete()).toBe(8);
+    expect(s3.completed()).toEqual(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]));
+  });
+
+  it("a missing part is refused at completion, before anything is assembled", async () => {
+    const s3 = fakeS3();
+    const upload = await helperWith(s3, 10).startMultipart("k");
+    await upload.uploadPart(1, new Uint8Array([1]));
+    await upload.uploadPart(3, new Uint8Array([3]));
+    const error = await upload.complete().catch((e: Error) => e);
+    expect((error as Error).message).toContain("missing a part");
+    expect(s3.completed()).toBeNull();
+  });
+});

@@ -9,6 +9,7 @@ import { MemoryStorage } from "./coach-upload.fixture";
 import {
   CoachUploadService,
   DISMISSED_DUPLICATE,
+  NOBODY_HEARD,
   UPLOAD_MAX_BYTES,
   UPLOAD_PART_BYTES,
   botClassKey,
@@ -180,10 +181,12 @@ async function botSession(
   classKey: string | null,
   coachId: string | null = LEADER,
   date = "2026-10-02",
+  extra: Record<string, unknown> = {},
 ) {
   await conn
     .insertInto("coach_intake_sessions")
     .values({
+      ...extra,
       source_session_id: id,
       coach_id: coachId,
       matched_by: "title_match",
@@ -398,6 +401,35 @@ describe("A Leader Can Upload A Session Video (task 4.13)", () => {
     expect((await request({ classKey: `class:${classIds[1]}` })).ok).toBe(true);
   });
 
+  it("A notetaker shadow's copy of that date does not count as recorded", async () => {
+    await botSession(
+      "up-nt-shadow",
+      "retained",
+      `class:${classIds[0]}`,
+      LEADER,
+      "2026-10-02",
+      {
+        source: "notetaker",
+        shadow: true,
+      },
+    );
+    expect((await request()).ok).toBe(true);
+  });
+
+  it("A live notetaker copy of that date counts as recorded", async () => {
+    await botSession(
+      "up-nt-live",
+      "retained",
+      `class:${classIds[0]}`,
+      LEADER,
+      "2026-10-02",
+      {
+        source: "notetaker",
+      },
+    );
+    expect(await request()).toEqual({ ok: false, refusal: "already-recorded" });
+  });
+
   it("The bot already recorded that date: refused saying so", async () => {
     await botSession("up-bot-1", "scored", `class:${classIds[0]}`);
     expect(await request()).toEqual({ ok: false, refusal: "already-recorded" });
@@ -504,6 +536,85 @@ describe("A Leader Can Upload A Session Video (task 4.13)", () => {
     ).toMatchObject({ against: "upload", canScoreInstead: true });
   });
 
+  it("A notetaker copy arriving after an upload is listed as a likely duplicate, and scored instead only while the switch is on", async () => {
+    const id = await uploadComplete();
+    await botSession(
+      "up-nt-late",
+      "retained",
+      `class:${classIds[0]}`,
+      LEADER,
+      "2026-10-02",
+      {
+        source: "notetaker",
+      },
+    );
+    expect(
+      await markLikelyDuplicate(conn as CoachReportsWriter, "up-nt-late"),
+    ).toBe(true);
+    expect(await session("up-nt-late")).toMatchObject({
+      state: "duplicate",
+      duplicate_of: uploadSessionId(id),
+    });
+    const listed = () =>
+      uploads
+        .likelyDuplicates()
+        .then((all) => all.find((d) => d.sourceSessionId === "up-nt-late"));
+    expect(await listed()).toMatchObject({
+      source: "notetaker",
+      against: "upload",
+      canScoreInstead: false,
+    });
+    expect(await uploads.scoreInstead("up-nt-late")).toEqual({
+      ok: false,
+      refusal: "not-a-duplicate",
+    });
+  });
+
+  it("with the switch on, a notetaker copy arriving after an upload can be scored instead of it", async () => {
+    const id = await uploadComplete();
+    await botSession(
+      "up-nt-live",
+      "retained",
+      `class:${classIds[0]}`,
+      LEADER,
+      "2026-10-02",
+      { source: "notetaker" },
+    );
+    await markLikelyDuplicate(conn as CoachReportsWriter, "up-nt-live");
+    const saved = {
+      COACH_NOTETAKER_LIVE: process.env.COACH_NOTETAKER_LIVE,
+      NOTETAKER_URL: process.env.NOTETAKER_URL,
+      NOTETAKER_EXPORT_TOKEN: process.env.NOTETAKER_EXPORT_TOKEN,
+      COACH_NOTETAKER_SINCE: process.env.COACH_NOTETAKER_SINCE,
+    };
+    Object.assign(process.env, {
+      COACH_NOTETAKER_LIVE: "true",
+      NOTETAKER_URL: "https://notetaker.example",
+      NOTETAKER_EXPORT_TOKEN: "export-token",
+      COACH_NOTETAKER_SINCE: "2026-10-01",
+    });
+    try {
+      expect(
+        (await uploads.likelyDuplicates()).find(
+          (d) => d.sourceSessionId === "up-nt-live",
+        ),
+      ).toMatchObject({ source: "notetaker", canScoreInstead: true });
+      expect(await uploads.scoreInstead("up-nt-live")).toEqual({ ok: true });
+      expect((await session("up-nt-live")).state).toBe("retained");
+    } finally {
+      for (const [name, value] of Object.entries(saved))
+        if (value === undefined) Reflect.deleteProperty(process.env, name);
+        else process.env[name] = value;
+    }
+    expect(
+      await conn
+        .selectFrom("coach_intake_sessions")
+        .select("state")
+        .where("source_session_id", "=", uploadSessionId(id))
+        .executeTakeFirst(),
+    ).toBeUndefined();
+  });
+
   it("An admin scores the bot session instead of the upload: the upload and its report are discarded and the bot session is scored", async () => {
     const id = await uploadComplete();
     await botSession("up-bot-late", "retained", `class:${classIds[0]}`);
@@ -592,6 +703,19 @@ describe("A Leader Can Upload A Session Video (task 4.13)", () => {
     expect(await status()).toMatchObject({ status: "ready", reportId: "up-r" });
   });
 
+  it("an upload nobody could be heard in ends as failed with the reason, never processing for ever", async () => {
+    const id = await uploadComplete();
+    await conn
+      .updateTable("coach_intake_sessions")
+      .set({ state: "no_transcript", no_transcript_from: "retained" })
+      .where("source_session_id", "=", uploadSessionId(id))
+      .execute();
+    expect((await uploads.list(LEADER))[0]).toMatchObject({
+      status: "failed",
+      reason: NOBODY_HEARD,
+    });
+  });
+
   it("a recording-bot session's class is the registered class whose meeting link it recorded, else the leader's only class or own group", async () => {
     const writer = conn as CoachReportsWriter;
     expect(
@@ -629,6 +753,33 @@ describe("A Leader Can Upload A Session Video (task 4.13)", () => {
         meetingLink: null,
       }),
     ).toBe("rotating:7");
+  });
+
+  it("a class an admin scheduled for a leader with no account is found by the leader's roster id", async () => {
+    const writer = conn as CoachReportsWriter;
+    const scheduled = await conn
+      .insertInto("coach_classes")
+      .values({
+        coach_id: SOLO,
+        name: "Admin-scheduled",
+        zoom_link: "https://zoom.us/j/987654321?pwd=a",
+      })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    try {
+      expect(
+        await botClassKey(writer, {
+          coachId: SOLO,
+          rotatingClassId: null,
+          meetingLink: "https://us02web.zoom.us/j/987654321?pwd=b",
+        }),
+      ).toBe(`class:${scheduled.id}`);
+    } finally {
+      await conn
+        .deleteFrom("coach_classes")
+        .where("id", "=", scheduled.id)
+        .execute();
+    }
   });
 
   it("A leader who uploads is covered: the received upload counts as an observed session", async () => {

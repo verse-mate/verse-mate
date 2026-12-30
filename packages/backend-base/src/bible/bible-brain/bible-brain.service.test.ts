@@ -350,9 +350,114 @@ describe("BibleBrainService.listVersions", () => {
     expect(esv.offline_capable).toBe(false);
     expect(esv.has_verse_timing).toBe(false);
   });
+
+  const HOURLY_KEY = "biblebrain:versions:eng:true";
+
+  it("serves the last good list when the upstream fails after the cache expires", async () => {
+    const cache = new FakeCache();
+    const good = await makeServiceWithCache(
+      versionsFake(200),
+      cache,
+    ).listVersions("eng");
+    await cache.delete(HOURLY_KEY);
+
+    const down = new FakeFetch().on("/bibles", { error: {} }, 500);
+    const svc = makeServiceWithCache(down, cache);
+    expect(await svc.listVersions("eng")).toEqual(good);
+
+    const callsWhileDown = down.calls.length;
+    expect(await svc.listVersions("eng")).toEqual(good);
+    expect(down.calls).toHaveLength(callsWhileDown);
+  });
+
+  it("keeps a first list even when its downloads could not be checked", async () => {
+    const cache = new FakeCache();
+    const first = await makeServiceWithCache(
+      versionsFake(500),
+      cache,
+    ).listVersions("eng");
+    await cache.delete(HOURLY_KEY);
+
+    const down = new FakeFetch().on("/bibles", { error: {} }, 500);
+    expect(await makeServiceWithCache(down, cache).listVersions("eng")).toEqual(
+      first,
+    );
+  });
+
+  it("does not serve the last good list once access is denied", async () => {
+    const cache = new FakeCache();
+    await makeServiceWithCache(versionsFake(200), cache).listVersions("eng");
+    await cache.delete(HOURLY_KEY);
+
+    const denied = new FakeFetch().on("/bibles", { error: {} }, 403);
+    await expect(
+      makeServiceWithCache(denied, cache).listVersions("eng"),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+
+    const down = new FakeFetch().on("/bibles", { error: {} }, 500);
+    await expect(
+      makeServiceWithCache(down, cache).listVersions("eng"),
+    ).rejects.toBeInstanceOf(InternalServerError);
+  });
+
+  it("reports a rejected key instead of hiding it behind the last good list", async () => {
+    const cache = new FakeCache();
+    await makeServiceWithCache(versionsFake(200), cache).listVersions("eng");
+    await cache.delete(HOURLY_KEY);
+
+    const rejected = new FakeFetch().on("/bibles", { error: {} }, 422);
+    await expect(
+      makeServiceWithCache(rejected, cache).listVersions("eng"),
+    ).rejects.toThrow(/rejected the request/);
+  });
+
+  it("keeps the last good list when a refresh could not check downloads", async () => {
+    const cache = new FakeCache();
+    const good = await makeServiceWithCache(
+      versionsFake(200),
+      cache,
+    ).listVersions("eng");
+    await cache.delete(HOURLY_KEY);
+    await cache.delete("biblebrain:downloadable:ENGESVN1DA");
+    await makeServiceWithCache(versionsFake(500), cache).listVersions("eng");
+    await cache.delete(HOURLY_KEY);
+
+    const down = new FakeFetch().on("/bibles", { error: {} }, 500);
+    expect(await makeServiceWithCache(down, cache).listVersions("eng")).toEqual(
+      good,
+    );
+  });
+
+  it("still reports the upstream failure when there is no earlier list", async () => {
+    const down = new FakeFetch().on("/bibles", { error: {} }, 500);
+    await expect(
+      makeServiceWithCache(down, new FakeCache()).listVersions("eng"),
+    ).rejects.toBeInstanceOf(InternalServerError);
+  });
 });
 
 describe("BibleBrainClient error mapping", () => {
+  it("times out when the upstream stalls after sending headers", async () => {
+    const stalled = (async (_url: string, init: RequestInit) =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            init.signal?.addEventListener("abort", () =>
+              controller.error(new Error("aborted")),
+            );
+          },
+        }),
+      )) as unknown as typeof fetch;
+    const client = new BibleBrainClient({
+      apiKey: "k",
+      fetchImpl: stalled,
+      timeoutMs: 20,
+    });
+    await expect(client.listBibles({})).rejects.toBeInstanceOf(
+      InternalServerError,
+    );
+  });
+
   it("maps a non-download 403 to ForbiddenError", async () => {
     const fake = new FakeFetch().on("/bibles/filesets/", { error: {} }, 403);
     const client = new BibleBrainClient({ apiKey: "k", fetchImpl: fake.impl });

@@ -6,6 +6,7 @@ import {
   describe,
   expect,
   it,
+  mock,
   setSystemTime,
   spyOn,
 } from "bun:test";
@@ -29,10 +30,11 @@ function stubProvider(
   name: Provider,
   email: string,
   providerUserId: string,
+  verifyToken: SSOProvider["verifyToken"],
 ): SSOProvider {
   return {
     name,
-    verifyToken: async () => ({ idToken: "stub", claims: {} }),
+    verifyToken,
     getUserInfo: async () => ({
       providerUserId,
       email,
@@ -58,6 +60,7 @@ describe("SSO web callback code exchange", () => {
   const originalEnv = { ...process.env };
   const emails: string[] = [];
   let providerSpy: ReturnType<typeof spyOn>;
+  const verifyToken = mock(async () => ({ idToken: "stub", claims: {} }));
 
   beforeAll(() => {
     process.env.BACKEND_URL = "http://localhost:3001";
@@ -70,8 +73,9 @@ describe("SSO web callback code exchange", () => {
     const email = faker.internet.email().toLowerCase();
     emails.push(email);
     const providerUserId = faker.string.uuid();
+    verifyToken.mockClear();
     providerSpy = spyOn(ssoProviderFactory, "getProvider").mockImplementation(
-      (name) => stubProvider(name, email, providerUserId),
+      (name) => stubProvider(name, email, providerUserId, verifyToken),
     );
     await cache.delete(EXCHANGE_LIMIT_KEY);
     await cache.delete(REDIRECT_LIMIT_KEY);
@@ -457,6 +461,8 @@ describe("SSO web callback code exchange", () => {
     it("redirects an Apple GET sign-in with a code instead of the access token", async () => {
       const location = await appleGetCallback(challengeOf(newVerifier()));
 
+      expect(verifyToken).toHaveBeenCalledWith("provider-code", "web");
+
       expect(location.pathname).toBe("/auth/callback/apple");
       expect(location.searchParams.has("accessToken")).toBe(false);
       expect(location.searchParams.get("error")).toBeNull();
@@ -466,6 +472,8 @@ describe("SSO web callback code exchange", () => {
 
     it("redirects an Apple form_post sign-in with a code instead of the access token", async () => {
       const location = await applePostCallback(challengeOf(newVerifier()));
+
+      expect(verifyToken).toHaveBeenCalledWith("provider-code", "web");
 
       expect(location.pathname).toBe("/auth/callback/apple");
       expect(location.searchParams.has("accessToken")).toBe(false);

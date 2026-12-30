@@ -338,12 +338,18 @@ describe("Coach class schemas", () => {
     startTime: "19:00",
     timeZone: "America/Chicago",
     notetaker: true,
+    shareUrl:
+      "https://app.versemate.org/class/0123456789abcdef0123456789abcdef",
   };
 
   it("validates a well-formed class and allows a null date", () => {
     expect(Value.Check(CoachClassSchema, validClass)).toBe(true);
     expect(
       Value.Check(CoachClassSchema, { ...validClass, classDate: null }),
+    ).toBe(true);
+    // A class whose recordings page is turned off (ThorSPB/notetaker D33).
+    expect(
+      Value.Check(CoachClassSchema, { ...validClass, shareUrl: null }),
     ).toBe(true);
   });
 

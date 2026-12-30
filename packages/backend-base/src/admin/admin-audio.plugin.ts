@@ -1,5 +1,6 @@
 import type ExplanationTypeEnum from "database/src/models/public/ExplanationTypeEnum";
 import { Elysia, t } from "elysia";
+import { noTimeLimit } from "../common/no-time-limit";
 import { AdminAudioService } from "./services/admin-audio.service";
 
 /**
@@ -9,20 +10,21 @@ import { AdminAudioService } from "./services/admin-audio.service";
  */
 
 const AdminAudioRowSchema = t.Object({
-  audio_id: t.Nullable(t.String()),
+  audio_id: t.Union([t.String(), t.Null()]),
   explanation_id: t.Number(),
   chapter_id: t.Number(),
   book_id: t.Number(),
   chapter_number: t.Number(),
   explanation_type: t.String(),
   language_code: t.String(),
-  voice: t.Nullable(t.String()),
-  duration_seconds: t.Nullable(t.Number()),
-  generated_at: t.Nullable(t.String()),
-  tts_provider: t.Nullable(t.String()),
-  tts_model: t.Nullable(t.String()),
-  content_hash: t.Nullable(t.String()),
-  storage_key: t.Nullable(t.String()),
+  audio_language: t.Union([t.String(), t.Null()]),
+  voice: t.Union([t.String(), t.Null()]),
+  duration_seconds: t.Union([t.Number(), t.Null()]),
+  generated_at: t.Union([t.String(), t.Null()]),
+  tts_provider: t.Union([t.String(), t.Null()]),
+  tts_model: t.Union([t.String(), t.Null()]),
+  content_hash: t.Union([t.String(), t.Null()]),
+  storage_key: t.Union([t.String(), t.Null()]),
   status: t.Union([
     t.Literal("current"),
     t.Literal("stale"),
@@ -45,6 +47,7 @@ const BulkRegenBody = t.Object({
       type: t.Optional(t.String()),
       versionKey: t.Optional(t.String()),
       languageCode: t.Optional(t.String()),
+      isStale: t.Optional(t.Boolean()),
     }),
   ),
   voice: t.Optional(t.String()),
@@ -73,6 +76,7 @@ const adminAudioPlugin = new Elysia().group("/explanations/audio", (app) =>
         return result;
       },
       {
+        beforeHandle: noTimeLimit,
         body: BulkRegenBody,
         response: {
           200: t.Object({

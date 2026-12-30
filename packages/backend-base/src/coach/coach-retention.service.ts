@@ -45,11 +45,16 @@ export class CoachRetentionService {
     // bound. Ranked in SQL rather than by loading every asset and sorting in
     // memory, this runs against the whole corpus. Raw, because this kysely
     // version has no window-function builder.
+    //
+    // The notetaker shadow's recordings are ranked on their own (a live notetaker
+    // session ranks with the recording bot's), under the
+    // same bound: counted with the leader's, a shadow copy of a class would
+    // push one of the recordings their reports point to out of storage.
     const doomed = await sql<{ id: string; storage_key: string }>`
       SELECT id, storage_key FROM (
         SELECT a.id, a.storage_key, s.report_id, s.state,
                row_number() OVER (
-                 PARTITION BY a.coach_id
+                 PARTITION BY a.coach_id, s.shadow
                  ORDER BY s.session_date DESC, a.created_at DESC
                ) AS rank
         FROM coach_session_assets a

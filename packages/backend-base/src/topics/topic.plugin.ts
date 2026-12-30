@@ -2,6 +2,12 @@ import { Elysia, t } from "elysia";
 import { authDerive } from "../auth/auth.utils";
 import { BibleRepository } from "../bible/repository/bible.repository";
 import { BibleService } from "../bible/services/bible.service";
+import { isoDateOrNull } from "../common/iso-date";
+import {
+  DateTimeOrNull,
+  StandardErrorResponses,
+} from "../common/response-schemas";
+import { resolveLanguage } from "../jesus/utils/language.utils";
 import shared from "../shared/shared.plugin";
 import { parseAndInjectVerses } from "../shared/verse-parser";
 import { TopicService } from "./services/topic.service";
@@ -42,8 +48,8 @@ const TopicSchema = t.Object({
   category: t.String(),
   sort_order: t.Union([t.Number(), t.Null()]),
   is_active: t.Union([t.Boolean(), t.Null()]),
-  created_at: t.Union([t.Date(), t.Null()]),
-  updated_at: t.Union([t.Date(), t.Null()]),
+  created_at: DateTimeOrNull,
+  updated_at: DateTimeOrNull,
   is_translated: t.Optional(t.Boolean()),
 });
 
@@ -97,45 +103,20 @@ const plugin = new Elysia()
           return { categories };
         },
         {
-          response: CategoryResponseSchema,
+          response: { 200: CategoryResponseSchema, ...StandardErrorResponses },
         },
       )
       .resolve({ as: "scoped" }, authDerive)
       .get(
         "/search",
         async ({ query, store: { topicService, db }, currentUserId }) => {
-          const { category, bible_version } = query;
+          const { category } = query;
 
-          // Determine language: user preference overrides Bible version language
-          let languageCode = "en-US"; // Default fallback
-
-          if (bible_version) {
-            const version = await db
-              .getOrCreateConnection()
-              .selectFrom("bible_versions")
-              .where("version_key", "=", bible_version)
-              .select("language_code")
-              .executeTakeFirst();
-
-            if (version?.language_code) {
-              languageCode = version.language_code;
-            }
-          }
-
-          // If user is logged in, check for preferred language override
-          if (currentUserId) {
-            const user = await db
-              .getOrCreateConnection()
-              .selectFrom("user")
-              .where("id", "=", currentUserId)
-              .select("preferred_language")
-              .executeTakeFirst();
-
-            // Override language if user has a preference
-            if (user?.preferred_language) {
-              languageCode = user.preferred_language;
-            }
-          }
+          const languageCode = await resolveLanguage(db, {
+            lang: query.lang,
+            bibleVersion: query.bible_version,
+            currentUserId,
+          });
 
           const topics = await topicService.getTopicsByCategory(
             category,
@@ -147,8 +128,12 @@ const plugin = new Elysia()
           query: t.Object({
             category: t.String(),
             bible_version: t.Optional(t.String()),
+            lang: t.Optional(t.String()),
           }),
-          response: TopicSearchResponseSchema,
+          response: {
+            200: TopicSearchResponseSchema,
+            ...StandardErrorResponses,
+          },
         },
       )
       .get(
@@ -204,6 +189,7 @@ const plugin = new Elysia()
               "Lookup topic using URL-friendly category and slug (for deep linking)",
           },
           response: {
+            ...StandardErrorResponses,
             200: TopicBySlugResponseSchema,
             400: t.Object({ error: t.String() }),
             404: t.Object({ error: t.String() }),
@@ -218,36 +204,11 @@ const plugin = new Elysia()
           const { bible_version } = query;
           const { topicService, db } = store;
 
-          // Determine language: user preference overrides Bible version language
-          let languageCode = "en-US"; // Default fallback
-
-          if (bible_version) {
-            const version = await db
-              .getOrCreateConnection()
-              .selectFrom("bible_versions")
-              .where("version_key", "=", bible_version)
-              .select("language_code")
-              .executeTakeFirst();
-
-            if (version?.language_code) {
-              languageCode = version.language_code;
-            }
-          }
-
-          // If user is logged in, check for preferred language override
-          if (currentUserId) {
-            const user = await db
-              .getOrCreateConnection()
-              .selectFrom("user")
-              .where("id", "=", currentUserId)
-              .select("preferred_language")
-              .executeTakeFirst();
-
-            // Override language if user has a preference
-            if (user?.preferred_language) {
-              languageCode = user.preferred_language;
-            }
-          }
+          const languageCode = await resolveLanguage(db, {
+            lang: query.lang,
+            bibleVersion: query.bible_version,
+            currentUserId,
+          });
 
           const topic = await topicService.getTopic(id, languageCode);
           const references = await topicService.getTopicReferences(id);
@@ -301,7 +262,13 @@ const plugin = new Elysia()
           };
 
           return {
-            topic: topic || null,
+            topic: topic
+              ? {
+                  ...topic,
+                  created_at: isoDateOrNull(topic.created_at),
+                  updated_at: isoDateOrNull(topic.updated_at),
+                }
+              : null,
             references: references || null,
             explanation,
           };
@@ -312,8 +279,12 @@ const plugin = new Elysia()
           }),
           query: t.Object({
             bible_version: t.Optional(t.String()),
+            lang: t.Optional(t.String()),
           }),
-          response: TopicDetailsResponseSchema,
+          response: {
+            200: TopicDetailsResponseSchema,
+            ...StandardErrorResponses,
+          },
         },
       )
       .get(
@@ -341,7 +312,10 @@ const plugin = new Elysia()
           query: t.Object({
             version: t.Optional(t.String()),
           }),
-          response: TopicReferencesResponseSchema,
+          response: {
+            200: TopicReferencesResponseSchema,
+            ...StandardErrorResponses,
+          },
         },
       )
       .get(
@@ -370,7 +344,10 @@ const plugin = new Elysia()
             ),
             lang: t.Optional(t.String()),
           }),
-          response: TopicExplanationResponseSchema,
+          response: {
+            200: TopicExplanationResponseSchema,
+            ...StandardErrorResponses,
+          },
         },
       )
       .post(
@@ -388,7 +365,10 @@ const plugin = new Elysia()
             content: t.String(),
             bibleVersion: t.String(),
           }),
-          response: ParseReferencesResponseSchema,
+          response: {
+            200: ParseReferencesResponseSchema,
+            ...StandardErrorResponses,
+          },
         },
       ),
   );

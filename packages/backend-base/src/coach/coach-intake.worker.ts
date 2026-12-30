@@ -6,6 +6,10 @@ import { getAiProvider } from "../shared/ai";
 import bullmqRedisConnection from "../shared/bullmq-redis";
 import { CoachArchiveService } from "./coach-archive.service";
 import {
+  reconcileClassMeetings,
+  tieWaitingCopies,
+} from "./coach-class-meeting";
+import {
   COACH_INTAKE_DEFAULT_CRON,
   COACH_INTAKE_JOB,
   COACH_INTAKE_QUEUE,
@@ -13,6 +17,12 @@ import {
   coachIntakeQueue,
 } from "./coach-intake.queue";
 import { CoachIntakeService } from "./coach-intake.service";
+import { alertNotetakerFailures } from "./coach-notetaker-alert.service";
+import { CoachNotetakerIntakeService } from "./coach-notetaker-intake.service";
+import {
+  liveCopiesPending,
+  startNotetakerRetrieval,
+} from "./coach-notetaker-retrieval.queue";
 import {
   CoachPipelineService,
   type PipelineResult,
@@ -21,8 +31,22 @@ import { CoachRetentionService } from "./coach-retention.service";
 import { CoachRetrievalService } from "./coach-retrieval.service";
 import { speechToText } from "./coach-transcribe.service";
 import { CoachUploadMediaService, ffprobe } from "./coach-upload-media.service";
-import { HttpFirefliesClient } from "./fireflies.client";
+import { botClassKey } from "./coach-upload.service";
+import type { CoachMailer } from "./coach.service";
+import {
+  type FirefliesDetailClient,
+  HttpFirefliesClient,
+} from "./fireflies.client";
 import { firefliesConfigured } from "./fireflies.config";
+import {
+  NotetakerExportsClient,
+  type NotetakerShadowConfig,
+  notetakerGatewayConfig,
+  notetakerHoldHours,
+  notetakerLiveConfig,
+  notetakerShadowConfig,
+} from "./notetaker-exports.client";
+import type { CoachReportsWriter } from "./repository/coach-reports.repository";
 
 /**
  * The coaching pipeline's clock (change: port-coach-pipeline, task 4.3).
@@ -62,9 +86,31 @@ export interface CoachIntakeRunResult {
   delivered: number;
   awaitingReview: number;
   scoringInBatch: number;
+  /** Settled without a report: nobody spoke in the recording (no class). */
+  noTranscript: number;
   pipelineFailed: number;
   /** Phase 4: recordings pruned past the per-leader bound. */
   pruned: number;
+  /** The live notetaker's own counts, present only while the live switch is on. */
+  live?: {
+    observed: number;
+    alreadySeen: number;
+    unresolved: number;
+    beforeSince: number;
+    floorSkipped: number;
+    waitingForNotetaker: number;
+    alerted: number;
+  };
+  /** The notetaker shadow, present only while it is on. */
+  notetaker?: {
+    observed: number;
+    alreadySeen: number;
+    unresolved: number;
+    beforeSince: number;
+    scored: number;
+    scoringInBatch: number;
+    scoringFailed: number;
+  };
 }
 
 /**
@@ -75,7 +121,34 @@ export interface CoachIntakeRunResult {
  * text and matched regexes against it: they asserted that the source contains
  * `firefliesConfigured()`, not that a missing credential actually skips.
  */
-export async function runCoachIntakeTick(): Promise<CoachIntakeRunResult> {
+export interface CoachIntakeTickDeps {
+  notetakerClient: (cfg: NotetakerShadowConfig) => FirefliesDetailClient;
+  pipeline: (
+    client: FirefliesDetailClient,
+    mailer: CoachMailer | null,
+    notetaker?: FirefliesDetailClient,
+  ) => Pick<CoachPipelineService, "run">;
+  startRetrieval: () => Promise<void>;
+}
+
+const TICK_DEPS: CoachIntakeTickDeps = {
+  notetakerClient: (cfg) => new NotetakerExportsClient(cfg),
+  pipeline: (client, mailer, notetaker) =>
+    new CoachPipelineService(Database, client, mailer, { notetaker }),
+  startRetrieval: startNotetakerRetrieval,
+};
+
+export async function runCoachIntakeTick(
+  deps: Partial<CoachIntakeTickDeps> = {},
+): Promise<CoachIntakeRunResult> {
+  const {
+    notetakerClient,
+    pipeline: pipelineFor,
+    startRetrieval,
+  } = {
+    ...TICK_DEPS,
+    ...deps,
+  };
   const configured = firefliesConfigured();
   if (!configured)
     console.error(
@@ -103,6 +176,61 @@ export async function runCoachIntakeTick(): Promise<CoachIntakeRunResult> {
     } catch (error) {
       console.error("[COACH-INTAKE] poll phase failed:", error);
     }
+  }
+
+  const live = notetakerLiveConfig();
+  const shadow = live ? null : notetakerShadowConfig();
+  const gateway =
+    live ?? ((await liveCopiesPending()) ? notetakerGatewayConfig() : null);
+  const liveClient = gateway ? notetakerClient(gateway) : null;
+  let livePoll = {
+    observed: 0,
+    alreadySeen: 0,
+    unresolved: 0,
+    beforeSince: 0,
+    floorSkipped: 0,
+  };
+  let waitingForNotetaker = 0;
+  let alerts = { alerted: 0, failed: 0 };
+  if (liveClient && live) {
+    try {
+      livePoll = {
+        ...livePoll,
+        ...(await new CoachNotetakerIntakeService(
+          Database,
+          liveClient,
+          live.since,
+          true,
+        ).poll()),
+      };
+    } catch (error) {
+      console.error("[COACH-NOTETAKER] poll phase failed:", error);
+    }
+    try {
+      waitingForNotetaker = await tieWaitingCopies(Database, {
+        holdHours: notetakerHoldHours(),
+        linkOf: async (id) =>
+          (await client.getTranscript(id, null))?.meeting_link ?? null,
+        classKeyOf: (session) =>
+          botClassKey(
+            Database.getOrCreateConnection() as unknown as CoachReportsWriter,
+            session,
+          ),
+      });
+    } catch (error) {
+      console.error("[COACH-NOTETAKER] class tie failed:", error);
+    }
+  }
+  const reconcile = async () => {
+    try {
+      await reconcileClassMeetings(Database, { live: live !== null });
+    } catch (error) {
+      console.error("[COACH-NOTETAKER] reconcile failed:", error);
+    }
+  };
+  await reconcile();
+
+  if (configured) {
     try {
       sweep = await new CoachRetrievalService(
         Database,
@@ -112,16 +240,62 @@ export async function runCoachIntakeTick(): Promise<CoachIntakeRunResult> {
       console.error("[COACH-INTAKE] retrieval phase failed:", error);
     }
   }
+  await reconcile();
 
+  const mailer = new EmailNotificationConsumer();
   let pipeline: PipelineResult[] = [];
   try {
-    pipeline = await new CoachPipelineService(
-      Database,
-      client,
-      new EmailNotificationConsumer(),
-    ).run(configured ? {} : { uploadsOnly: true });
+    pipeline = await pipelineFor(client, mailer, liveClient ?? undefined).run(
+      configured
+        ? {}
+        : { uploadsOnly: true, includeNotetaker: liveClient !== null },
+    );
   } catch (error) {
     console.error("[COACH-INTAKE] pipeline phase failed:", error);
+  }
+  await reconcile();
+  if (live) {
+    try {
+      alerts = await alertNotetakerFailures(Database, mailer);
+    } catch (error) {
+      console.error("[COACH-NOTETAKER] alert phase failed:", error);
+    }
+  }
+
+  let shadowPoll = {
+    observed: 0,
+    alreadySeen: 0,
+    unresolved: 0,
+    beforeSince: 0,
+  };
+  let shadowScored: PipelineResult[] = [];
+  if (shadow) {
+    const exportsClient = notetakerClient(shadow);
+    try {
+      shadowPoll = await new CoachNotetakerIntakeService(
+        Database,
+        exportsClient,
+        shadow.since,
+      ).poll();
+    } catch (error) {
+      console.error("[COACH-NOTETAKER-SHADOW] poll phase failed:", error);
+    }
+    try {
+      // No mailer: this run sends nothing whatever it scores.
+      shadowScored = await pipelineFor(exportsClient, null).run({
+        shadow: "only",
+      });
+    } catch (error) {
+      console.error("[COACH-NOTETAKER-SHADOW] pipeline phase failed:", error);
+    }
+  }
+
+  if (gateway || shadow) {
+    try {
+      await startRetrieval();
+    } catch (error) {
+      console.error("[COACH-NOTETAKER] could not start retrieval:", error);
+    }
   }
 
   let pruned = 0;
@@ -149,12 +323,38 @@ export async function runCoachIntakeTick(): Promise<CoachIntakeRunResult> {
     ).length,
     scoringInBatch: pipeline.filter((p) => p.outcome === "scoring-in-batch")
       .length,
+    noTranscript: pipeline.filter((p) => p.outcome === "no-transcript").length,
     pipelineFailed: pipeline.filter((p) =>
       ["scoring-failed", "delivery-blocked", "delivery-failed"].includes(
         p.outcome,
       ),
     ).length,
     pruned,
+    ...(live
+      ? {
+          live: {
+            ...livePoll,
+            waitingForNotetaker,
+            alerted: alerts.alerted,
+          },
+        }
+      : {}),
+    ...(shadow
+      ? {
+          notetaker: {
+            ...shadowPoll,
+            scored: shadowScored.filter(
+              (p) => p.outcome === "scored-awaiting-review",
+            ).length,
+            scoringInBatch: shadowScored.filter(
+              (p) => p.outcome === "scoring-in-batch",
+            ).length,
+            scoringFailed: shadowScored.filter(
+              (p) => p.outcome === "scoring-failed",
+            ).length,
+          },
+        }
+      : {}),
   };
 }
 
@@ -174,15 +374,24 @@ export const COACH_INTAKE_WORKER_OPTIONS = {
 export const coachIntakeWorker = new Worker<
   CoachIntakeJobData,
   CoachIntakeRunResult
->(COACH_INTAKE_QUEUE, runCoachIntakeTick, {
+>(COACH_INTAKE_QUEUE, () => runCoachIntakeTick(), {
   connection: bullmqRedisConnection,
   ...COACH_INTAKE_WORKER_OPTIONS,
 });
 
 coachIntakeWorker.on("completed", (job) => {
   const r = job?.returnvalue;
+  const liveLine = r?.live
+    ? ` live: observed=${r.live.observed} waiting=${r.live.waitingForNotetaker} alerted=${r.live.alerted}`
+    : "";
+  const shadowLine = r?.notetaker
+    ? ` notetaker: observed=${r.notetaker.observed} scoringInBatch=${r.notetaker.scoringInBatch} scored=${r.notetaker.scored} scoringFailed=${r.notetaker.scoringFailed}`
+    : "";
+  const shadow = `${liveLine}${shadowLine}`;
   if (r?.skipped) {
-    console.error(`[COACH-INTAKE] job ${job?.id} skipped: ${r.skipped}`);
+    console.error(
+      `[COACH-INTAKE] job ${job?.id} skipped: ${r.skipped}${shadow}`,
+    );
     return;
   }
   console.log(
@@ -191,8 +400,8 @@ coachIntakeWorker.on("completed", (job) => {
       `floorSkipped=${r?.floorSkipped} ` +
       `retained=${r?.retained} held=${r?.held} failed=${r?.retrievalFailed} ` +
       `delivered=${r?.delivered} awaitingReview=${r?.awaitingReview} ` +
-      `scoringInBatch=${r?.scoringInBatch} ` +
-      `pipelineFailed=${r?.pipelineFailed} pruned=${r?.pruned}`,
+      `scoringInBatch=${r?.scoringInBatch} noTranscript=${r?.noTranscript} ` +
+      `pipelineFailed=${r?.pipelineFailed} pruned=${r?.pruned}${shadow}`,
   );
 });
 

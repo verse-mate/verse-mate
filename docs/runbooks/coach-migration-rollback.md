@@ -70,6 +70,8 @@ empty list, an empty string).
 
 | Migration | Refuses while (the flag overrides) | Also |
 |---|---|---|
+| `20261217100000-coach-notetaker-live` | nothing the flag can override | Refuses with no override while a notetaker session is live (`shadow = false`): the older code would treat it as a shadow that is never sent. Turn `COACH_NOTETAKER_LIVE` off, then delete each live notetaker session with its report and assets (or set its `shadow` to true), and rerun the down. Dropping the columns forgets which copy waits behind which, so a Fireflies copy that was waiting for the notetaker's goes ahead on its own. |
+| `20261216130000-coach-notetaker-shadow-source` | nothing the flag can override | Refuses with no override while a session has `source = 'notetaker'`: the older check cannot hold it. Those are notetaker shadow sessions (`COACH_NOTETAKER_SHADOW`), never sent to anyone. Turn the shadow off first (or the next tick records them again), dump them, delete each one with its report, then rerun the down. Their recordings and transcripts stay in the bucket, unreferenced. |
 | `20261011190000-coach-clear-unproven-confirmations` | `coach_confirmation_clears` holds rows, with neither `COACH_ROLLBACK_RESTORE_CONFIRMATIONS=1` nor `COACH_ROLLBACK_DISCARD_DATA=1` | With `COACH_ROLLBACK_RESTORE_CONFIRMATIONS=1` it restores the confirmations the sweep and the roster triggers cleared (below). With `COACH_ROLLBACK_DISCARD_DATA=1` it leaves them cleared and keeps the records. |
 | `20261011180000-coach-identity-binding` | a leader or admin is bound to an account (`user_id` on `coach_leaders` or `coach_admins`); `coach_confirmation_clears`, `coach_leader_email_requests` or `coach_leader_email_changes` holds rows | Drops the clearing function and the triggers on `coach_leaders` and `coach_admins`. A pending address change can no longer be confirmed. Clear records the sweep's down did not restore are lost with the flag. |
 | `20261011170000-coach-uploads-rotating-schedules` | `coach_uploads`, `coach_rotating_classes`, `coach_reminder_sends`, `coach_reminder_summaries`, `coach_monthly_reports` or `coach_monday_reminders` holds rows; a leader is `rotating_only`; a session holds an upload or rotating-class column (`source = 'upload'`, `class_key`, `meeting_link`, `rotating_class_id`, `leader_cue`, `leader_cue_line`, `duplicate_of`, `duplicate_dismissed_at`) | Refuses with no override while a session is `received`, `upload_failed` or `duplicate`, or was matched by `rotating_class` or `upload`: the older schema cannot hold it. Dump those sessions and delete each one, or settle it on the current code. Uploaded recordings stay in the bucket, unreferenced. |
@@ -114,10 +116,13 @@ is ever lost there, the lead restores it with the same `UPDATE`, on the owner's 
 ## Correcting or removing content in a legacy report
 
 Reports loaded from the legacy corpus (`source_session_id` starting `legacy:`) have no writer
-in the product: the pipeline that produced them is retired, and the portal does not edit them.
+in the product: the portal does not edit them. The coaching host adds and replaces them through
+`POST /coach/admin/host-reports/import`, which only adds or updates by the host's report id and
+never removes one.
 When a leader asks to correct or remove part of one (a disclosure, a quote), the owner decides.
-On the owner's word, an operator edits that row's `summary`, `metrics` or `body` directly,
-inside a transaction, after saving the row as it was:
+Make the same correction at the host first, or the next import puts the host's copy back. On the
+owner's word, an operator then edits that row's `summary`, `metrics` or `body` directly, inside a
+transaction, after saving the row as it was:
 
 ```sql
 BEGIN;
@@ -127,6 +132,22 @@ COMMIT;
 ```
 
 The report keeps its id, so links already sent keep opening it.
+
+### Removing a host report the host no longer carries
+
+The import answers with each leader's `storeOnly` ids: host reports the store holds that the
+host's export lacks (a duplicate, a report moved to another leader, one re-titled so it has a new
+id). The host's publish logs them as warnings on every run. Nothing removes them automatically.
+On the owner's word, an operator deletes the row, after saving it:
+
+```sql
+BEGIN;
+SELECT * FROM coach_reports WHERE id = '<report id>' AND source_session_id LIKE 'legacy:%';
+DELETE FROM coach_reports WHERE id = '<report id>' AND source_session_id LIKE 'legacy:%';
+COMMIT;
+```
+
+A link already emailed for that id stops opening, so remove only a copy whose replacement is live.
 
 ## The confirmation sweep and its down
 

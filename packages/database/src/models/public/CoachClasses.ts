@@ -45,6 +45,12 @@ export default interface CoachClassesTable {
 
   coach_id: ColumnType<string | null, string | null | undefined, string | null>;
 
+  share_token: ColumnType<
+    string | null,
+    string | null | undefined,
+    string | null
+  >;
+
   created_at: ColumnType<Date, Date | string | undefined, Date | string>;
 
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;

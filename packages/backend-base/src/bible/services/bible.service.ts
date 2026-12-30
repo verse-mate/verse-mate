@@ -2,7 +2,9 @@ import type ExplanationTypeEnum from "database/src/models/public/ExplanationType
 import type HighlightColorEnum from "database/src/models/public/HighlightColorEnum";
 import type TestamentEnum from "database/src/models/public/TestamentEnum";
 import type { VerseToken } from "database/src/models/public/Verses";
+import { sql } from "kysely";
 import { NotFoundError, ValidationError } from "../../common/errors";
+import { safeDbError } from "../../common/safe-db-error";
 import { resolveLanguageCode, withEnglishFallback } from "../../shared/i18n";
 import type { db } from "../../shared/shared.plugin";
 import { parseAndInjectVerses } from "../../shared/verse-parser";
@@ -42,6 +44,33 @@ const LANGUAGE_NAME_OVERRIDES: Record<
   // the picker alongside the other language labels).
   "ro-RO": { name: "Romanian", native_name: "Română" },
 };
+
+const COVERAGE_MEMO_MS = 60 * 60 * 1000;
+
+let coverageMemo:
+  | {
+      value: {
+        languages: Record<string, { bookId: number; chapters: number[] }[]>;
+      };
+      expiresAt: number;
+    }
+  | undefined;
+
+type LastModifiedLists = {
+  chapters: { bookId: number; chapter: number; lastModified: string }[];
+  events: { slug: string; lastModified: string }[];
+  topics: { topicId: string; lastModified: string }[];
+};
+
+let lastModifiedMemo:
+  | { value: Promise<Map<string, LastModifiedLists>>; expiresAt: number }
+  | undefined;
+
+const emptyLists = (): LastModifiedLists => ({
+  chapters: [],
+  events: [],
+  topics: [],
+});
 
 export class BibleService {
   constructor(
@@ -502,26 +531,14 @@ export class BibleService {
   }
 
   async getBookmarks({ id: user_id }: Pick<UserDto, "id">) {
-    console.log("=== BibleService.getBookmarks ===");
-    console.log("Getting bookmarks for user ID:", user_id);
-
     try {
-      console.log(
-        "Calling bibleRepository.getFavorites with user_id:",
-        user_id,
-      );
       const { favorites } = await this.bibleRepository.getFavorites({
         user_id: user_id,
       });
 
-      console.log("Repository returned favorites count:", favorites.length);
       return { favorites };
     } catch (error) {
-      console.error("ERROR in BibleService.getBookmarks:", error);
-      if (error instanceof Error) {
-        console.error("Error details:", error.message);
-        console.error("Error stack:", error.stack);
-      }
+      console.error("ERROR in BibleService.getBookmarks:", safeDbError(error));
       // Re-throw the error to be handled by the caller
       throw error;
     }
@@ -539,17 +556,6 @@ export class BibleService {
     chapter_number: number;
     insight_type?: string;
   }) {
-    console.log(
-      "Service: Adding bookmark for user:",
-      user_id,
-      "book:",
-      book_id,
-      "chapter:",
-      chapter_number,
-      "insight_type:",
-      insight_type,
-    );
-
     // Try to get real chapter_id first
     const { chapter_id } = await this.bibleRepository.getChapterId({
       book_id,
@@ -571,7 +577,6 @@ export class BibleService {
 
     // If favorite already exists, return success
     if (favorite) {
-      console.log("Service: Bookmark already exists");
       return { success: true };
     }
 
@@ -615,23 +620,7 @@ export class BibleService {
    * Verse Highlight Methods
    */
   async getUserHighlights({ user_id, chapter_id }: GetHighlightsServiceDto) {
-    console.log("Service: Getting highlights for user:", user_id);
-    if (chapter_id) {
-      console.log("Service: Filtering by chapter:", chapter_id);
-    }
-
-    try {
-      const { highlights } = await this.bibleRepository.getHighlights({
-        user_id,
-        chapter_id,
-      });
-
-      console.log("Service: Retrieved highlights count:", highlights.length);
-      return { highlights };
-    } catch (error) {
-      console.error("Error in getUserHighlights:", error);
-      return { highlights: [] };
-    }
+    return this.bibleRepository.getHighlights({ user_id, chapter_id });
   }
 
   async createHighlight({
@@ -645,19 +634,6 @@ export class BibleService {
     end_char,
     selected_text,
   }: CreateHighlightServiceDto) {
-    console.log(
-      "Service: Creating highlight for user:",
-      user_id,
-      "book:",
-      book_id,
-      "chapter:",
-      chapter_number,
-      "verses:",
-      start_verse,
-      "-",
-      end_verse,
-    );
-
     // Validate verse range
     if (start_verse > end_verse) {
       return { success: false, error: "Invalid verse range" };
@@ -702,7 +678,6 @@ export class BibleService {
       });
 
     if (hasOverlap) {
-      console.log("Service: Highlight overlap detected");
       return {
         success: false,
         error: "Highlight overlaps with existing highlights",
@@ -732,15 +707,6 @@ export class BibleService {
     user_id,
     color,
   }: UpdateHighlightDto) {
-    console.log(
-      "Service: Updating highlight color:",
-      highlight_id,
-      "for user:",
-      user_id,
-      "to color:",
-      color,
-    );
-
     const { highlight, success } = await this.bibleRepository.updateHighlight({
       highlight_id,
       user_id,
@@ -751,13 +717,6 @@ export class BibleService {
   }
 
   async deleteHighlight({ highlight_id, user_id }: DeleteHighlightDto) {
-    console.log(
-      "Service: Deleting highlight:",
-      highlight_id,
-      "for user:",
-      user_id,
-    );
-
     const { success } = await this.bibleRepository.removeHighlight({
       highlight_id,
       user_id,
@@ -771,15 +730,6 @@ export class BibleService {
     book_id,
     chapter_number,
   }: GetChapterHighlightsServiceDto) {
-    console.log(
-      "Service: Getting chapter highlights for user:",
-      user_id,
-      "book:",
-      book_id,
-      "chapter:",
-      chapter_number,
-    );
-
     // Get chapter_id
     const { chapter_id } = await this.bibleRepository.getChapterId({
       book_id,
@@ -1073,23 +1023,14 @@ export class BibleService {
   }
 
   async getNotes({ id: user_id }: Pick<UserDto, "id">) {
-    console.log("=== BibleService.getNotes ===");
-    console.log("Getting notes for user ID:", user_id);
-
     try {
-      console.log("Calling bibleRepository.getNotes with user_id:", user_id);
       const { notes } = await this.bibleRepository.getNotes({
         user_id: user_id,
       });
 
-      console.log("Repository returned notes count:", notes.length);
       return { notes };
     } catch (error) {
-      console.error("ERROR in BibleService.getNotes:", error);
-      if (error instanceof Error) {
-        console.error("Error details:", error.message);
-        console.error("Error stack:", error.stack);
-      }
+      console.error("ERROR in BibleService.getNotes:", safeDbError(error));
       throw error;
     }
   }
@@ -1103,9 +1044,6 @@ export class BibleService {
     verse_number?: number;
     content: string;
   }) {
-    console.log("=== BibleService.addNote ===");
-    console.log("Adding note for user:", noteData.user_id);
-
     try {
       // Resolve a real chapter_id and fail fast if not found
       const { chapter_id } = await this.bibleRepository.getChapterId({
@@ -1139,49 +1077,35 @@ export class BibleService {
         verse_id,
         content: noteData.content,
       });
-      console.log("Successfully added note with ID:", note.note_id);
       return {
         note: { ...note, verse_number: noteData.verse_number ?? null },
       };
     } catch (error) {
-      console.error("ERROR in BibleService.addNote:", error);
+      console.error("ERROR in BibleService.addNote:", safeDbError(error));
       throw error;
     }
   }
 
   async updateNote(noteId: string, content: string, userId: string) {
-    console.log("=== BibleService.updateNote ===");
-    console.log(
-      "Updating note ID:",
-      noteId,
-      "with content length:",
-      content.length,
-    );
-
     try {
       const { success } = await this.bibleRepository.updateNote(
         noteId,
         content,
         userId,
       );
-      console.log("Note update success:", success);
       return { success };
     } catch (error) {
-      console.error("ERROR in BibleService.updateNote:", error);
+      console.error("ERROR in BibleService.updateNote:", safeDbError(error));
       throw error;
     }
   }
 
   async deleteNote(noteId: string, userId: string) {
-    console.log("=== BibleService.deleteNote ===");
-    console.log("Deleting note ID:", noteId);
-
     try {
       const { success } = await this.bibleRepository.deleteNote(noteId, userId);
-      console.log("Note deletion success:", success);
       return { success };
     } catch (error) {
-      console.error("ERROR in BibleService.deleteNote:", error);
+      console.error("ERROR in BibleService.deleteNote:", safeDbError(error));
       throw error;
     }
   }
@@ -1247,6 +1171,165 @@ export class BibleService {
       .execute();
 
     return languages;
+  }
+
+  async getExplanationCoverage() {
+    if (coverageMemo && coverageMemo.expiresAt > Date.now())
+      return coverageMemo.value;
+    const value = await this.readExplanationCoverage();
+    coverageMemo = { value, expiresAt: Date.now() + COVERAGE_MEMO_MS };
+    return value;
+  }
+
+  async getExplanationLastModified(language: string) {
+    if (!lastModifiedMemo || lastModifiedMemo.expiresAt <= Date.now()) {
+      const value = this.readExplanationLastModified();
+      lastModifiedMemo = { value, expiresAt: Date.now() + COVERAGE_MEMO_MS };
+      value.catch(() => {
+        if (lastModifiedMemo?.value === value) lastModifiedMemo = undefined;
+      });
+    }
+    const byLanguage = await lastModifiedMemo.value;
+    return { language, ...(byLanguage.get(language) ?? emptyLists()) };
+  }
+
+  private async readExplanationLastModified() {
+    const connection = this.db.getOrCreateConnection();
+    const day = (column: string) =>
+      sql<string>`to_char(max(${sql.ref(column)}), 'YYYY-MM-DD')`;
+    const latestDay = (table: string) =>
+      sql<string>`to_char(max(greatest(${sql.ref(`${table}.updated_at`)}, ${sql.ref(`${table}.created_at`)})), 'YYYY-MM-DD')`;
+    const enabled = (table: string) =>
+      sql<boolean>`coalesce((select el.is_enabled from explanation_languages el where el.language_code = ${sql.ref(`${table}.language_code`)}), true)`;
+
+    const [chapters, events, topics] = await Promise.all([
+      connection
+        .selectFrom("explanations")
+        .innerJoin("chapters", "chapters.chapter_id", "explanations.chapter_id")
+        .select([
+          "explanations.language_code",
+          "chapters.book_id",
+          "chapters.chapter_number",
+          day("explanations.created_at").as("last_modified"),
+        ])
+        .where("explanations.is_active", "=", true)
+        .where(enabled("explanations"))
+        .groupBy([
+          "explanations.language_code",
+          "chapters.book_id",
+          "chapters.chapter_number",
+        ])
+        .orderBy("chapters.book_id")
+        .orderBy("chapters.chapter_number")
+        .execute(),
+      connection
+        .selectFrom("jesus_event_explanations")
+        .innerJoin(
+          "jesus_events",
+          "jesus_events.event_id",
+          "jesus_event_explanations.event_id",
+        )
+        .select([
+          "jesus_event_explanations.language_code",
+          "jesus_events.slug",
+          latestDay("jesus_event_explanations").as("last_modified"),
+        ])
+        .where("jesus_event_explanations.is_active", "=", true)
+        .where("jesus_events.is_active", "=", true)
+        .where(enabled("jesus_event_explanations"))
+        .groupBy([
+          "jesus_event_explanations.language_code",
+          "jesus_events.slug",
+        ])
+        .orderBy("jesus_events.slug")
+        .execute(),
+      connection
+        .selectFrom("topic_explanations")
+        .innerJoin("topics", "topics.topic_id", "topic_explanations.topic_id")
+        .select([
+          "topic_explanations.language_code",
+          "topic_explanations.topic_id",
+          latestDay("topic_explanations").as("last_modified"),
+        ])
+        .where("topic_explanations.is_active", "=", true)
+        .where("topics.is_active", "=", true)
+        .where(enabled("topic_explanations"))
+        .groupBy([
+          "topic_explanations.language_code",
+          "topic_explanations.topic_id",
+        ])
+        .orderBy("topic_explanations.topic_id")
+        .execute(),
+    ]);
+
+    const byLanguage = new Map<string, LastModifiedLists>();
+    const listsOf = (language: string) => {
+      const lists = byLanguage.get(language) ?? emptyLists();
+      byLanguage.set(language, lists);
+      return lists;
+    };
+    for (const row of chapters.filter((row) => row.last_modified))
+      listsOf(row.language_code).chapters.push({
+        bookId: row.book_id,
+        chapter: row.chapter_number,
+        lastModified: row.last_modified,
+      });
+    for (const row of events.filter((row) => row.last_modified))
+      listsOf(row.language_code).events.push({
+        slug: row.slug,
+        lastModified: row.last_modified,
+      });
+    for (const row of topics.filter((row) => row.last_modified))
+      listsOf(row.language_code).topics.push({
+        topicId: row.topic_id,
+        lastModified: row.last_modified,
+      });
+    return byLanguage;
+  }
+
+  private async readExplanationCoverage() {
+    const rows = await this.db
+      .getOrCreateConnection()
+      .selectFrom("explanations")
+      .innerJoin("chapters", "chapters.chapter_id", "explanations.chapter_id")
+      .leftJoin(
+        "explanation_languages",
+        "explanation_languages.language_code",
+        "explanations.language_code",
+      )
+      .select([
+        "explanations.language_code",
+        "chapters.book_id",
+        "chapters.chapter_number",
+      ])
+      .where("explanations.type", "=", "summary" as ExplanationTypeEnum)
+      .where("explanations.is_active", "=", true)
+      .where((eb) =>
+        eb.or([
+          eb("explanation_languages.is_enabled", "=", true),
+          eb("explanation_languages.is_enabled", "is", null),
+        ]),
+      )
+      .groupBy([
+        "explanations.language_code",
+        "chapters.book_id",
+        "chapters.chapter_number",
+      ])
+      .orderBy("explanations.language_code")
+      .orderBy("chapters.book_id")
+      .orderBy("chapters.chapter_number")
+      .execute();
+
+    const languages: Record<string, { bookId: number; chapters: number[] }[]> =
+      {};
+    for (const row of rows) {
+      const books = languages[row.language_code] ?? [];
+      languages[row.language_code] = books;
+      const last = books.at(-1);
+      if (last?.bookId === row.book_id) last.chapters.push(row.chapter_number);
+      else books.push({ bookId: row.book_id, chapters: [row.chapter_number] });
+    }
+    return { languages };
   }
 
   async getAvailableBibleVersionLanguages() {

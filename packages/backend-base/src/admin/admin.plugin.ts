@@ -11,9 +11,15 @@ import {
   UnauthorizedError,
   ValidationError,
 } from "../common/errors";
-import { StandardErrorResponses } from "../common/response-schemas";
+import { noTimeLimit } from "../common/no-time-limit";
+import {
+  GuardedUnauthorizedResponse,
+  NotFoundResponse,
+  StandardErrorResponses,
+} from "../common/response-schemas";
 import { DailyVerseService } from "../daily-verse/services/daily-verse.service";
 import { batchProcessingQueue } from "../queue/batch-processing.queue";
+import { replaceRetiredModel } from "../shared/ai/model-ids";
 import { assertLanguageCode } from "../shared/i18n/language-code";
 import shared from "../shared/shared.plugin";
 import { TopicService } from "../topics/services/topic.service";
@@ -62,6 +68,7 @@ import adminTopicPlugin from "./topics.plugin";
 const plugin = new Elysia()
   .use(shared)
   .onError(createErrorHandler("admin plugin"))
+  .onTransform(replaceRetiredModel)
   .state("batchProcessingQueue", batchProcessingQueue)
   .state((state) => {
     const bibleRepository = new BibleRepository(state.db);
@@ -121,6 +128,8 @@ const plugin = new Elysia()
             response: {
               200: UserPreferencesUpdateSchema,
               ...StandardErrorResponses,
+              ...GuardedUnauthorizedResponse,
+              ...NotFoundResponse,
             },
           },
         ),
@@ -219,9 +228,10 @@ const plugin = new Elysia()
                     "is_admin",
                     "createdAt",
                   ])
+                  .orderBy("createdAt", "desc")
+                  .orderBy("id")
                   .execute();
 
-                // Serialize Date objects to ISO strings
                 return users.map((user) => ({
                   ...user,
                   createdAt: user.createdAt.toISOString(),
@@ -327,6 +337,7 @@ const plugin = new Elysia()
                 throw new ValidationError("Invalid batch type");
               },
               {
+                beforeHandle: noTimeLimit,
                 body: t.Object({
                   type: t.Union([t.Literal("book"), t.Literal("bible")]),
                   bookId: t.Optional(t.Number()),
@@ -369,6 +380,7 @@ const plugin = new Elysia()
                 );
               },
               {
+                beforeHandle: noTimeLimit,
                 body: t.Object({
                   model: t.String(),
                   effort: t.Optional(
@@ -399,6 +411,7 @@ const plugin = new Elysia()
                 );
               },
               {
+                beforeHandle: noTimeLimit,
                 body: t.Object({
                   category: t.Optional(t.String()),
                   model: t.String(),
@@ -430,6 +443,7 @@ const plugin = new Elysia()
                 );
               },
               {
+                beforeHandle: noTimeLimit,
                 body: t.Object({
                   type: t.Union([t.Literal("book"), t.Literal("bible")]),
                   bookName: t.Optional(t.String()),
@@ -472,6 +486,7 @@ const plugin = new Elysia()
                 );
               },
               {
+                beforeHandle: noTimeLimit,
                 body: t.Object({
                   model: t.String(),
                   languageCode: t.String(),
@@ -513,6 +528,7 @@ const plugin = new Elysia()
                 );
               },
               {
+                beforeHandle: noTimeLimit,
                 body: t.Object({
                   type: t.Union([t.Literal("book"), t.Literal("bible")]),
                   bookName: t.Optional(t.String()),
@@ -557,6 +573,7 @@ const plugin = new Elysia()
                 );
               },
               {
+                beforeHandle: noTimeLimit,
                 body: t.Object({
                   type: t.Union([t.Literal("book"), t.Literal("bible")]),
                   bookName: t.Optional(t.String()),
@@ -652,6 +669,7 @@ const plugin = new Elysia()
                 };
               },
               {
+                beforeHandle: noTimeLimit,
                 params: t.Object({
                   batchJobId: t.String(),
                 }),
@@ -712,6 +730,7 @@ const plugin = new Elysia()
                 );
               },
               {
+                beforeHandle: noTimeLimit,
                 params: t.Object({
                   parentId: t.String(),
                 }),
@@ -1144,6 +1163,11 @@ const plugin = new Elysia()
                         t.Literal("summary"),
                         t.Literal("byline"),
                         t.Literal("detailed"),
+                        t.Literal("topic-discovery"),
+                        t.Literal("topic-references"),
+                        t.Literal("topic-summary"),
+                        t.Literal("topic-byline"),
+                        t.Literal("topic-detailed"),
                       ]),
                       prompt_template: t.String(),
                     }),
@@ -1161,10 +1185,14 @@ const plugin = new Elysia()
                     return adminPromptService.updateSystemPrompt(
                       Number(params.id),
                       body.prompt,
+                      body.started_from,
                     );
                   },
                   {
-                    body: t.Object({ prompt: t.String() }),
+                    body: t.Object({
+                      prompt: t.String(),
+                      started_from: t.Optional(t.String()),
+                    }),
                     params: t.Object({ id: t.String() }),
                     response: {
                       200: PromptUpdateSchema,
@@ -1179,10 +1207,14 @@ const plugin = new Elysia()
                     return adminPromptService.updateUserPrompt(
                       Number(params.id),
                       body.prompt_template,
+                      body.started_from,
                     );
                   },
                   {
-                    body: t.Object({ prompt_template: t.String() }),
+                    body: t.Object({
+                      prompt_template: t.String(),
+                      started_from: t.Optional(t.String()),
+                    }),
                     params: t.Object({ id: t.String() }),
                     response: {
                       200: PromptUpdateSchema,
@@ -1291,6 +1323,7 @@ const plugin = new Elysia()
                     return adminPromptService.testPrompts(body);
                   },
                   {
+                    beforeHandle: noTimeLimit,
                     body: t.Object({
                       system_prompt: t.String(),
                       user_prompt: t.String(),
@@ -1306,6 +1339,8 @@ const plugin = new Elysia()
                       ]),
                       send_chapter_context: t.Boolean(),
                       max_output_tokens: t.Optional(t.Number()),
+                      target_language_code: t.Optional(t.String()),
+                      explanation_type: t.Optional(t.String()),
                     }),
                     response: {
                       200: PlaygroundSchema,
@@ -1400,6 +1435,7 @@ const plugin = new Elysia()
                 return { success: true, data: result };
               },
               {
+                beforeHandle: noTimeLimit,
                 body: t.Object({
                   type: t.Union([t.Literal("bible"), t.Literal("book")]),
                   model: t.String(),

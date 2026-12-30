@@ -1,0 +1,517 @@
+.button.button {
+  font-weight: 400;
+  text-align: center;
+}
+
+button.button.button.button[aria-disabled="true"] {
+  opacity: var(--admin-off);
+  filter: none;
+  cursor: default;
+}
+
+.note {
+  color: var(--admin-ink-2);
+  font-size: var(--admin-label);
+  line-height: var(--admin-label-line);
+}
+
+.button.main {
+  font-weight: 500;
+}
+
+.danger {
+  --admin-button-ink: var(--admin-red);
+}
+
+.button.link {
+  --admin-button-ink: var(--admin-gold-text);
+  --admin-control: transparent;
+  --admin-control-hover: var(--admin-gold-tint);
+
+  align-self: flex-start;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+
+.pageAction svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.region:empty,
+.followed:not(:has(.message)) {
+  position: absolute;
+}
+
+.followed:has(.message) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 0;
+  background: var(--admin-page);
+}
+
+html:has(.followed .message) {
+  scroll-padding-top: 96px;
+}
+
+.message {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--admin-line);
+  border-radius: var(--admin-radius);
+  background: var(--admin-card);
+}
+
+.message[data-kind="error"] {
+  color: var(--admin-red);
+}
+
+.message svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.said {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notLoaded:has(+ .list) {
+  margin-bottom: 16px;
+}
+
+.loading {
+  display: flex;
+  flex-direction: column;
+}
+
+.loadingRow {
+  display: flex;
+  align-items: center;
+  height: 57px;
+  padding: 0 var(--admin-row-inset, 0);
+  border-bottom: 1px solid var(--admin-line);
+}
+
+.loadingRow::before {
+  content: "";
+  width: 60%;
+  height: 1rem;
+  border-radius: 9999px;
+  background: var(--admin-card);
+}
+
+.loadingRow:nth-child(odd)::before {
+  width: 45%;
+}
+
+.scroller {
+  --admin-more: 12px 100% no-repeat scroll;
+  --admin-end: 36px 100% no-repeat local;
+
+  max-width: 100%;
+  overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--admin-page) 40%, transparent) left /
+      var(--admin-end),
+    linear-gradient(to left, var(--admin-page) 40%, transparent) right /
+      var(--admin-end),
+    linear-gradient(to right, var(--admin-line), transparent) left /
+      var(--admin-more),
+    linear-gradient(to left, var(--admin-line), transparent) right /
+      var(--admin-more);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.table :is(th, td) {
+  padding: 6px 16px 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--admin-line);
+  background: none;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.table th {
+  padding-block: 12px;
+  font-weight: 400;
+}
+
+.table .action {
+  padding-right: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table .action button {
+  margin-left: auto;
+  font-size: var(--admin-label);
+  line-height: var(--admin-label-line);
+  font-weight: 600;
+}
+
+.table .number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.field {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.field label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field label > span {
+  color: var(--admin-ink-2);
+  font-size: var(--admin-label);
+  line-height: var(--admin-label-line);
+  font-weight: 400;
+}
+
+.field :is(input, textarea, select) {
+  width: 100%;
+  min-height: var(--admin-target);
+  margin: 0;
+  padding: 11px 16px;
+  border: var(--admin-field-border);
+  border-radius: var(--admin-radius);
+  background: var(--admin-page);
+  color: var(--admin-ink);
+  font: inherit;
+  max-inline-size: none;
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field :is(input, textarea, select):focus-visible {
+  outline-offset: -1px;
+}
+
+.field [aria-invalid="true"] {
+  border-color: var(--admin-red);
+}
+
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 0 32px;
+}
+
+.part + .part {
+  border-top: 1px solid var(--admin-line);
+}
+
+.part > h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  color: var(--admin-ink);
+  font-size: var(--admin-heading);
+  line-height: var(--admin-heading-line);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.part > h2 span {
+  color: var(--admin-ink-2);
+  font-size: var(--admin-label);
+  font-weight: 400;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.group + .group {
+  margin-top: 32px;
+}
+
+.group > h3 {
+  color: var(--admin-ink);
+  font-size: var(--admin-body);
+  line-height: var(--admin-body-line);
+  font-weight: 600;
+}
+
+.several {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  align-items: start;
+  gap: 16px 12px;
+}
+
+.numbers.long {
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  padding: 0;
+  color: var(--admin-ink-2);
+  font-size: var(--admin-label);
+  line-height: var(--admin-label-line);
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--admin-gold-text);
+}
+
+.actions {
+  display: flex;
+  gap: 16px;
+  white-space: nowrap;
+}
+
+.narrow {
+  width: 100%;
+  max-width: 720px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form > button {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+
+.inline {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.inline > :not(.field) {
+  margin-top: calc(var(--admin-label-line) + 8px);
+}
+
+.pair {
+  display: flex;
+  gap: 12px;
+}
+
+.switch > label {
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 48px;
+  color: var(--admin-ink);
+}
+
+.check:has([aria-disabled="true"]),
+.switch:has([aria-disabled="true"]),
+.field select[aria-disabled="true"] {
+  opacity: var(--admin-off);
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  overflow-y: auto;
+  container-type: inline-size;
+}
+
+.question > * {
+  flex: none;
+}
+
+.question > :empty {
+  position: absolute;
+}
+
+.question h2 {
+  color: var(--admin-ink);
+  overflow-wrap: anywhere;
+  font-size: var(--admin-heading);
+  line-height: var(--admin-heading-line);
+  font-weight: 600;
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.answers > button {
+  flex: 1 1 0;
+}
+
+.question[data-wide] .answers {
+  position: sticky;
+  bottom: -24px;
+  margin: 0 -24px -24px;
+  padding: 16px 24px 24px;
+  border-radius: 0 0 var(--admin-dialog-radius) var(--admin-dialog-radius);
+  background: var(--admin-page);
+}
+
+.answers[data-stacked] {
+  flex-direction: column;
+}
+
+.answers[data-stacked] > button {
+  flex: none;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 24px;
+  margin: 0;
+}
+
+@container (max-width: 16rem) {
+  .facts.facts {
+    grid-template-columns: 1fr;
+  }
+
+  .facts dd + dt {
+    margin-top: 12px;
+  }
+}
+
+.facts dt {
+  color: var(--admin-ink-2);
+  font-weight: 400;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.whole {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.fieldError {
+  color: var(--admin-red);
+  font-size: var(--admin-label);
+  line-height: var(--admin-label-line);
+}
+
+@media (max-width: 760px) {
+  .inline {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inline > .field {
+    flex: none;
+  }
+
+  .inline > :not(.field) {
+    margin-top: 0;
+  }
+
+  .pair > button {
+    flex: 1;
+  }
+
+  .followed:has(.message) {
+    top: 56px;
+  }
+
+  html:has(.followed .message) {
+    scroll-padding-top: 176px;
+  }
+
+  .button.pageAction {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 9999px;
+
+    --admin-control: transparent;
+  }
+
+  .pageAction svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .pageAction span span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

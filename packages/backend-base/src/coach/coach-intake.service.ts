@@ -43,7 +43,7 @@ const MAX_PAGES_PER_POLL = 20;
  */
 const WATERMARK_OVERLAP_MS = 7 * 24 * 60 * 60 * 1000;
 
-async function hostCoverage(
+export async function hostCoverage(
   database: db,
   leaders: string[],
   date: string,
@@ -70,7 +70,7 @@ function chicagoDate(column: string) {
   >`to_char(${sql.ref(column)} AT TIME ZONE 'UTC' AT TIME ZONE ${REMINDER_TIME_ZONE}, 'YYYY-MM-DD')`;
 }
 
-async function pipelineStartFloor(database: db): Promise<string> {
+export async function pipelineStartFloor(database: db): Promise<string> {
   const row = await database
     .getOrCreateConnection()
     .selectFrom("coach_intake_sessions")
@@ -87,7 +87,9 @@ async function pipelineStartFloor(database: db): Promise<string> {
   return row.floor;
 }
 
-async function rosterJoinDates(database: db): Promise<Map<string, string>> {
+export async function rosterJoinDates(
+  database: db,
+): Promise<Map<string, string>> {
   const rows = await database
     .getOrCreateConnection()
     .selectFrom("coach_leaders")

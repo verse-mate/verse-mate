@@ -124,12 +124,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Build backend
         working-directory: ./apps/backend
@@ -154,7 +154,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
@@ -163,8 +163,14 @@ jobs:
         with:
           node-version: 22
 
+      - name: Check font files are fonts
+        run: bun scripts/check-font-files.ts
+
+      - name: Check the admin's colors come from its variables
+        run: bun scripts/check-admin-colors.ts
+
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Run frontend linting
         working-directory: ./
@@ -173,6 +179,11 @@ jobs:
       - name: Run type checking
         working-directory: ./apps/frontend-next
         run: bun run tsc
+
+      - name: Run the admin's tests
+        run: |
+          (cd packages/frontend-base && bun run test)
+          (cd apps/frontend-next && bun run test)
 
       - name: Build frontend
         working-directory: ./apps/frontend-next
@@ -184,27 +195,27 @@ jobs:
 
   build-website:
     name: Build Website
-    # Pinned: on ubuntu-latest (now 26.04) Google Fonts hands the runner a
-    # font URL with no file extension, and next/font's loader crashes on it
-    # ("Cannot read properties of null (reading '1')", loader.js:122). The
-    # same build passes off-runner. Unpin once next/font or the image copes.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Build website
         working-directory: ./apps/website
         run: bun run build
+
+      - name: Test website build scripts
+        working-directory: ./apps/website
+        run: bun test scripts src/__tests__
 
       - name: Run website linting
         working-directory: ./apps/website
@@ -227,7 +238,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
@@ -237,7 +248,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Build frontend for deployment
         working-directory: ./apps/frontend-next
@@ -258,8 +269,7 @@ jobs:
 
   website-cloudflare-deploy:
     name: Website CloudFlare Deploy
-    # Same next/font crash as build-website on ubuntu-latest; see that job.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     needs: [build-backend, build-website]
     if: github.event_name != 'pull_request'
 
@@ -268,7 +278,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
@@ -278,10 +288,13 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Build website for deployment
         working-directory: ./apps/website
+        env:
+          NEXT_PUBLIC_POSTHOG_KEY: ${{ env.CLOUDFLARE_ENV == 'production' && (secrets.NEXT_PUBLIC_POSTHOG_KEY || 'phc_UhHXkLHgiD6916hYZgaKy9pjOOlZi9sTRic3RhWWLRC') || '' }}
+          NEXT_PUBLIC_POSTHOG_HOST: https://us.i.posthog.com
         run: bun run build
 
       - name: Deploy to Cloudflare Workers
@@ -292,11 +305,28 @@ jobs:
           workingDirectory: ./apps/website
           command: deploy --env ${{ env.CLOUDFLARE_ENV }}
 
+      - name: Notify IndexNow of the website's pages
+        if: env.CLOUDFLARE_ENV == 'production'
+        continue-on-error: true
+        working-directory: ./apps/website
+        run: bun scripts/indexnow.ts versemate.org out/sitemap.xml
+
+      - name: Check the website's chapter links and book data against the reader
+        if: env.CLOUDFLARE_ENV == 'production'
+        continue-on-error: true
+        working-directory: ./apps/website
+        run: bun scripts/check-reader-links.ts
+
+      - name: Check the links in the website's structured data
+        if: env.CLOUDFLARE_ENV == 'production'
+        continue-on-error: true
+        working-directory: ./apps/website
+        run: bun scripts/check-structured-data.ts out/index.html
+
   # Optional: Deploy preview for PRs
   website-cloudflare-deploy-preview:
     name: Website CloudFlare PR Preview
-    # Same next/font crash as build-website on ubuntu-latest; see that job.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: write
@@ -308,7 +338,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
 
@@ -318,7 +348,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Build website for deployment
         working-directory: ./apps/website

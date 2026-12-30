@@ -1,5 +1,5 @@
-import { Elysia, t } from "elysia";
-import { authDerive } from "../auth/auth.utils";
+import { Elysia, status, t } from "elysia";
+import { authDerive, requireSession } from "../auth/auth.utils";
 import { clientBucket } from "../common/client-ip";
 import { isEmailAddress } from "../common/email-address";
 import { createErrorHandler } from "../common/error-handler";
@@ -11,10 +11,21 @@ import {
   UnauthorizedError,
   ValidationError,
 } from "../common/errors";
+import { isoDate, isoDateOrNull } from "../common/iso-date";
 import { createRateLimit } from "../common/rate-limit.middleware";
-import { StandardErrorResponses } from "../common/response-schemas";
+import {
+  ConflictResponse,
+  DateTime,
+  DateTimeOrNull,
+  ForbiddenResponse,
+  NotFoundResponse,
+  StandardErrorResponses,
+  UnauthorizedResponse,
+} from "../common/response-schemas";
 import { getAiProvider } from "../shared/ai";
 import shared from "../shared/shared.plugin";
+import { MAX_RECORDING_BYTES } from "./coach-class-recordings.service";
+import { CoachHostImportService } from "./coach-host-import.service";
 import { CoachIdentityService } from "./coach-identity.service";
 import coachLearningPlugin from "./coach-learning.plugin";
 import { CoachMonthlyService } from "./coach-monthly.service";
@@ -44,10 +55,16 @@ import {
   MonthlyReportRowSchema,
   MonthlySchema,
   NoteSchema,
+  NotetakerActivitySchema,
+  NotetakerComparisonSchema,
+  NotetakerDisconnectSchema,
+  NotetakerMeetingsSchema,
   NotetakerStatusSchema,
   NotetakerZoomSchema,
   ParallelRunComparisonSchema,
+  PublicClassPageSchema,
   ReportSchema,
+  ReportSummaryItemSchema,
   ReviewStateSchema,
   RevisionResultSchema,
   RevisionSendSchema,
@@ -69,6 +86,7 @@ import {
   AddLeaderDto,
   AddNoteDto,
   AdminCoachClassDto,
+  type ClassRecurrence,
   CoachClassDto,
   UpdateAffiliatedChurchDto,
   UpdateBibleCoachDto,
@@ -86,11 +104,31 @@ const caller = (context: {
   context.currentUserId ??
   `ip:${clientBucket(context.request, context.server)}`;
 
+export const requireNotetaker = ({
+  headers,
+}: {
+  headers: Record<string, string | undefined>;
+}) => {
+  if (!notetakerTokenOk(headers.authorization))
+    throw status(
+      401,
+      new UnauthorizedError("Authentication required").toResponse(),
+    );
+};
+
 const coachRateLimit = createRateLimit({
   windowSeconds: 60,
   max: 120,
   keyGenerator: (context) => `coach:${caller(context)}`,
   message: "Too many coaching requests, please try again in a minute",
+});
+
+// A class recordings page is opened without signing in: per address (D33).
+const classPageRateLimit = createRateLimit({
+  windowSeconds: 60,
+  max: 60,
+  keyGenerator: (context) => `class-page:${caller(context)}`,
+  message: "Too many requests, please try again in a minute",
 });
 
 const mintRateLimit = createRateLimit({
@@ -127,6 +165,9 @@ function refuse<R extends CoachRefusalRoute>(
   );
 }
 
+const supersededMessage = (copyOfRecord: string) =>
+  `Refused: this copy is superseded by ${copyOfRecord}, the class meeting's copy of record. Only that copy is released, requeued, redelivered or re-shared`;
+
 function revisionResponse<
   T extends {
     applied: boolean;
@@ -149,6 +190,25 @@ function revisionResponse<
 // module so the response contract can be unit-tested without booting the
 // plugin. Elysia strips any response field not declared in that schema, which
 // is why the coaching prose must be present there to reach the portal.
+
+const MonthsAnswerSchema = t.Object({
+  added: t.Array(t.String()),
+  changed: t.Array(t.String()),
+  unchanged: t.Array(t.String()),
+});
+
+const HostImportAnswerSchema = t.Object({
+  leader: t.Union([t.String(), t.Null()]),
+  refusal: t.Union([t.String(), t.Null()]),
+  added: t.Array(t.String()),
+  changed: t.Array(t.String()),
+  unchanged: t.Array(t.String()),
+  notWritten: t.Array(t.Object({ id: t.String(), reason: t.String() })),
+  storeOnly: t.Array(t.String()),
+  months: MonthsAnswerSchema,
+  version: t.Union([t.String(), t.Null()]),
+  reportCount: t.Union([t.Number(), t.Null()]),
+});
 
 const MeSchema = t.Object({
   isCoach: t.Boolean(),
@@ -180,7 +240,7 @@ const MeSchema = t.Object({
 function normalizeClassBody(body: {
   name: string;
   classDate: string;
-  recurrence: string;
+  recurrence: ClassRecurrence;
   zoomLink: string;
   startTime?: string;
   timeZone?: string;
@@ -223,7 +283,7 @@ function normalizeClassBody(body: {
 }
 
 const SummaryPageSchema = t.Object({
-  items: t.Array(t.Record(t.String(), t.Unknown())),
+  items: t.Array(ReportSummaryItemSchema),
   total: t.Number(),
   streakWeeks: t.Number(),
   quarterSessions: t.Number(),
@@ -268,9 +328,9 @@ const CoachSummarySchema = t.Object({
   ]),
 });
 
-const TrendRowSchema = t.Record(
-  t.String(),
-  t.Union([t.Number(), t.String(), t.Null()]),
+const TrendRowSchema = t.Object(
+  { date: t.String(), dateLabel: t.String() },
+  { additionalProperties: t.Union([t.Number(), t.Null()]) },
 );
 
 const TrendsSchema = t.Object({
@@ -343,10 +403,136 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ classes: t.Array(AdminCoachClassSchema) }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
           },
         },
       )
-      .resolve({ as: "scoped" }, authDerive)
+      // ── Class recordings (ThorSPB/notetaker D33) ──────────────────────
+      // After a class the notetaker registers its video, uploads it straight
+      // to object storage through the address it gets back, then confirms;
+      // its retention deletes it 90 days later. Its own bearer token.
+      .post(
+        "/notetaker/recordings",
+        async ({ headers, body, store: { coachService } }) => {
+          if (!notetakerTokenOk(headers.authorization))
+            throw new UnauthorizedError("Authentication required");
+          if (
+            !Number.isInteger(body.sizeBytes) ||
+            body.sizeBytes <= 0 ||
+            body.sizeBytes > MAX_RECORDING_BYTES
+          )
+            throw new ValidationError("sizeBytes is out of range");
+          const registered = await coachService.classRecordings().register({
+            classId: body.classId,
+            startedAt: body.startedAt,
+            durationS: body.durationS ?? null,
+            sizeBytes: body.sizeBytes,
+          });
+          if (!registered) throw new NotFoundError("Class not found");
+          return registered;
+        },
+        {
+          transform: requireNotetaker,
+          body: t.Object({
+            classId: t.String({ maxLength: 64 }),
+            startedAt: t.String({ maxLength: 40 }),
+            durationS: t.Optional(t.Union([t.Integer(), t.Null()])),
+            sizeBytes: t.Number(),
+          }),
+          response: {
+            200: t.Object({
+              recordingId: t.String(),
+              uploadUrl: t.String(),
+              expiresAt: t.String(),
+            }),
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...NotFoundResponse,
+          },
+        },
+      )
+      .post(
+        "/notetaker/recordings/:id/complete",
+        async ({ headers, params, store: { coachService } }) => {
+          if (!notetakerTokenOk(headers.authorization))
+            throw new UnauthorizedError("Authentication required");
+          if (!(await coachService.classRecordings().complete(params.id)))
+            throw new NotFoundError("Recording not found");
+          return { success: true };
+        },
+        {
+          params: t.Object({ id: t.String() }),
+          response: {
+            200: t.Object({ success: t.Boolean() }),
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...NotFoundResponse,
+          },
+        },
+      )
+      .delete(
+        "/notetaker/recordings/:id",
+        async ({ headers, params, store: { coachService } }) => {
+          if (!notetakerTokenOk(headers.authorization))
+            throw new UnauthorizedError("Authentication required");
+          if (!(await coachService.classRecordings().remove(params.id)))
+            throw new NotFoundError("Recording not found");
+          return { success: true };
+        },
+        {
+          params: t.Object({ id: t.String() }),
+          response: {
+            200: t.Object({ success: t.Boolean() }),
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...NotFoundResponse,
+          },
+        },
+      )
+      // A class's recordings page: anyone with its link, no sign-in. The
+      // token is the only key; an unknown, turned-off or replaced one is 404.
+      .get(
+        "/public/classes/:token",
+        async ({ params, store: { coachService } }) => {
+          const page = await coachService
+            .classRecordings()
+            .publicPage(params.token);
+          if (!page) throw new NotFoundError("Class not found");
+          return page;
+        },
+        {
+          beforeHandle: classPageRateLimit,
+          params: t.Object({ token: t.String({ maxLength: 64 }) }),
+          response: {
+            200: PublicClassPageSchema,
+            ...StandardErrorResponses,
+            ...NotFoundResponse,
+          },
+        },
+      )
+      .get(
+        "/public/classes/:token/recordings/:id",
+        async ({ params, store: { coachService } }) => {
+          const watch = await coachService
+            .classRecordings()
+            .watchUrl(params.token, params.id);
+          if (!watch) throw new NotFoundError("Recording not found");
+          return watch;
+        },
+        {
+          beforeHandle: classPageRateLimit,
+          params: t.Object({
+            token: t.String({ maxLength: 64 }),
+            id: t.String({ maxLength: 64 }),
+          }),
+          response: {
+            200: t.Object({ url: t.String(), expiresAt: t.String() }),
+            ...StandardErrorResponses,
+            ...NotFoundResponse,
+          },
+        },
+      )
+      .derive({ as: "scoped" }, authDerive)
       .onBeforeHandle(coachRateLimit)
       .post(
         "/confirm-address/describe",
@@ -366,6 +552,7 @@ const plugin = new Elysia()
           response: {
             200: AddressChangeDescriptionSchema,
             ...StandardErrorResponses,
+            ...NotFoundResponse,
           },
         },
       )
@@ -384,6 +571,8 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ email: t.String(), noticeSent: t.Boolean() }),
             ...StandardErrorResponses,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -398,7 +587,14 @@ const plugin = new Elysia()
             throw refuse("GET /coach/me", "confirm-email");
           throw new ForbiddenError("Not a coaching account");
         },
-        { response: { 200: MeSchema, ...StandardErrorResponses } },
+        {
+          response: {
+            200: MeSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
       )
       .get(
         "/reports",
@@ -413,6 +609,8 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ reports: t.Array(ReportSchema) }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -435,6 +633,7 @@ const plugin = new Elysia()
           // Validated at the boundary: a non-numeric page input is a CLIENT
           // error. Parsed as strings and coerced with Number() it reached SQL
           // as NaN and returned a 500 quoting Postgres.
+          transform: requireSession(),
           query: t.Object({
             limit: t.Optional(t.Numeric({ minimum: 1, maximum: 100 })),
             offset: t.Optional(t.Numeric({ minimum: 0 })),
@@ -442,6 +641,8 @@ const plugin = new Elysia()
           response: {
             200: SummaryPageSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -467,6 +668,9 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ report: ReportSchema }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -505,6 +709,9 @@ const plugin = new Elysia()
               expiresInSeconds: t.Number(),
             }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -532,6 +739,9 @@ const plugin = new Elysia()
               expiresInSeconds: t.Number(),
             }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -550,6 +760,8 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ classes: t.Array(UploadClassSchema) }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -566,6 +778,8 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ uploads: t.Array(UploadViewSchema) }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -587,8 +801,16 @@ const plugin = new Elysia()
           return parts;
         },
         {
+          transform: requireSession(),
           body: UploadRequestBodySchema,
-          response: { 200: UploadPartsSchema, ...StandardErrorResponses },
+          response: {
+            200: UploadPartsSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
+          },
         },
       )
       .post(
@@ -606,8 +828,15 @@ const plugin = new Elysia()
           return parts;
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
-          response: { 200: UploadPartsSchema, ...StandardErrorResponses },
+          response: {
+            200: UploadPartsSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+          },
         },
       )
       .post(
@@ -625,10 +854,15 @@ const plugin = new Elysia()
           return { status: done.status };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({ status: UploadViewSchema.properties.status }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -641,7 +875,14 @@ const plugin = new Elysia()
           if (!trends) throw new ForbiddenError("Not a coaching account");
           return trends;
         },
-        { response: { 200: TrendsSchema, ...StandardErrorResponses } },
+        {
+          response: {
+            200: TrendsSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
       )
       // The signed-in leader's own monthly summary (full parity with the
       // individual monthly PDF) for a YYYY-MM month.
@@ -661,10 +902,13 @@ const plugin = new Elysia()
           return data;
         },
         {
+          transform: requireSession(),
           query: t.Object({ month: t.String() }),
           response: {
             200: LeaderMonthlyResponseSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -684,10 +928,13 @@ const plugin = new Elysia()
           return { zoomLink: saved };
         },
         {
+          transform: requireSession(),
           body: UpdateZoomLinkDto,
           response: {
             200: t.Object({ zoomLink: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -706,10 +953,13 @@ const plugin = new Elysia()
           return { affiliatedChurch: saved };
         },
         {
+          transform: requireSession(),
           body: UpdateAffiliatedChurchDto,
           response: {
             200: t.Object({ affiliatedChurch: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -728,10 +978,13 @@ const plugin = new Elysia()
           return { bibleCoach: saved };
         },
         {
+          transform: requireSession(),
           body: UpdateBibleCoachDto,
           response: {
             200: t.Object({ bibleCoach: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -753,6 +1006,8 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ classes: t.Array(CoachClassSchema) }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -762,16 +1017,22 @@ const plugin = new Elysia()
           if (!currentUserId)
             throw new UnauthorizedError("Authentication required");
           const input = normalizeClassBody(body);
-          const created = await coachService.addClass(currentUserId, input);
+          const created = await coachService.addClass(currentUserId, input, {
+            createZoomMeeting: body.createZoomMeeting === true,
+          });
           if (created === null)
             throw new ForbiddenError("Not a coaching account");
           return { class: created };
         },
         {
+          transform: requireSession(),
           body: CoachClassDto,
           response: {
             200: t.Object({ class: CoachClassSchema }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -785,34 +1046,44 @@ const plugin = new Elysia()
             currentUserId,
             params.id,
             input,
+            { syncZoom: body.syncZoom === true },
           );
           if (updated === null) {
             // Either not a coach or the class id isn't theirs. Distinguish so
             // the client shows the right message.
-            if (!(await coachService.isCoach(currentUserId)))
+            if (!(await coachService.ownsClasses(currentUserId)))
               throw new ForbiddenError("Not a coaching account");
             throw new NotFoundError("Class not found");
           }
           return { class: updated };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: CoachClassDto,
           response: {
             200: t.Object({ class: CoachClassSchema }),
-            404: t.Object({ error: t.String(), message: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
       .delete(
         "/classes/:id",
-        async ({ params, store: { coachService }, currentUserId }) => {
+        async ({ params, query, store: { coachService }, currentUserId }) => {
           if (!currentUserId)
             throw new UnauthorizedError("Authentication required");
           const result = await coachService.removeClass(
             currentUserId,
             params.id,
+            {
+              deleteZoomMeeting:
+                query.deleteZoomMeeting === "true" ||
+                query.deleteZoomMeeting === "1",
+            },
           );
           if (result === "not_coach")
             throw new ForbiddenError("Not a coaching account");
@@ -821,11 +1092,50 @@ const plugin = new Elysia()
           return { success: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
+          // "true": the class's Zoom meeting, in the coach's connected account,
+          // is deleted first (notetaker D31).
+          query: t.Object({ deleteZoomMeeting: t.Optional(t.String()) }),
           response: {
             200: t.Object({ success: t.Boolean() }),
-            404: t.Object({ error: t.String(), message: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
+          },
+        },
+      )
+      // A class's recordings page (D33): a new link (the old one stops
+      // working) or off. The leader's own class.
+      .post(
+        "/classes/:id/share-link",
+        async ({ params, body, store: { coachService }, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          const updated = await coachService.setClassSharing(
+            currentUserId,
+            params.id,
+            body.action,
+          );
+          if (updated === null) {
+            if (!(await coachService.ownsClasses(currentUserId)))
+              throw new ForbiddenError("Not a coaching account");
+            throw new NotFoundError("Class not found");
+          }
+          return { class: updated };
+        },
+        {
+          transform: requireSession(),
+          params: t.Object({ id: t.String() }),
+          body: t.Object({ action: t.UnionEnum(["new", "off"]) }),
+          response: {
+            200: t.Object({ class: CoachClassSchema }),
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -839,12 +1149,77 @@ const plugin = new Elysia()
             throw new UnauthorizedError("Authentication required");
           const status = await coachService.notetakerStatus(currentUserId);
           if (!status) throw new ForbiddenError("Not a coaching account");
+          // portalConnectUrl is the account's own signed link (notetaker D32).
           return { ...status, connectUrl: NOTETAKER_CONNECT_URL };
         },
         {
           response: {
             200: NotetakerStatusSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
+      )
+      // The leader's own scheduled Zoom meetings, so they can pick the ones
+      // the bot records without retyping the link and times.
+      .get(
+        "/notetaker/meetings",
+        async ({ store: { coachService }, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          const meetings = await coachService.notetakerMeetings(currentUserId);
+          if (!meetings) throw new ForbiddenError("Not a coaching account");
+          return meetings;
+        },
+        {
+          response: {
+            200: NotetakerMeetingsSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
+      )
+      // What the bot did for each of the leader's classes: next start, latest
+      // runs, and why one failed.
+      .get(
+        "/notetaker/activity",
+        async ({ store: { coachService }, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          const activity =
+            await coachService.notetakerActivityFor(currentUserId);
+          if (!activity) throw new ForbiddenError("Not a coaching account");
+          return activity;
+        },
+        {
+          response: {
+            200: NotetakerActivitySchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
+      )
+      // The leader disconnects their Zoom account from the notetaker, without
+      // going to Zoom's settings. Only accounts on their own addresses.
+      .post(
+        "/notetaker/disconnect",
+        async ({ store: { coachService }, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          const result =
+            await coachService.notetakerDisconnectFor(currentUserId);
+          if (!result) throw new ForbiddenError("Not a coaching account");
+          return result;
+        },
+        {
+          response: {
+            200: NotetakerDisconnectSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -872,7 +1247,15 @@ const plugin = new Elysia()
             );
           return state;
         },
-        { response: { 200: ReviewStateSchema, ...StandardErrorResponses } },
+        {
+          response: {
+            200: ReviewStateSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+          },
+        },
       )
       .post(
         "/admin/reports/:reportId/dimensions/:dimensionN",
@@ -910,6 +1293,7 @@ const plugin = new Elysia()
           };
         },
         {
+          transform: requireSession(),
           body: t.Object({
             score: t.Union([t.Null(), t.Integer({ minimum: 1, maximum: 5 })]),
             rationale: t.String({ maxLength: 4000 }),
@@ -921,6 +1305,10 @@ const plugin = new Elysia()
               status: t.String(),
             }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -944,6 +1332,7 @@ const plugin = new Elysia()
           );
         },
         {
+          transform: requireSession(),
           body: t.Object({
             firstLesson: t.Boolean(),
             score: t.Optional(
@@ -955,6 +1344,10 @@ const plugin = new Elysia()
           response: {
             200: RevisionResultSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -976,10 +1369,15 @@ const plugin = new Elysia()
           );
         },
         {
+          transform: requireSession(),
           body: ImprovementsEditBodySchema,
           response: {
             200: RevisionResultSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1000,10 +1398,15 @@ const plugin = new Elysia()
           );
         },
         {
+          transform: requireSession(),
           body: AmendmentBodySchema,
           response: {
             200: RevisionResultSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1015,13 +1418,24 @@ const plugin = new Elysia()
           if (!(await coachService.isAdmin(currentUserId)))
             throw new ForbiddenError("Admin access required");
           return {
-            revisions: await coachService.listRevisions(params.reportId),
+            revisions: (await coachService.listRevisions(params.reportId)).map(
+              (entry) =>
+                entry.kind === "revision"
+                  ? {
+                      ...entry,
+                      amendedAt: isoDate(entry.amendedAt),
+                      sentAt: isoDateOrNull(entry.sentAt),
+                    }
+                  : { ...entry, editedAt: isoDate(entry.editedAt) },
+            ),
           };
         },
         {
           response: {
             200: RevisionsSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -1050,6 +1464,10 @@ const plugin = new Elysia()
           response: {
             200: RevisionSendSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1071,6 +1489,9 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ requeued: t.Boolean() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -1093,10 +1514,16 @@ const plugin = new Elysia()
           };
         },
         {
+          transform: requireSession(),
           query: t.Object({
             windowDays: t.Optional(t.Numeric({ minimum: 1, maximum: 365 })),
           }),
-          response: { 200: CoverageReportSchema, ...StandardErrorResponses },
+          response: {
+            200: CoverageReportSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
         },
       )
       .get(
@@ -1112,6 +1539,29 @@ const plugin = new Elysia()
           response: {
             200: ParallelRunComparisonSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
+      )
+      // The notetaker shadow beside the Fireflies bot, class by class. Answers
+      // with the shadow off too: `enabled` says so, and what it recorded
+      // before stays readable.
+      .get(
+        "/admin/notetaker/comparison",
+        async ({ store: { coachService }, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          if (!(await coachService.isAdmin(currentUserId)))
+            throw new ForbiddenError("Admin access required");
+          return coachService.notetakerComparison();
+        },
+        {
+          response: {
+            200: NotetakerComparisonSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -1132,10 +1582,14 @@ const plugin = new Elysia()
           return { attested: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({ attested: t.Boolean() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -1160,10 +1614,14 @@ const plugin = new Elysia()
           return { attested: false };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({ attested: t.Boolean() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -1182,10 +1640,14 @@ const plugin = new Elysia()
           return { classes };
         },
         {
+          transform: requireSession(),
           query: t.Object({ coachId: t.String({ maxLength: 200 }) }),
           response: {
             200: t.Object({ classes: t.Array(UploadClassSchema) }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -1201,12 +1663,15 @@ const plugin = new Elysia()
           };
         },
         {
+          transform: requireSession(),
           query: t.Object({
             coachId: t.Optional(t.String({ maxLength: 200 })),
           }),
           response: {
             200: t.Object({ uploads: t.Array(UploadViewSchema) }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -1231,6 +1696,7 @@ const plugin = new Elysia()
           return parts;
         },
         {
+          transform: requireSession(),
           body: t.Composite([
             UploadRequestBodySchema,
             t.Object({
@@ -1238,7 +1704,14 @@ const plugin = new Elysia()
               replace: t.Optional(t.Boolean()),
             }),
           ]),
-          response: { 200: UploadPartsSchema, ...StandardErrorResponses },
+          response: {
+            200: UploadPartsSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
+          },
         },
       )
       .post(
@@ -1259,8 +1732,15 @@ const plugin = new Elysia()
           return parts;
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
-          response: { 200: UploadPartsSchema, ...StandardErrorResponses },
+          response: {
+            200: UploadPartsSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+          },
         },
       )
       .post(
@@ -1279,10 +1759,15 @@ const plugin = new Elysia()
           return { status: done.status };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({ status: UploadViewSchema.properties.status }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1301,6 +1786,8 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ duplicates: t.Array(LikelyDuplicateSchema) }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -1323,10 +1810,14 @@ const plugin = new Elysia()
           return { dismissed: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ sourceSessionId: t.String() }),
           response: {
             200: t.Object({ dismissed: t.Boolean() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -1344,14 +1835,26 @@ const plugin = new Elysia()
             throw refuse(
               "POST /coach/admin/duplicates/:sourceSessionId/score",
               scored.refusal,
+              scored.refusal === "shown-to-leader" &&
+                "copyOfRecord" in scored &&
+                scored.copyOfRecord
+                ? {
+                    message: `A leader can already see the report of ${scored.copyOfRecord}, the class meeting's copy of record, so another copy cannot replace it`,
+                  }
+                : {},
             );
           return { queued: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ sourceSessionId: t.String() }),
           response: {
             200: t.Object({ queued: t.Boolean() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1368,6 +1871,8 @@ const plugin = new Elysia()
           response: {
             200: IdentityAuditSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -1394,6 +1899,8 @@ const plugin = new Elysia()
               ),
             }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -1413,10 +1920,14 @@ const plugin = new Elysia()
           return { granted: true };
         },
         {
+          transform: requireSession(),
           body: t.Object({ email: t.String({ maxLength: 254 }) }),
           response: {
             200: t.Object({ granted: t.Boolean() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1436,10 +1947,82 @@ const plugin = new Elysia()
           return { revoked: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ email: t.String() }),
           response: {
             200: t.Object({ revoked: t.Boolean() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
+          },
+        },
+      )
+      .post(
+        "/admin/host-reports/import",
+        async ({ body, store, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          if (!(await store.coachService.isAdmin(currentUserId)))
+            throw new ForbiddenError("Admin access required");
+          const importer = new CoachHostImportService(store.db);
+          return "narratives" in body
+            ? importer.importNarratives(body, currentUserId)
+            : importer.importEntry(body, currentUserId);
+        },
+        {
+          transform: requireSession(),
+          body: t.Union([
+            t.Object(
+              {
+                slug: t.String({ minLength: 1, maxLength: 200 }),
+                reports: t.Array(t.Record(t.String(), t.Unknown())),
+                monthlySummaries: t.Optional(t.Record(t.String(), t.Unknown())),
+              },
+              { additionalProperties: false },
+            ),
+            t.Object(
+              {
+                narratives: t.Record(
+                  t.String(),
+                  t.Object({
+                    executiveSummary: t.Optional(t.Unknown()),
+                    trends: t.Optional(t.Unknown()),
+                  }),
+                ),
+              },
+              { additionalProperties: false },
+            ),
+          ]),
+          response: {
+            200: HostImportAnswerSchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
+      )
+      .get(
+        "/admin/host-reports/:reportId/live",
+        async ({ params, store, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          if (!(await store.coachService.isAdmin(currentUserId)))
+            throw new ForbiddenError("Admin access required");
+          return new CoachHostImportService(store.db).isLive(params.reportId);
+        },
+        {
+          transform: requireSession(),
+          params: t.Object({ reportId: t.String({ maxLength: 300 }) }),
+          response: {
+            200: t.Object({
+              live: t.Boolean(),
+              leader: t.Union([t.String(), t.Null()]),
+            }),
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -1466,6 +2049,9 @@ const plugin = new Elysia()
               failed: t.Array(t.String()),
             }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1484,10 +2070,13 @@ const plugin = new Elysia()
           return { reports: rows as never };
         },
         {
+          transform: requireSession(),
           query: t.Object({ month: t.Optional(t.String({ maxLength: 7 })) }),
           response: {
             200: t.Object({ reports: t.Array(MonthlyReportRowSchema) }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -1514,11 +2103,16 @@ const plugin = new Elysia()
           return { edited: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: MonthlyReportEditSchema,
           response: {
             200: t.Object({ edited: t.Boolean() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1545,10 +2139,15 @@ const plugin = new Elysia()
           return { released: true, sent: released.sent };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({ released: t.Boolean(), sent: t.Boolean() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1571,10 +2170,13 @@ const plugin = new Elysia()
           ).produce(body.month);
         },
         {
+          transform: requireSession(),
           body: t.Object({ month: t.String({ maxLength: 7 }) }),
           response: {
             200: t.Object({ produced: t.Number() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -1591,6 +2193,8 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ classes: t.Array(RotatingClassSchema) }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -1612,10 +2216,15 @@ const plugin = new Elysia()
           return { id: saved.id };
         },
         {
+          transform: requireSession(),
           body: RotatingClassBodySchema,
           response: {
             200: t.Object({ id: t.Number() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1643,11 +2252,16 @@ const plugin = new Elysia()
           return { id: saved.id };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: RotatingClassBodySchema,
           response: {
             200: t.Object({ id: t.Number() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1668,11 +2282,15 @@ const plugin = new Elysia()
           return { rotatingOnly: body.rotatingOnly };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: t.Object({ rotatingOnly: t.Boolean() }),
           response: {
             200: t.Object({ rotatingOnly: t.Boolean() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -1683,7 +2301,15 @@ const plugin = new Elysia()
             throw new UnauthorizedError("Authentication required");
           if (!(await coachService.isAdmin(currentUserId)))
             throw new ForbiddenError("Admin access required");
-          return { requests: await coachService.listPendingReshares() };
+          return {
+            requests: (await coachService.listPendingReshares()).map(
+              (request) => ({
+                ...request,
+                sessionStartedAt: isoDateOrNull(request.sessionStartedAt),
+                requestedAt: isoDate(request.requestedAt),
+              }),
+            ),
+          };
         },
         {
           response: {
@@ -1694,8 +2320,8 @@ const plugin = new Elysia()
                   coachId: t.Union([t.String(), t.Null()]),
                   title: t.String(),
                   sessionDate: t.String(),
-                  sessionStartedAt: t.Union([t.Date(), t.Null()]),
-                  requestedAt: t.Date(),
+                  sessionStartedAt: DateTimeOrNull,
+                  requestedAt: DateTime,
                   attempts: t.Number(),
                   asked: t.Boolean(),
                   parallelRun: t.Boolean(),
@@ -1703,6 +2329,8 @@ const plugin = new Elysia()
               ),
             }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -1719,9 +2347,19 @@ const plugin = new Elysia()
             limit,
             offset,
           });
-          return { ...page, limit, offset };
+          return {
+            ...page,
+            sessions: page.sessions.map((session) => ({
+              ...session,
+              sessionStartedAt: isoDateOrNull(session.sessionStartedAt),
+              updatedAt: isoDate(session.updatedAt),
+            })),
+            limit,
+            offset,
+          };
         },
         {
+          transform: requireSession(),
           query: t.Object({
             limit: t.Optional(
               t.Numeric({ minimum: 1, maximum: PIPELINE_FAILURES_MAX }),
@@ -1739,7 +2377,7 @@ const plugin = new Elysia()
                   coachId: t.Union([t.String(), t.Null()]),
                   title: t.String(),
                   sessionDate: t.String(),
-                  sessionStartedAt: t.Union([t.Date(), t.Null()]),
+                  sessionStartedAt: DateTimeOrNull,
                   state: t.String(),
                   attempts: t.Number(),
                   reportId: t.Union([t.String(), t.Null()]),
@@ -1753,11 +2391,13 @@ const plugin = new Elysia()
                     t.Null(),
                   ]),
                   parallelRun: t.Boolean(),
-                  updatedAt: t.Date(),
+                  updatedAt: DateTime,
                 }),
               ),
             }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -1777,6 +2417,9 @@ const plugin = new Elysia()
             throw refuse(
               "POST /coach/admin/reports/:reportId/release",
               result.refusal,
+              result.copyOfRecord
+                ? { message: supersededMessage(result.copyOfRecord) }
+                : {},
             );
           return result;
         },
@@ -1790,6 +2433,10 @@ const plugin = new Elysia()
               skipped: t.Optional(t.Array(t.String())),
             }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1803,6 +2450,12 @@ const plugin = new Elysia()
           const requeued = await coachService.requeuePipelineFailure(
             params.sourceSessionId,
           );
+          if (typeof requeued === "object")
+            throw refuse(
+              "POST /coach/admin/pipeline-failures/:sourceSessionId/requeue",
+              "superseded",
+              { message: supersededMessage(requeued.supersededBy) },
+            );
           if (requeued === "parallel-run-session" || !requeued)
             throw refuse(
               "POST /coach/admin/pipeline-failures/:sourceSessionId/requeue",
@@ -1816,6 +2469,10 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ requeued: t.Boolean() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1833,6 +2490,9 @@ const plugin = new Elysia()
             throw refuse(
               "POST /coach/admin/reshares/:sourceSessionId/send",
               result.refusal ?? "send-failed",
+              result.copyOfRecord
+                ? { message: supersededMessage(result.copyOfRecord) }
+                : {},
             );
           return { sent: true };
         },
@@ -1840,6 +2500,10 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ sent: t.Boolean() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -1866,6 +2530,9 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ resolved: t.Boolean() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -1882,6 +2549,8 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ coaches: t.Array(CoachSummarySchema) }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -1904,12 +2573,15 @@ const plugin = new Elysia()
           );
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           query: PageQuery,
           response: {
             200: SummaryPageSchema,
-            404: t.Object({ error: t.String(), message: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -1933,11 +2605,14 @@ const plugin = new Elysia()
           return { report };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String(), reportId: t.String() }),
           response: {
             200: t.Object({ report: ReportSchema }),
-            404: t.Object({ error: t.String(), message: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -1957,11 +2632,14 @@ const plugin = new Elysia()
           return trends;
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: TrendsSchema,
-            404: t.Object({ error: t.String(), message: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -1991,12 +2669,15 @@ const plugin = new Elysia()
           return data;
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           query: t.Object({ month: t.String() }),
           response: {
             200: LeaderMonthlyResponseSchema,
-            404: t.Object({ error: t.String(), message: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -2015,6 +2696,8 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ classes: t.Array(AdminCoachClassSchema) }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -2037,11 +2720,14 @@ const plugin = new Elysia()
           return { class: created };
         },
         {
+          transform: requireSession(),
           body: AdminCoachClassDto,
           response: {
             200: t.Object({ class: AdminCoachClassSchema }),
-            404: t.Object({ error: t.String(), message: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -2061,12 +2747,46 @@ const plugin = new Elysia()
           return { class: updated };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: CoachClassDto,
           response: {
             200: t.Object({ class: CoachClassSchema }),
-            404: t.Object({ error: t.String(), message: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+          },
+        },
+      )
+      .post(
+        "/admin/classes/:id/share-link",
+        async ({ params, body, store: { coachService }, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          if (!(await coachService.isAdmin(currentUserId)))
+            throw new ForbiddenError("Admin access required");
+          const updated = await coachService.adminSetClassSharing(
+            params.id,
+            body.action,
+          );
+          if (!updated)
+            throw refuse(
+              "POST /coach/admin/classes/:id/share-link",
+              "unknown-class",
+            );
+          return { class: updated };
+        },
+        {
+          transform: requireSession(),
+          params: t.Object({ id: t.String() }),
+          body: t.Object({ action: t.UnionEnum(["new", "off"]) }),
+          response: {
+            200: t.Object({ class: CoachClassSchema }),
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -2082,11 +2802,14 @@ const plugin = new Elysia()
           return { success: true };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({ success: t.Boolean() }),
-            404: t.Object({ error: t.String(), message: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -2112,6 +2835,27 @@ const plugin = new Elysia()
           response: {
             200: NotetakerZoomSchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+          },
+        },
+      )
+      // What the bot did for every class, for the admin's class schedule.
+      .get(
+        "/admin/notetaker/activity",
+        async ({ store: { coachService }, currentUserId }) => {
+          if (!currentUserId)
+            throw new UnauthorizedError("Authentication required");
+          if (!(await coachService.isAdmin(currentUserId)))
+            throw new ForbiddenError("Admin access required");
+          return coachService.notetakerActivityAll();
+        },
+        {
+          response: {
+            200: NotetakerActivitySchema,
+            ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       )
@@ -2156,10 +2900,14 @@ const plugin = new Elysia()
           throw refuse("POST /coach/admin/leaders", "email-taken");
         },
         {
+          transform: requireSession(),
           body: AddLeaderDto,
           response: {
             200: t.Object({ coach: CoachSummarySchema }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -2181,14 +2929,17 @@ const plugin = new Elysia()
           return attribution;
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           response: {
             200: t.Object({
               titleMatch: t.Array(t.String()),
               altEmails: t.Array(t.String()),
             }),
-            404: t.Object({ error: t.String(), message: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -2246,6 +2997,7 @@ const plugin = new Elysia()
           };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: t.Object({
             titleMatch: t.Array(t.String({ maxLength: 100 }), {
@@ -2260,6 +3012,10 @@ const plugin = new Elysia()
               resolved: t.Number(),
             }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -2294,6 +3050,7 @@ const plugin = new Elysia()
           throw refuse("PUT /coach/admin/leaders/:id/email", result.refusal);
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String() }),
           body: t.Object({
             email: t.String({ maxLength: 254 }),
@@ -2307,6 +3064,10 @@ const plugin = new Elysia()
               confirmationSent: t.Boolean(),
             }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -2329,6 +3090,7 @@ const plugin = new Elysia()
           );
         },
         {
+          transform: requireSession(),
           params: t.Object({ sourceSessionId: t.String() }),
           body: t.Object({
             coachId: t.String({ minLength: 1 }),
@@ -2337,6 +3099,10 @@ const plugin = new Elysia()
           response: {
             200: t.Object({ coachId: t.String(), state: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -2367,12 +3133,15 @@ const plugin = new Elysia()
           return { recordingUrl: saved };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String(), reportId: t.String() }),
           body: UpdateRecordingLinkDto,
           response: {
             200: t.Object({ recordingUrl: t.String() }),
-            404: t.Object({ error: t.String(), message: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
           },
         },
       )
@@ -2404,12 +3173,16 @@ const plugin = new Elysia()
           return { note };
         },
         {
+          transform: requireSession(),
           params: t.Object({ id: t.String(), reportId: t.String() }),
           body: AddNoteDto,
           response: {
             200: t.Object({ note: NoteSchema }),
-            404: t.Object({ error: t.String(), message: t.String() }),
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
+            ...NotFoundResponse,
+            ...ConflictResponse,
           },
         },
       )
@@ -2427,10 +3200,13 @@ const plugin = new Elysia()
           return coachService.getMonthly(month);
         },
         {
+          transform: requireSession(),
           query: t.Object({ month: t.String() }),
           response: {
             200: MonthlySchema,
             ...StandardErrorResponses,
+            ...UnauthorizedResponse,
+            ...ForbiddenResponse,
           },
         },
       ),

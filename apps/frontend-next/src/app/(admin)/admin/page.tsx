@@ -1,6 +1,6 @@
-"use client";
-import { AdminDashboard } from "frontend-base/admin";
+import { FIRST_ADDRESS } from "frontend-base/src/ui/admin/frame/sections";
+import { redirect } from "next/navigation";
 
 export default function AdminPage() {
-  return <AdminDashboard />;
+  redirect(FIRST_ADDRESS);
 }

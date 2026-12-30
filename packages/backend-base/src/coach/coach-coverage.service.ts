@@ -130,6 +130,9 @@ export class CoachCoverageService {
         eb.fn.max("observed_at").as("last"),
       ])
       .where("coach_id", "is not", null)
+      // A notetaker shadow session says nothing about whether the recording
+      // that reaches leaders came in; a live one is the recording bot's.
+      .where("shadow", "=", false)
       .groupBy("coach_id")
       .execute();
     const observedByCoach = new Map(
@@ -146,6 +149,7 @@ export class CoachCoverageService {
           .selectFrom("coach_intake_sessions")
           .select("rotating_class_id")
           .where("rotating_class_id", "is not", null)
+          .where("shadow", "=", false)
           .where("observed_at", ">=", since)
           .execute()
       ).map((r) => r.rotating_class_id as number),

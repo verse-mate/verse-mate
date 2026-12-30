@@ -3,7 +3,12 @@ import FavoriteTypeEnum from "database/src/models/public/FavoriteTypeEnum";
 import type HighlightColorEnum from "database/src/models/public/HighlightColorEnum";
 import type { NewVerseHighlights } from "database/src/models/public/VerseHighlights";
 import { sql } from "kysely";
-import { NotFoundError } from "../../common/errors";
+import {
+  ConflictError,
+  InternalServerError,
+  NotFoundError,
+} from "../../common/errors";
+import { safeDbError } from "../../common/safe-db-error";
 import type { db } from "../../shared/shared.plugin";
 import type { ChapterDto } from "../dto/book/chapter.dto";
 import type { LastChapterReadDto } from "../dto/book/last-chapter-read.dto";
@@ -21,6 +26,23 @@ import {
   sameCharRange,
   unionOfCharRanges,
 } from "../utils/highlight-range";
+import { oneChangeAtATime } from "./explanations-lock";
+
+const UNIQUE_VIOLATION = "23505";
+const FOREIGN_KEY_VIOLATION = "23503";
+const MAX_INT4 = 2_147_483_647;
+
+function sqlState(error: unknown): string | undefined {
+  const code =
+    typeof error === "object" && error !== null
+      ? (error as { code?: unknown }).code
+      : undefined;
+  return typeof code === "string" ? code : undefined;
+}
+
+function isInt4Id(value: number): boolean {
+  return Number.isInteger(value) && value >= 1 && value <= MAX_INT4;
+}
 
 /** Maps a failed highlight insert to the route's `{ success: false }` body. */
 function highlightWriteError(error: unknown) {
@@ -49,11 +71,7 @@ function highlightWriteError(error: unknown) {
       };
     }
   }
-  return {
-    highlight: null,
-    success: false as const,
-    error: error instanceof Error ? error.message : "Unknown error",
-  };
+  throw new InternalServerError("Could not save the highlight");
 }
 
 export class BibleRepository {
@@ -325,25 +343,12 @@ export class BibleRepository {
     book_id,
     chapter_number,
   }: Pick<ChapterDto, "book_id" | "chapter_number">) {
+    if (!isInt4Id(book_id) || !isInt4Id(chapter_number)) {
+      return { chapter_id: null };
+    }
     try {
-      console.log(
-        "Repository: Getting chapter_id for book_id:",
-        book_id,
-        "chapter_number:",
-        chapter_number,
-      );
-
-      // Log connection attempt
-      console.log(
-        "Repository: Attempting database connection for getChapterId",
-      );
       const connection = this.db.getOrCreateConnection();
-      console.log(
-        "Repository: Connection established successfully for getChapterId",
-      );
 
-      // Log SQL query details
-      console.log("Repository: Executing getChapterId query");
       const chapter = await connection
         .selectFrom("chapters")
         .where("book_id", "=", book_id)
@@ -351,25 +356,13 @@ export class BibleRepository {
         .select("chapter_id")
         .executeTakeFirst();
 
-      console.log("Repository: getChapterId result:", chapter);
-
-      if (!chapter?.chapter_id) {
-        console.log(
-          "Repository: No chapter_id found for book_id:",
-          book_id,
-          "chapter_number:",
-          chapter_number,
-        );
-      }
-
       return { chapter_id: chapter?.chapter_id ?? null };
     } catch (error) {
-      console.error("Repository: Error getting chapter_id:", error);
-      if (error instanceof Error) {
-        console.error("Repository: Error details:", error.message);
-        console.error("Repository: Error stack:", error.stack);
-      }
-      return { chapter_id: null };
+      console.error(
+        "Repository: Error getting chapter_id:",
+        safeDbError(error),
+      );
+      throw new InternalServerError("Could not read the chapter");
     }
   }
 
@@ -381,13 +374,6 @@ export class BibleRepository {
    */
   async getChapterByBookNameAndNumber(bookName: string, chapterNumber: number) {
     try {
-      console.log(
-        "Repository: Getting chapter for bookName:",
-        bookName,
-        "chapterNumber:",
-        chapterNumber,
-      );
-
       const connection = this.db.getOrCreateConnection();
 
       const chapter = await connection
@@ -398,24 +384,9 @@ export class BibleRepository {
         .select(["chapters.chapter_id", "chapters.chapter_number"])
         .executeTakeFirst();
 
-      console.log("Repository: getChapterByBookNameAndNumber result:", chapter);
-
-      if (!chapter?.chapter_id) {
-        console.log(
-          "Repository: No chapter found for bookName:",
-          bookName,
-          "chapterNumber:",
-          chapterNumber,
-        );
-      }
-
       return { chapter: chapter ?? null };
     } catch (error) {
-      console.error("Repository: Error getting chapter:", error);
-      if (error instanceof Error) {
-        console.error("Repository: Error details:", error.message);
-        console.error("Repository: Error stack:", error.stack);
-      }
+      console.error("Repository: Error getting chapter:", safeDbError(error));
       return { chapter: null };
     }
   }
@@ -433,13 +404,6 @@ export class BibleRepository {
     versionId: string,
   ) {
     try {
-      console.log(
-        "Repository: Getting chapter verses for bookName:",
-        bookName,
-        "chapterNumber:",
-        chapterNumber,
-      );
-
       const connection = this.db.getOrCreateConnection();
 
       const verses = await connection
@@ -453,18 +417,12 @@ export class BibleRepository {
         .orderBy("verseNumber", "asc")
         .execute();
 
-      console.log(
-        "Repository: getChapterVersesByBookNameAndChapter result count:",
-        verses.length,
-      );
-
       return { verses: verses ?? null };
     } catch (error) {
-      console.error("Repository: Error getting chapter verses:", error);
-      if (error instanceof Error) {
-        console.error("Repository: Error details:", error.message);
-        console.error("Repository: Error stack:", error.stack);
-      }
+      console.error(
+        "Repository: Error getting chapter verses:",
+        safeDbError(error),
+      );
       return { verses: [] };
     }
   }
@@ -724,38 +682,7 @@ export class BibleRepository {
    */
   async getFavorites({ user_id }: { user_id: string }) {
     try {
-      console.log("=== BibleRepository.getFavorites ===");
-      console.log("DATABASE DEBUG: getFavorites for user_id:", user_id);
-
-      // Log database connection details
       const connection = this.db.getOrCreateConnection();
-      console.log("DATABASE DEBUG: Connection info:", {
-        database: process.env.POSTGRES_URL
-          ? process.env.POSTGRES_URL.split("@")[1]
-              ?.split("/")[1]
-              ?.split("?")[0] || "URL parsing failed"
-          : "Not defined in env",
-        connectionType: connection.constructor.name,
-      });
-
-      // Debug SQL query construction
-      console.log(
-        "DATABASE DEBUG: Executing getFavorites query for user:",
-        user_id,
-      );
-      console.log(
-        "DATABASE DEBUG: SQL query will join tables: favorites, chapters, books",
-      );
-      console.log(
-        "DATABASE DEBUG: SQL where conditions: favorites.user_id =",
-        user_id,
-        "AND favorites.type = chapter",
-      );
-
-      // Execute query with detailed logging
-      console.log("DATABASE DEBUG: Executing database query...");
-      const startTime = Date.now();
-
       const favorites = await connection
         .selectFrom("favorites as f")
         .innerJoin("chapters as c", "f.chapter_id", "c.chapter_id")
@@ -770,39 +697,23 @@ export class BibleRepository {
         ])
         .execute();
 
-      const endTime = Date.now();
-      console.log(`DATABASE DEBUG: Query executed in ${endTime - startTime}ms`);
-      console.log("DATABASE DEBUG: Found favorites count:", favorites.length);
-
-      if (favorites.length > 0) {
-        console.log(
-          "DATABASE DEBUG: First favorite sample:",
-          JSON.stringify(favorites[0]),
-        );
-      } else {
-        console.log("DATABASE DEBUG: No favorites found for user");
-      }
-
       return { favorites };
     } catch (error) {
-      console.error("DATABASE DEBUG: Error getting favorites:", error);
+      console.error("Repository: Error getting favorites:", safeDbError(error));
       if (error instanceof Error) {
-        console.error("DATABASE DEBUG: Error details:", error.message);
-        console.error("DATABASE DEBUG: Error stack:", error.stack);
-
         // Check for common database errors
         if (
           error.message.includes("relation") &&
           error.message.includes("does not exist")
         ) {
-          console.error("DATABASE DEBUG: Schema error - table may not exist");
+          console.error("Repository: Schema error - table may not exist");
         } else if (error.message.includes("permission denied")) {
           console.error(
-            "DATABASE DEBUG: Permission error - check database credentials",
+            "Repository: Permission error - check database credentials",
           );
         } else if (error.message.includes("connect")) {
           console.error(
-            "DATABASE DEBUG: Connection error - check database availability",
+            "Repository: Connection error - check database availability",
           );
         }
       }
@@ -840,24 +751,8 @@ export class BibleRepository {
     insight_type,
   }: UserChapterDto & { insight_type?: string }) {
     try {
-      console.log(
-        "Repository: Adding favorite for user:",
-        user_id,
-        "chapter:",
-        chapter_id,
-        "insight_type:",
-        insight_type,
-      );
-
-      // Log connection attempt
-      console.log("Repository: Attempting database connection for addFavorite");
       const connection = this.db.getOrCreateConnection();
-      console.log(
-        "Repository: Connection established successfully for addFavorite",
-      );
 
-      // Log SQL query details
-      console.log("Repository: Executing addFavorite insert query");
       await connection
         .insertInto("favorites")
         .values({
@@ -868,27 +763,13 @@ export class BibleRepository {
         })
         .execute();
 
-      console.log("Repository: Successfully added favorite");
       return { success: true };
     } catch (error) {
-      console.error("Repository: Error adding favorite:", error);
-      if (error instanceof Error) {
-        console.error("Repository: Error details:", error.message);
-        console.error("Repository: Error stack:", error.stack);
-
-        // Check for specific error types
-        if (error.message.includes("foreign key constraint")) {
-          console.error(
-            "Repository: Foreign key constraint violation - check if user_id and chapter_id exist",
-          );
-        }
-        if (error.message.includes("duplicate key")) {
-          console.error(
-            "Repository: Duplicate key violation - favorite may already exist",
-          );
-        }
-      }
-      return { success: false };
+      console.error("Repository: Error adding favorite:", safeDbError(error));
+      const state = sqlState(error);
+      if (state === UNIQUE_VIOLATION) return { success: true };
+      if (state === FOREIGN_KEY_VIOLATION) return { success: false };
+      throw new InternalServerError("Could not save the bookmark");
     }
   }
 
@@ -898,26 +779,8 @@ export class BibleRepository {
     insight_type,
   }: UserChapterDto & { insight_type?: string }) {
     try {
-      console.log(
-        "Repository: Removing favorite for user:",
-        user_id,
-        "chapter:",
-        chapter_id,
-        "insight_type:",
-        insight_type,
-      );
-
-      // Log connection attempt
-      console.log(
-        "Repository: Attempting database connection for removeFavorite",
-      );
       const connection = this.db.getOrCreateConnection();
-      console.log(
-        "Repository: Connection established successfully for removeFavorite",
-      );
 
-      // Log SQL query details
-      console.log("Repository: Executing removeFavorite delete query");
       let query = connection
         .deleteFrom("favorites")
         .where("user_id", "=", user_id)
@@ -931,17 +794,12 @@ export class BibleRepository {
         query = query.where("insight_type", "is", null);
       }
 
-      const result = await query.execute();
+      await query.execute();
 
-      console.log("Repository: Delete result:", result);
       return { success: true };
     } catch (error) {
-      console.error("Repository: Error removing favorite:", error);
-      if (error instanceof Error) {
-        console.error("Repository: Error details:", error.message);
-        console.error("Repository: Error stack:", error.stack);
-      }
-      return { success: false };
+      console.error("Repository: Error removing favorite:", safeDbError(error));
+      throw new InternalServerError("Could not remove the bookmark");
     }
   }
 
@@ -959,64 +817,24 @@ export class BibleRepository {
 
       console.log(`[Admin Deletion] Using language_code: ${language_code}`);
 
-      let query = this.db
+      const ids = await this.chaptersToClear(bookName, chapter);
+      if (ids?.length === 0) return { deletedCount: 0 };
+
+      const result = await this.db
         .getOrCreateConnection()
-        .deleteFrom("explanations")
-        .where("is_active", "=", false)
-        .where("created_by_admin", "=", false)
-        .where("language_code", "=", language_code);
-
-      if (bookName) {
-        const book = await this.db
-          .getOrCreateConnection()
-          .selectFrom("books")
-          .where("name", "=", bookName)
-          .select("book_id")
-          .executeTakeFirst();
-
-        if (!book) {
-          console.error(`[Admin Deletion] Book ${bookName} not found.`);
-          throw new NotFoundError(`Book ${bookName} not found`);
-        }
-        console.log(`[Admin Deletion] Found book_id: ${book.book_id}`);
-
-        let chapterIdsQuery = this.db
-          .getOrCreateConnection()
-          .selectFrom("chapters")
-          .where("book_id", "=", book.book_id)
-          .select("chapter_id");
-
-        if (chapter && chapter !== "all") {
-          console.log(`[Admin Deletion] Filtering by chapter: ${chapter}`);
-          chapterIdsQuery = chapterIdsQuery.where(
-            "chapter_number",
-            "=",
-            chapter,
-          );
-        }
-
-        const chapterIds = await chapterIdsQuery.execute();
-        const ids = chapterIds.map((c) => c.chapter_id);
-        console.log(
-          `[Admin Deletion] Found ${ids.length} chapter_ids to target.`,
-        );
-
-        if (ids.length === 0) {
-          console.log(
-            "[Admin Deletion] No chapters matched the criteria. Nothing to delete.",
-          );
-          return { deletedCount: 0 };
-        }
-
-        query = query.where("chapter_id", "in", ids);
-      } else {
-        console.log(
-          "[Admin Deletion] Deleting across all books (language-batch).",
-        );
-      }
-
-      console.log("[Admin Deletion] Executing final delete query.");
-      const result = await query.executeTakeFirst();
+        .transaction()
+        .execute(async (trx) => {
+          await oneChangeAtATime(trx, language_code);
+          return trx
+            .deleteFrom("explanations")
+            .where("is_active", "=", false)
+            .where("created_by_admin", "=", false)
+            .where("language_code", "=", language_code)
+            .$if(ids !== undefined, (query) =>
+              query.where("chapter_id", "in", ids as number[]),
+            )
+            .executeTakeFirst();
+        });
       const deleted =
         typeof result?.numDeletedRows === "bigint" ||
         typeof result?.numDeletedRows === "number"
@@ -1029,11 +847,32 @@ export class BibleRepository {
     } catch (error) {
       console.error(
         "[Admin Deletion] A critical error occurred during the deletion process:",
-        error,
+        safeDbError(error),
       );
       // Re-throw the error so the service layer can handle it, but now it's logged.
       throw error;
     }
+  }
+
+  private async chaptersToClear(bookName?: string, chapter?: number | "all") {
+    if (!bookName) return undefined;
+    const connection = this.db.getOrCreateConnection();
+    const book = await connection
+      .selectFrom("books")
+      .where("name", "=", bookName)
+      .select("book_id")
+      .executeTakeFirst();
+    if (!book) throw new NotFoundError(`Book ${bookName} not found`);
+
+    const chapters = await connection
+      .selectFrom("chapters")
+      .where("book_id", "=", book.book_id)
+      .$if(Boolean(chapter) && chapter !== "all", (query) =>
+        query.where("chapter_number", "=", chapter as number),
+      )
+      .select("chapter_id")
+      .execute();
+    return chapters.map(({ chapter_id }) => chapter_id);
   }
 
   async setDefaultExplanationsAsActive(options: {
@@ -1049,16 +888,8 @@ export class BibleRepository {
       .getOrCreateConnection()
       .transaction()
       .execute(async (trx) => {
-        // 1. Deactivate all current explanations for the scope
-        await trx
-          .updateTable("explanations")
-          .set({ is_active: false })
-          .where("chapter_id", "in", chapterIds)
-          .where("language_code", "=", language_code)
-          .where("is_active", "=", true)
-          .execute();
+        await oneChangeAtATime(trx, language_code);
 
-        // 2. Find the most recent admin-created explanation for each type
         const explanationsToActivate = await trx
           .selectFrom("explanations")
           .select("explanation_id")
@@ -1079,7 +910,22 @@ export class BibleRepository {
           (e) => e.explanation_id,
         );
 
-        // 3. Activate the selected default explanations
+        await trx
+          .updateTable("explanations")
+          .set({ is_active: false })
+          .where("language_code", "=", language_code)
+          .where("is_active", "=", true)
+          .where(({ exists, selectFrom }) =>
+            exists(
+              selectFrom("explanations as next")
+                .select("next.explanation_id")
+                .whereRef("next.chapter_id", "=", "explanations.chapter_id")
+                .whereRef("next.type", "=", "explanations.type")
+                .where("next.explanation_id", "in", idsToActivate),
+            ),
+          )
+          .execute();
+
         const result = await trx
           .updateTable("explanations")
           .set({ is_active: true })
@@ -1103,16 +949,26 @@ export class BibleRepository {
       .getOrCreateConnection()
       .transaction()
       .execute(async (trx) => {
-        // 1. Demote all current defaults for the scope
+        await oneChangeAtATime(trx, language_code);
+
         await trx
           .updateTable("explanations")
           .set({ created_by_admin: false })
           .where("chapter_id", "in", chapterIds)
           .where("language_code", "=", language_code)
           .where("created_by_admin", "=", true)
+          .where(({ exists, selectFrom }) =>
+            exists(
+              selectFrom("explanations as shown")
+                .select("shown.explanation_id")
+                .whereRef("shown.chapter_id", "=", "explanations.chapter_id")
+                .whereRef("shown.type", "=", "explanations.type")
+                .where("shown.language_code", "=", language_code)
+                .where("shown.is_active", "=", true),
+            ),
+          )
           .execute();
 
-        // 2. Promote all active explanations to be the new defaults
         const result = await trx
           .updateTable("explanations")
           .set({ created_by_admin: true })
@@ -1170,7 +1026,35 @@ export class BibleRepository {
       .getOrCreateConnection()
       .transaction()
       .execute(async (trx) => {
-        // 1. Deactivate all current explanations for the scope
+        await oneChangeAtATime(trx, language_code);
+
+        const lostToReaders = await trx
+          .selectFrom("explanations as shown")
+          .select("shown.explanation_id")
+          .where("shown.chapter_id", "in", chapterIds)
+          .where("shown.language_code", "=", language_code)
+          .where("shown.is_active", "=", true)
+          .where(({ exists, not, selectFrom }) =>
+            not(
+              exists(
+                selectFrom("explanations as chosen")
+                  .select("chosen.explanation_id")
+                  .whereRef("chosen.chapter_id", "=", "shown.chapter_id")
+                  .whereRef("chosen.type", "=", "shown.type")
+                  .whereRef("chosen.language_code", "=", "shown.language_code")
+                  .where("chosen.version", "=", version),
+              ),
+            ),
+          )
+          .limit(1)
+          .executeTakeFirst();
+
+        if (lostToReaders) {
+          throw new ConflictError(
+            `Not every explanation shown there has a version ${version}`,
+          );
+        }
+
         await trx
           .updateTable("explanations")
           .set({ is_active: false })
@@ -1179,7 +1063,6 @@ export class BibleRepository {
           .where("is_active", "=", true)
           .execute();
 
-        // 2. Activate the explanations with the specific version
         const result = await trx
           .updateTable("explanations")
           .set({ is_active: true })
@@ -1219,8 +1102,8 @@ export class BibleRepository {
 
       return { highlights };
     } catch (error) {
-      console.error("Error fetching highlights:", error);
-      return { highlights: [] };
+      console.error("Error fetching highlights:", safeDbError(error));
+      throw new InternalServerError("Could not read the highlights");
     }
   }
 
@@ -1265,7 +1148,7 @@ export class BibleRepository {
 
       return { highlight: result, success: true };
     } catch (error) {
-      console.error("Error adding highlight:", error);
+      console.error("Error adding highlight:", safeDbError(error));
       return highlightWriteError(error);
     }
   }
@@ -1352,12 +1235,14 @@ export class BibleRepository {
           return { highlight, success: true as const, merged_highlight_ids };
         });
     } catch (error) {
-      console.error("Error adding char-precise highlight:", error);
+      console.error("Error adding char-precise highlight:", safeDbError(error));
       return highlightWriteError(error);
     }
   }
 
   async updateHighlight({ highlight_id, user_id, color }: UpdateHighlightDto) {
+    if (!isInt4Id(highlight_id))
+      return { highlight: undefined, success: false };
     try {
       const result = await this.db
         .getOrCreateConnection()
@@ -1370,12 +1255,13 @@ export class BibleRepository {
 
       return { highlight: result, success: !!result };
     } catch (error) {
-      console.error("Error updating highlight:", error);
-      return { highlight: null, success: false };
+      console.error("Error updating highlight:", safeDbError(error));
+      throw new InternalServerError("Could not update the highlight");
     }
   }
 
   async removeHighlight({ highlight_id, user_id }: DeleteHighlightDto) {
+    if (!isInt4Id(highlight_id)) return { success: false };
     try {
       const result = await this.db
         .getOrCreateConnection()
@@ -1386,8 +1272,8 @@ export class BibleRepository {
 
       return { success: Number(result.numDeletedRows) > 0 };
     } catch (error) {
-      console.error("Error removing highlight:", error);
-      return { success: false };
+      console.error("Error removing highlight:", safeDbError(error));
+      throw new InternalServerError("Could not remove the highlight");
     }
   }
 
@@ -1448,7 +1334,7 @@ export class BibleRepository {
         .execute();
       return { overlaps, hasOverlap: overlaps.length > 0 };
     } catch (error) {
-      console.error("Error checking highlight overlap:", error);
+      console.error("Error checking highlight overlap:", safeDbError(error));
       return { overlaps: [], hasOverlap: false };
     }
   }
@@ -1458,9 +1344,6 @@ export class BibleRepository {
    */
   async getNotes({ user_id }: { user_id: string }) {
     try {
-      console.log("=== BibleRepository.getNotes ===");
-      console.log("DATABASE DEBUG: getNotes for user_id:", user_id);
-
       const connection = this.db.getOrCreateConnection();
 
       // TODO: Remove 'as any' once notes table is added to database schema types
@@ -1485,7 +1368,7 @@ export class BibleRepository {
 
       return { notes };
     } catch (error) {
-      console.error("ERROR in BibleRepository.getNotes:", error);
+      console.error("ERROR in BibleRepository.getNotes:", safeDbError(error));
       throw error;
     }
   }
@@ -1522,7 +1405,6 @@ export class BibleRepository {
     content: string;
   }) {
     try {
-      console.log("=== BibleRepository.addNote ===");
       const connection = this.db.getOrCreateConnection();
       const now = new Date().toISOString();
 
@@ -1550,14 +1432,13 @@ export class BibleRepository {
 
       return { note: result };
     } catch (error) {
-      console.error("ERROR in BibleRepository.addNote:", error);
+      console.error("ERROR in BibleRepository.addNote:", safeDbError(error));
       throw error;
     }
   }
 
   async updateNote(noteId: string, content: string, userId: string) {
     try {
-      console.log("=== BibleRepository.updateNote ===");
       const connection = this.db.getOrCreateConnection();
       const now = new Date().toISOString();
 
@@ -1572,14 +1453,13 @@ export class BibleRepository {
       const success = Number(result.numUpdatedRows) > 0;
       return { success };
     } catch (error) {
-      console.error("ERROR in BibleRepository.updateNote:", error);
+      console.error("ERROR in BibleRepository.updateNote:", safeDbError(error));
       throw error;
     }
   }
 
   async deleteNote(noteId: string, userId: string) {
     try {
-      console.log("=== BibleRepository.deleteNote ===");
       const connection = this.db.getOrCreateConnection();
 
       // TODO: Remove 'as any' once notes table is added to database schema types
@@ -1592,7 +1472,7 @@ export class BibleRepository {
       const success = Number(result.numDeletedRows) > 0;
       return { success };
     } catch (error) {
-      console.error("ERROR in BibleRepository.deleteNote:", error);
+      console.error("ERROR in BibleRepository.deleteNote:", safeDbError(error));
       throw error;
     }
   }
@@ -1612,7 +1492,10 @@ export class BibleRepository {
 
       return result || null;
     } catch (error) {
-      console.error("ERROR in BibleRepository.getBookIntroduction:", error);
+      console.error(
+        "ERROR in BibleRepository.getBookIntroduction:",
+        safeDbError(error),
+      );
       throw error;
     }
   }
@@ -1632,7 +1515,7 @@ export class BibleRepository {
     } catch (error) {
       console.error(
         "ERROR in BibleRepository.getUserViewedIntroduction:",
-        error,
+        safeDbError(error),
       );
       throw error;
     }
@@ -1660,7 +1543,7 @@ export class BibleRepository {
     } catch (error) {
       console.error(
         "ERROR in BibleRepository.markIntroductionAsViewed:",
-        error,
+        safeDbError(error),
       );
       throw error;
     }

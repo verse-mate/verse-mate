@@ -1,0 +1,89 @@
+{
+  "slug": "forgiveness",
+  "title": "Forgiveness",
+  "description": "Five days on being forgiven by God and forgiving others.",
+  "language_code": "en",
+  "duration_days": 5,
+  "cover_style": "graphite",
+  "publisher_name": "VerseMate",
+  "publisher_url": null,
+  "days": [
+    {
+      "day_number": 1,
+      "title": "A clean heart",
+      "segments": [
+        {
+          "book_id": 19,
+          "chapter_start": 51,
+          "chapter_end": 51
+        }
+      ]
+    },
+    {
+      "day_number": 2,
+      "title": "The father runs",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 15,
+          "verse_start": 11,
+          "chapter_end": 15,
+          "verse_end": 32
+        }
+      ]
+    },
+    {
+      "day_number": 3,
+      "title": "Seventy times seven",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 18,
+          "verse_start": 21,
+          "chapter_end": 18,
+          "verse_end": 35
+        }
+      ]
+    },
+    {
+      "day_number": 4,
+      "title": "As the Lord forgave you",
+      "segments": [
+        {
+          "book_id": 51,
+          "chapter_start": 3,
+          "verse_start": 12,
+          "chapter_end": 3,
+          "verse_end": 17
+        },
+        {
+          "book_id": 49,
+          "chapter_start": 4,
+          "verse_start": 29,
+          "chapter_end": 4,
+          "verse_end": 32
+        }
+      ]
+    },
+    {
+      "day_number": 5,
+      "title": "If we confess",
+      "segments": [
+        {
+          "book_id": 62,
+          "chapter_start": 1,
+          "verse_start": 5,
+          "chapter_end": 2,
+          "verse_end": 2
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 103,
+          "verse_start": 8,
+          "chapter_end": 103,
+          "verse_end": 14
+        }
+      ]
+    }
+  ]
+}

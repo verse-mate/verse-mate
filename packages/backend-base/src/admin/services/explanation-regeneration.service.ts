@@ -3,6 +3,7 @@ import { PromptRepository } from "../../bible/repository/prompt.repository";
 import { NotFoundError } from "../../common/errors";
 import { type AiProvider, getAiProvider } from "../../shared/ai";
 import {
+  generateBylineWithSummaryMinimum,
   generateChunkedBylineParallel,
   shouldUseBylineChunking,
   toBylineVerses,
@@ -20,7 +21,7 @@ export class ExplanationRegenerationService {
     this.promptRepository = new PromptRepository(this.db);
   }
 
-  private async gpt5Text({
+  private async generateText({
     instructions,
     input,
     model,
@@ -160,7 +161,7 @@ export class ExplanationRegenerationService {
           bylineTemplate: explanationConfig.prompt,
           logPrefix: "[REGENERATION_BYLINE]",
           generateChunk: async ({ prompt }) =>
-            this.gpt5Text({
+            this.generateText({
               instructions: systemPrompt.prompt,
               input: prompt,
               model,
@@ -187,12 +188,25 @@ export class ExplanationRegenerationService {
           });
         }
 
-        newExplanationContent = await this.gpt5Text({
-          instructions: systemPrompt.prompt,
-          input: userPrompt,
-          model,
-          effort,
-        });
+        const generateSingleShot = (input: string) =>
+          this.generateText({
+            instructions: systemPrompt.prompt,
+            input,
+            model,
+            effort,
+          });
+
+        newExplanationContent =
+          explanationType === "byline" && verseRows.length > 0
+            ? await generateBylineWithSummaryMinimum({
+                prompt: userPrompt,
+                chapterNumber,
+                startVerse: verseRows[0].verseNumber,
+                endVerse: verseRows[verseRows.length - 1].verseNumber,
+                logPrefix: "[REGENERATION_BYLINE]",
+                generate: generateSingleShot,
+              })
+            : await generateSingleShot(userPrompt);
       }
 
       const originalExplanation = await connection

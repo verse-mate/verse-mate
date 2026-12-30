@@ -16,9 +16,35 @@ export const SESSION_STATES = [
   "received",
   "upload_failed",
   "duplicate",
+  "no_transcript",
 ] as const;
 
 export type SessionState = (typeof SESSION_STATES)[number];
+
+/**
+ * A session whose recording has no transcript: nobody spoke in it. It is the
+ * empty Zoom room the notetaker records when a class does not meet, so it is
+ * not a class. The pipeline settles it here instead of scoring it, and it stays
+ * here: nothing retries, releases, lists or counts it. A report an earlier
+ * pipeline made from such a recording is kept (an admin can still open it by
+ * id) but out of every list and aggregate (see CLASS_RECORDED).
+ */
+export const NO_TRANSCRIPT = "no_transcript" satisfies SessionState;
+
+/** Whether a transcript has nothing anybody said in it. */
+export function noSpeech(transcript: ReadonlyArray<{ text: string }>): boolean {
+  return transcript.every((line) => line.text.trim() === "");
+}
+
+/**
+ * A report whose session was a class: not one the pipeline found with no
+ * transcript. For queries on `coach_reports`.
+ */
+export const CLASS_RECORDED = sql<boolean>`NOT EXISTS (
+  SELECT 1 FROM coach_intake_sessions nt
+  WHERE nt.source_session_id = coach_reports.source_session_id
+    AND nt.state = ${NO_TRANSCRIPT}
+)`;
 
 export const HOLD_KINDS = [
   "review",
@@ -47,6 +73,40 @@ export const waitingOnAPersonLast = sql<boolean>`COALESCE(hold_kind IN (${sql.jo
 export const STALE_DELIVERY_CLAIM = sql<Date>`NOW() - interval '15 minutes'`;
 
 type Sessions = ExpressionBuilder<Database, "coach_intake_sessions">;
+
+/**
+ * Sessions the VerseMate notetaker recorded. Their ids carry the prefix, so a
+ * report row says where it came from without a join.
+ *
+ * A notetaker session is either a shadow (recorded while COACH_NOTETAKER_LIVE
+ * was off, scored only to compare with the Fireflies recording of the same
+ * class) or a session of record that takes the recording bot's road.
+ *
+ * A SHADOW IS NEVER SENT. `shadow` is fixed when the session is recorded, and
+ * every predicate below that leads to a leader's inbox excludes it on that
+ * column, not on `parallel_run` alone: the cutover clears `parallel_run`, and a
+ * shadow session must stay unsendable after it too.
+ *
+ * `fallback_of` names the copy of the same class meeting that goes ahead in
+ * this one's place. A copy with it set waits unretrieved and unscored, and
+ * whatever report it already has is kept unsent: only the head copy of a class
+ * meeting (`fallback_of` null) is retrieved, scored, released or delivered.
+ */
+export const NOTETAKER_SOURCE = "notetaker";
+export const NOTETAKER_SESSION_PREFIX = "notetaker:";
+
+export const notShadow = (eb: Sessions) => eb("shadow", "=", false);
+
+export const headCopy = (eb: Sessions) => eb("fallback_of", "is", null);
+
+export const notWaiting = (eb: Sessions) =>
+  eb.or([
+    eb("waiting_until", "is", null),
+    eb("waiting_until", "<=", sql<Date>`NOW()`),
+  ]);
+
+export const retrievable = (eb: Sessions) =>
+  eb.and([headCopy(eb), notWaiting(eb)]);
 
 const CORRECTABLE_STATES: readonly string[] = [
   "scored",
@@ -100,6 +160,7 @@ export const awaitingLeaderCue = (eb: Sessions) =>
 export const scorable = (eb: Sessions) =>
   eb.and([
     eb("state", "=", "retained"),
+    headCopy(eb),
     eb.or([eb("coach_id", "is not", null), awaitingLeaderCue(eb)]),
   ]);
 
@@ -113,6 +174,8 @@ export const claimable = (eb: Sessions) =>
   eb.and([
     eb("release_required", "=", false),
     eb("parallel_run", "=", false),
+    notShadow(eb),
+    headCopy(eb),
     notHeldForItsVersion(eb),
     eb.or([
       eb("state", "in", ["scored", "delivery_pending"]),
@@ -124,6 +187,8 @@ export const redeliverable = (eb: Sessions) =>
   eb.and([
     eb("report_id", "is not", null),
     eb("parallel_run", "=", false),
+    notShadow(eb),
+    headCopy(eb),
     notHeldForItsVersion(eb),
     eb.or([eb("state", "=", "delivery_pending"), abandonedClaim(eb)]),
   ]);
@@ -138,20 +203,28 @@ export const unsentAfterPublish = (eb: Sessions) =>
   ]);
 
 export const releasable = (eb: Sessions) =>
-  eb.or([
-    eb("state", "=", "scored"),
-    eb.and([
-      eb("release_required", "=", true),
-      eb("state", "in", ["delivery_pending", "delivery_failed"]),
+  eb.and([
+    notShadow(eb),
+    headCopy(eb),
+    eb.or([
+      eb("state", "=", "scored"),
+      eb.and([
+        eb("release_required", "=", true),
+        eb("state", "in", ["delivery_pending", "delivery_failed"]),
+      ]),
     ]),
   ]);
 
 export const requeuable = (eb: Sessions) =>
-  eb.or([
-    eb("state", "=", "scoring_failed"),
-    eb.and([
-      eb("state", "=", "delivery_failed"),
-      eb("parallel_run", "=", false),
+  eb.and([
+    notShadow(eb),
+    headCopy(eb),
+    eb.or([
+      eb("state", "=", "scoring_failed"),
+      eb.and([
+        eb("state", "=", "delivery_failed"),
+        eb("parallel_run", "=", false),
+      ]),
     ]),
   ]);
 
@@ -172,26 +245,44 @@ export const COLD_RECALL_FEEDBACK = sql<unknown>`(
     AND coach_intake_sessions.hold_kind = 'cold-recall'
 )`;
 
+// The shadow's sessions are read through its own comparison, never here: an
+// admin acting on one from this list could only be refused. A copy waiting
+// behind another is not stuck; it is listed by the Duplicates view. A copy
+// that ended without a report stays listed after another copy went ahead of
+// it, so its failure is not hidden.
 export const stuck = (eb: Sessions) =>
-  eb.or([
-    eb("state", "in", [
-      "scoring_failed",
-      "delivery_pending",
-      "delivery_failed",
-      "upload_failed",
+  eb.and([
+    notShadow(eb),
+    // Settled, not stuck: there was no class to report on
+    eb("state", "!=", NO_TRANSCRIPT),
+    eb.or([
+      headCopy(eb),
+      eb("state", "in", ["retrieval_failed", "scoring_failed"]),
     ]),
-    eb.and([
-      eb("state", "=", "scored"),
-      eb.or([
-        eb("hold_kind", "is not", null),
-        eb("release_required", "=", true),
-        eb("parallel_run", "=", false),
+    eb.or([
+      eb("state", "in", [
+        "scoring_failed",
+        "delivery_pending",
+        "delivery_failed",
+        "upload_failed",
       ]),
-    ]),
-    eb.and([eb("coach_id", "is", null), eb.not(awaitingLeaderCue(eb))]),
-    eb.and([
-      eb("state", "=", "delivered"),
-      eb(SKIPPED_LEADER_ADDRESS, "is not", null),
+      eb.and([
+        eb("state", "=", "scored"),
+        eb.or([
+          eb("hold_kind", "is not", null),
+          eb("release_required", "=", true),
+          eb("parallel_run", "=", false),
+        ]),
+      ]),
+      eb.and([eb("coach_id", "is", null), eb.not(awaitingLeaderCue(eb))]),
+      eb.and([
+        eb("source", "=", NOTETAKER_SOURCE),
+        eb("state", "=", "retrieval_failed"),
+      ]),
+      eb.and([
+        eb("state", "=", "delivered"),
+        eb(SKIPPED_LEADER_ADDRESS, "is not", null),
+      ]),
     ]),
   ]);
 

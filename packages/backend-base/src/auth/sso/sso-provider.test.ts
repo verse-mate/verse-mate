@@ -8,11 +8,13 @@ import {
   it,
   spyOn,
 } from "bun:test";
+import { generateKeyPairSync } from "node:crypto";
 import { UnauthorizedError, ValidationError } from "../../common/errors";
 import { AppleSSOProvider } from "./apple-sso.provider";
 import { GoogleSSOProvider } from "./google-sso.provider";
 import { SSOProviderFactory, ssoProviderFactory } from "./sso-provider.factory";
 import type { SSOTokenPayload } from "./sso-provider.interface";
+import { buildAppleOAuthUrl } from "./sso.utils";
 
 /**
  * Helper to create a mock JWT token with matching kid header
@@ -361,6 +363,98 @@ ZRKqOIZzG+HblXQ0h5b8bLMqkHmXFQ==
       await expect(
         provider.verifyToken("invalid-apple-auth-code", "web"),
       ).rejects.toThrow(UnauthorizedError);
+    });
+  });
+
+  describe("the web's own client id", () => {
+    const { privateKey } = generateKeyPairSync("ec", {
+      namedCurve: "P-256",
+      publicKeyEncoding: { type: "spki", format: "pem" },
+      privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    });
+    let testKey: string | undefined;
+    const signingKeys = {
+      ok: true,
+      json: async () => ({
+        keys: [{ kty: "RSA", kid: "mock-key-id", n: "mock-n", e: "AQAB" }],
+      }),
+    } as Response;
+    const tokenFor = (aud: string) => createMockAppleIdToken({ aud });
+    const exchange = (aud: string) =>
+      fetchMock
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ id_token: tokenFor(aud) }),
+        } as Response)
+        .mockResolvedValueOnce(signingKeys);
+    const sentForm = () =>
+      (fetchMock.mock.calls[0][1] as RequestInit).body as URLSearchParams;
+    const secretSubject = () =>
+      JSON.parse(
+        Buffer.from(
+          String(sentForm().get("client_secret")).split(".")[1],
+          "base64url",
+        ).toString(),
+      ).sub;
+
+    beforeEach(() => {
+      testKey = process.env.APPLE_PRIVATE_KEY;
+      process.env.APPLE_PRIVATE_KEY = privateKey;
+      process.env.APPLE_WEB_CLIENT_ID = "test-apple-web-id";
+      provider = new AppleSSOProvider();
+    });
+
+    afterEach(() => {
+      process.env.APPLE_PRIVATE_KEY = testKey;
+      process.env.APPLE_WEB_CLIENT_ID = "";
+    });
+
+    it("signs in on the web with the web's id, from the first page to the token", async () => {
+      exchange("test-apple-web-id");
+
+      const result = await provider.verifyToken("a-code", "web");
+
+      expect(result.claims.sub).toBe("apple-user-456");
+      expect(sentForm().get("client_id")).toBe("test-apple-web-id");
+      expect(secretSubject()).toBe("test-apple-web-id");
+      expect(
+        new URL(buildAppleOAuthUrl("a-state")).searchParams.get("client_id"),
+      ).toBe("test-apple-web-id");
+    });
+
+    it("refuses on the web a token made for the app, and in the app one made for the web", async () => {
+      exchange("test-apple-client-id");
+      await expect(provider.verifyToken("a-code", "web")).rejects.toThrow(
+        "Invalid Apple token audience",
+      );
+
+      await expect(
+        provider.verifyToken(tokenFor("test-apple-web-id"), "mobile"),
+      ).rejects.toThrow("Invalid Apple token audience");
+    });
+
+    it("keeps the app's id in the app", async () => {
+      fetchMock.mockResolvedValueOnce(signingKeys);
+
+      const result = await provider.verifyToken(
+        tokenFor("test-apple-client-id"),
+        "mobile",
+      );
+
+      expect(result.claims.sub).toBe("apple-user-456");
+    });
+
+    it("uses the app's id on the web while the web's is not set", async () => {
+      process.env.APPLE_WEB_CLIENT_ID = "";
+      provider = new AppleSSOProvider();
+      exchange("test-apple-client-id");
+
+      await provider.verifyToken("a-code", "web");
+
+      expect(sentForm().get("client_id")).toBe("test-apple-client-id");
+      expect(
+        new URL(buildAppleOAuthUrl("a-state")).searchParams.get("client_id"),
+      ).toBe("test-apple-client-id");
     });
   });
 

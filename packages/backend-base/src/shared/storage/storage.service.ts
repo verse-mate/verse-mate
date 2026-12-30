@@ -1,4 +1,4 @@
-import { BunS3Helper } from "./bun-s3.helper";
+import { BunS3Helper, type MultipartUpload } from "./bun-s3.helper";
 import storageConstants from "./storage.constants";
 
 /**
@@ -70,6 +70,16 @@ export class ObjectStorageService {
     contentType?: string;
   }): Promise<number> {
     return this.helper.putObjectStream(key, body, contentType);
+  }
+
+  public async startGlobalMultipart({
+    key,
+    contentType,
+  }: {
+    key: string;
+    contentType?: string;
+  }): Promise<MultipartUpload> {
+    return this.helper.startMultipart(key, contentType);
   }
 
   /** The object as a stream. Null when the key does not exist. */

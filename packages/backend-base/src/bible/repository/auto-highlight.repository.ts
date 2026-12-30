@@ -1,3 +1,5 @@
+import type { NewAutoHighlights } from "database/src/models/public/AutoHighlights";
+import type HighlightColorEnum from "database/src/models/public/HighlightColorEnum";
 import type { db } from "../../shared/shared.plugin";
 
 export interface AutoHighlight {
@@ -9,28 +11,28 @@ export interface AutoHighlight {
   end_verse: number;
   relevance_score: number;
   created_at: Date | null;
-  theme_name?: string;
-  theme_color?: string;
+  theme_name: string;
+  theme_color: HighlightColorEnum;
 }
 
 export interface HighlightTheme {
   theme_id: number;
   name: string;
-  color: string;
+  color: HighlightColorEnum;
   description: string | null;
-  is_system: boolean;
-  priority: number;
-  is_active: boolean;
+  is_system: boolean | null;
+  priority: number | null;
+  is_active: boolean | null;
   default_relevance_threshold: number;
-  created_at: Date;
-  updated_at: Date;
+  created_at: Date | null;
+  updated_at: Date | null;
 }
 
 export interface UserThemePreference {
   user_id: string;
   theme_id: number;
   is_enabled: boolean;
-  custom_color: string | null;
+  custom_color: HighlightColorEnum | null;
   relevance_threshold: number;
   admin_override: boolean;
   updated_at: Date;
@@ -98,27 +100,32 @@ export class AutoHighlightRepository {
   }
 
   async bulkInsertHighlights(
-    highlights: {
-      theme_id: number;
-      book_id: number;
-      chapter_number: number;
-      start_verse: number;
-      end_verse: number;
-      relevance_score: number;
-    }[],
+    highlights: NewAutoHighlights[],
+    conn = this.db.getOrCreateConnection(),
   ): Promise<void> {
     if (highlights.length === 0) return;
 
-    await this.db
-      .getOrCreateConnection()
-      .insertInto("auto_highlights")
-      .values(highlights as any)
-      .execute();
+    await conn.insertInto("auto_highlights").values(highlights).execute();
   }
 
-  async deleteHighlightsByBook(book_id: number): Promise<void> {
+  async replaceHighlightsOfBook(
+    book_id: number,
+    highlights: NewAutoHighlights[],
+  ): Promise<void> {
     await this.db
       .getOrCreateConnection()
+      .transaction()
+      .execute(async (trx) => {
+        await this.deleteHighlightsByBook(book_id, trx);
+        await this.bulkInsertHighlights(highlights, trx);
+      });
+  }
+
+  async deleteHighlightsByBook(
+    book_id: number,
+    conn = this.db.getOrCreateConnection(),
+  ): Promise<void> {
+    await conn
       .deleteFrom("auto_highlights")
       .where("book_id", "=", book_id)
       .execute();
@@ -225,9 +232,10 @@ export class AutoHighlightRepository {
       .values({
         user_id: params.user_id,
         theme_id: params.theme_id,
-        is_enabled: params.is_enabled ?? true,
+        is_enabled: params.is_enabled ?? false,
         custom_color: params.custom_color ?? null,
         relevance_threshold: params.relevance_threshold ?? 3,
+        admin_override: params.admin_override ?? false,
         updated_at: new Date(),
       } as any)
       .onConflict((oc) =>

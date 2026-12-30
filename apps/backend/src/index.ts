@@ -1,29 +1,16 @@
-import { openapi } from "@elysiajs/openapi";
-import {
-  adminPlugin,
-  audioPlugin,
-  authPlugin,
-  bibleBrainPlugin,
-  biblePlugin,
-  coachPlugin,
-  corsPlugin,
-  crawlersPlugin,
-  dailyVersePlugin,
-  healthCheckPlugin,
-  jesusPlugin,
-  lemmaPlugin,
-  notificationsPlugin,
-  offlinePlugin,
-  supportPlugin,
-  topicPlugin,
-  userPlugin,
-  versionPolicyPlugin,
-} from "backend-base";
 import { BibleRepository } from "backend-base/src/bible/repository/bible.repository";
 import { BibleService } from "backend-base/src/bible/services/bible.service";
+import { contractApp } from "backend-base/src/contract/contract-app";
+import { openapiDocs } from "backend-base/src/contract/openapi-document";
+import { watchProcessErrors } from "backend-base/src/shared/background-errors";
 import bullmqRedisConnection from "backend-base/src/shared/bullmq-redis";
 import { verifyRedisOrExit } from "backend-base/src/shared/redis-startup-check";
 import { configuredRedisUrl } from "backend-base/src/shared/redis-url";
+import {
+  exitOnFailure,
+  flushErrorReports,
+  reportBackgroundError,
+} from "backend-base/src/shared/shared.plugin";
 import {
   runsApiStartup,
   workerRole,
@@ -31,6 +18,8 @@ import {
 import { db } from "database";
 import { Elysia } from "elysia";
 import redis from "./lib/redis";
+
+watchProcessErrors(exitOnFailure);
 
 const role = workerRole();
 
@@ -41,41 +30,8 @@ const MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024;
 const app = new Elysia({
   serve: { maxRequestBodySize: MAX_REQUEST_BODY_BYTES },
 })
-  .use(crawlersPlugin)
-  .get("/favicon.ico", () => new Response(null, { status: 204 }))
-  .use(authPlugin)
-  .use(userPlugin)
-  .use(biblePlugin)
-  .use(coachPlugin)
-  .use(dailyVersePlugin)
-  .use(notificationsPlugin)
-  .use(audioPlugin)
-  .use(bibleBrainPlugin)
-  .use(topicPlugin)
-  .use(jesusPlugin)
-  .use(lemmaPlugin)
-  .use(supportPlugin)
-  .use(adminPlugin)
-  .use(offlinePlugin)
-  .use(healthCheckPlugin)
-  .use(versionPolicyPlugin)
-  .use(corsPlugin)
-  .use(
-    openapi({
-      documentation: {
-        info: {
-          title: "VerseMate API",
-          version: "1.0.0",
-          description:
-            "Bible reading platform API with AI-driven translations and interactive Q&A",
-        },
-        servers: [
-          { url: "http://localhost:4000", description: "Development" },
-          { url: "https://api.versemate.com", description: "Production" },
-        ],
-      },
-    }),
-  );
+  .use(contractApp())
+  .use(openapiDocs());
 
 // Export type before .listen() to preserve full type information for Eden Treaty
 export type App = typeof app;
@@ -85,7 +41,11 @@ await verifyRedisOrExit({
   queue: bullmqRedisConnection,
   redisUrl: configuredRedisUrl(),
   timeoutMs: REDIS_STARTUP_TIMEOUT_MS,
-  exit: (code) => process.exit(code),
+  report: (error) => reportBackgroundError(error, { source: "startup" }),
+  exit: async (code) => {
+    await flushErrorReports();
+    process.exit(code);
+  },
 });
 
 app.listen(process.env.PORT || 3000, async () => {
@@ -110,6 +70,10 @@ app.listen(process.env.PORT || 3000, async () => {
         "❌ An error occurred during startup language stats refresh:",
         error,
       );
+      reportBackgroundError(error, {
+        source: "startup",
+        step: "language stats",
+      });
     }
   };
 

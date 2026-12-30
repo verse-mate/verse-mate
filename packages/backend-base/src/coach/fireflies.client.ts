@@ -30,6 +30,8 @@ export interface FirefliesTranscript {
   dateString: string;
   /** Minutes. */
   duration: number | null;
+  /** The notetaker's Class Setup class for this export, when it names one. */
+  classId?: string | null;
 }
 
 /** The heavy per-session fetch, for a session intake has decided to keep. */
@@ -55,6 +57,8 @@ export interface FirefliesTranscriptDetail extends FirefliesTranscript {
     text: string;
     start_time: number | null;
     end_time: number | null;
+    /** The speaker's label stands for several people (the notetaker's room label). */
+    sharedLabel?: boolean;
   }>;
 }
 

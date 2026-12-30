@@ -78,6 +78,7 @@ describe("the notetaker link", () => {
                 email: "Coach@Example.com",
                 name: "Bryan B",
                 connected_at: "2026-10-19T18:00:00+00:00",
+                can_manage: true,
               },
             ],
             meetings: [
@@ -101,6 +102,8 @@ describe("the notetaker link", () => {
         email: "coach@example.com",
         name: "Bryan B",
         connectedAt: "2026-10-19T18:00:00+00:00",
+        canManage: true,
+        vmUser: "",
       },
     ]);
     expect(zoom?.meetings[0]).toEqual({
@@ -113,6 +116,7 @@ describe("the notetaker link", () => {
       timeZone: "America/Chicago",
       recurrence: "weekly",
       invited: false,
+      hostVmUser: "",
     });
   });
 

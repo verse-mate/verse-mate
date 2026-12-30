@@ -1,0 +1,120 @@
+{
+  "slug": "hope",
+  "title": "Hope",
+  "description": "Seven days in passages that hold on to hope when life is hard.",
+  "language_code": "en",
+  "duration_days": 7,
+  "cover_style": "soft",
+  "publisher_name": "VerseMate",
+  "publisher_url": null,
+  "days": [
+    {
+      "day_number": 1,
+      "title": "Hope that does not disappoint",
+      "segments": [
+        {
+          "book_id": 45,
+          "chapter_start": 5,
+          "verse_start": 1,
+          "chapter_end": 5,
+          "verse_end": 11
+        }
+      ]
+    },
+    {
+      "day_number": 2,
+      "title": "A living hope",
+      "segments": [
+        {
+          "book_id": 60,
+          "chapter_start": 1,
+          "verse_start": 3,
+          "chapter_end": 1,
+          "verse_end": 12
+        }
+      ]
+    },
+    {
+      "day_number": 3,
+      "title": "Why are you downcast?",
+      "segments": [
+        {
+          "book_id": 19,
+          "chapter_start": 42,
+          "chapter_end": 42
+        },
+        {
+          "book_id": 19,
+          "chapter_start": 43,
+          "chapter_end": 43
+        }
+      ]
+    },
+    {
+      "day_number": 4,
+      "title": "New every morning",
+      "segments": [
+        {
+          "book_id": 25,
+          "chapter_start": 3,
+          "verse_start": 19,
+          "chapter_end": 3,
+          "verse_end": 33
+        }
+      ]
+    },
+    {
+      "day_number": 5,
+      "title": "Strength for the weary",
+      "segments": [
+        {
+          "book_id": 23,
+          "chapter_start": 40,
+          "verse_start": 27,
+          "chapter_end": 40,
+          "verse_end": 31
+        },
+        {
+          "book_id": 24,
+          "chapter_start": 29,
+          "verse_start": 10,
+          "chapter_end": 29,
+          "verse_end": 14
+        }
+      ]
+    },
+    {
+      "day_number": 6,
+      "title": "An anchor for the soul",
+      "segments": [
+        {
+          "book_id": 58,
+          "chapter_start": 6,
+          "verse_start": 13,
+          "chapter_end": 6,
+          "verse_end": 20
+        }
+      ]
+    },
+    {
+      "day_number": 7,
+      "title": "All things new",
+      "segments": [
+        {
+          "book_id": 66,
+          "chapter_start": 21,
+          "verse_start": 1,
+          "chapter_end": 21,
+          "verse_end": 7
+        },
+        {
+          "book_id": 45,
+          "chapter_start": 15,
+          "verse_start": 13,
+          "chapter_end": 15,
+          "verse_end": 13
+        }
+      ]
+    }
+  ]
+}

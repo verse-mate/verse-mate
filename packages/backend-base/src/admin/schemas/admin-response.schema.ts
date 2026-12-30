@@ -51,6 +51,8 @@ export const BatchStatusSchema = t.Object({
   failed: t.Number(),
 });
 export const BatchCancelSchema = t.Object({
+  stopped: t.Optional(t.Integer()),
+  refused: t.Optional(t.Integer()),
   success: t.Boolean(),
   message: t.String(),
 });

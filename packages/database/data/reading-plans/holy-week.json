@@ -1,0 +1,144 @@
+{
+  "slug": "holy-week",
+  "title": "Holy Week",
+  "description": "Eight days from Jesus' entry into Jerusalem to the empty tomb.",
+  "language_code": "en",
+  "duration_days": 8,
+  "cover_style": "graphite",
+  "publisher_name": "VerseMate",
+  "publisher_url": null,
+  "days": [
+    {
+      "day_number": 1,
+      "title": "The King comes to Jerusalem",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 21,
+          "verse_start": 1,
+          "chapter_end": 21,
+          "verse_end": 11
+        },
+        {
+          "book_id": 38,
+          "chapter_start": 9,
+          "verse_start": 9,
+          "chapter_end": 9,
+          "verse_end": 10
+        }
+      ]
+    },
+    {
+      "day_number": 2,
+      "title": "The temple cleared",
+      "segments": [
+        {
+          "book_id": 41,
+          "chapter_start": 11,
+          "verse_start": 12,
+          "chapter_end": 11,
+          "verse_end": 19
+        }
+      ]
+    },
+    {
+      "day_number": 3,
+      "title": "Questions in the temple",
+      "segments": [
+        {
+          "book_id": 41,
+          "chapter_start": 12,
+          "verse_start": 28,
+          "chapter_end": 12,
+          "verse_end": 44
+        }
+      ]
+    },
+    {
+      "day_number": 4,
+      "title": "Anointed at Bethany",
+      "segments": [
+        {
+          "book_id": 41,
+          "chapter_start": 14,
+          "verse_start": 1,
+          "chapter_end": 14,
+          "verse_end": 11
+        }
+      ]
+    },
+    {
+      "day_number": 5,
+      "title": "The Last Supper",
+      "segments": [
+        {
+          "book_id": 43,
+          "chapter_start": 13,
+          "verse_start": 1,
+          "chapter_end": 13,
+          "verse_end": 17
+        },
+        {
+          "book_id": 42,
+          "chapter_start": 22,
+          "verse_start": 14,
+          "chapter_end": 22,
+          "verse_end": 23
+        }
+      ]
+    },
+    {
+      "day_number": 6,
+      "title": "The cross",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 23,
+          "verse_start": 26,
+          "chapter_end": 23,
+          "verse_end": 49
+        },
+        {
+          "book_id": 23,
+          "chapter_start": 53,
+          "verse_start": 1,
+          "chapter_end": 53,
+          "verse_end": 12
+        }
+      ]
+    },
+    {
+      "day_number": 7,
+      "title": "The tomb is sealed",
+      "segments": [
+        {
+          "book_id": 40,
+          "chapter_start": 27,
+          "verse_start": 57,
+          "chapter_end": 27,
+          "verse_end": 66
+        }
+      ]
+    },
+    {
+      "day_number": 8,
+      "title": "He is risen",
+      "segments": [
+        {
+          "book_id": 42,
+          "chapter_start": 24,
+          "verse_start": 1,
+          "chapter_end": 24,
+          "verse_end": 12
+        },
+        {
+          "book_id": 43,
+          "chapter_start": 20,
+          "verse_start": 11,
+          "chapter_end": 20,
+          "verse_end": 18
+        }
+      ]
+    }
+  ]
+}

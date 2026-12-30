@@ -11,7 +11,12 @@ import {
 } from "../shared/ai";
 import type { db } from "../shared/shared.plugin";
 import { coachModel } from "./coach-models";
-import { type TimedLine, renderLine, spokenText } from "./coach-transcript";
+import {
+  SHARED_LABEL,
+  type TimedLine,
+  renderLine,
+  spokenText,
+} from "./coach-transcript";
 import {
   CLUSTERS,
   DIMENSIONS,
@@ -166,6 +171,8 @@ export function promptVersion(): string {
     hash.update(part).update("\0");
   return hash.digest("hex").slice(0, 12);
 }
+
+const SHARED_LABEL_NOTE = `The speaker ${SHARED_LABEL} is the label the recorder gives every person who speaks through the room's shared device. It stands for several different people, never one. Count attendees and contributors from the people the transcript names or addresses and the video shows, as for a room on one microphone, and judge contribution by those people's turns, not by this label's.`;
 
 export const MAX_TRANSCRIPT_CHARS = 200_000;
 
@@ -622,10 +629,13 @@ export class CoachScoringService {
   }
 
   static transcriptMessage(transcript: ScoringInput["transcript"]): string {
-    return fenced(
+    const transcriptText = fenced(
       "SESSION_TRANSCRIPT",
       boundedTranscript(transcript.map(renderLine).join("\n")),
     );
+    return transcript.some((line) => line.sharedLabel)
+      ? `${SHARED_LABEL_NOTE}\n${transcriptText}`
+      : transcriptText;
   }
 
   static titleMessage(title: string): string {
