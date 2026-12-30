@@ -11,8 +11,8 @@
       "section": "words",
       "blurb": "The questions He asked, and why",
       "intro": "Jesus asked far more questions than He answered. Gathered by topic below: what each line of questioning is probing, and where He asks it.",
-      "event_count": 27,
-      "facet_count": 27
+      "event_count": 21,
+      "facet_count": 21
     },
     "topics": [
       {
@@ -72,7 +72,7 @@
             "summary": "Part of a sustained argument that worry is not only painful but useless.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 39,
+            "sequence": 36,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Luke"],
@@ -145,7 +145,7 @@
             "summary": "Told His family is outside asking for Him, He redraws the family line around obedience.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 59,
+            "sequence": 55,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -445,18 +445,10 @@
         "name": "Faith",
         "description": "Trust that acts. Where Jesus found it, where He marvelled at its absence, and what He said it could do.",
         "sort_order": 2,
-        "event_count": 10,
-        "facet_count": 10,
+        "event_count": 7,
+        "facet_count": 7,
         "gospels": ["Matthew", "Mark", "Luke", "John"],
         "points": [
-          {
-            "slug": "do-you-want-to-be-healed",
-            "title": "Do you want to be healed?",
-            "text": "Do you want to be healed?",
-            "summary": "Asked of a man who had been lying by the pool for thirty-eight years.",
-            "reference": "John 5:1-9",
-            "provenance": 2
-          },
           {
             "slug": "why-are-you-afraid",
             "title": "Why are you afraid, O you of little faith?",
@@ -482,77 +474,30 @@
             "provenance": 2
           },
           {
-            "slug": "do-you-believe-that-i-am-able",
-            "title": "Do you believe that I am able to do this?",
-            "text": "Do you believe that I am able to do this?",
-            "summary": "Asked of two blind men before He touches their eyes — the healing follows the answer.",
-            "reference": "Matthew 9:27-31",
+            "slug": "how-many-loaves-do-you-have",
+            "title": "How many loaves do you have?",
+            "text": "How many loaves do you have? Go and see.",
+            "summary": "Before He multiplies anything He asks them to inventory what little they actually hold.",
+            "reference": "Mark 6:38",
+            "provenance": 2
+          },
+          {
+            "slug": "do-you-not-yet-understand",
+            "title": "Do you not yet understand?",
+            "text": "Do you not yet perceive or understand? Are your hearts hardened?",
+            "summary": "Seven rapid-fire questions to disciples worried about bread, days after two mass feedings.",
+            "reference": "Mark 8:14-21",
             "provenance": 2
           }
         ],
         "events": [
-          {
-            "slug": "do-you-want-to-be-healed",
-            "title": "Do you want to be healed?",
-            "summary": "Asked of a man who had been lying by the pool for thirty-eight years.",
-            "period_slug": "galilean-ministry",
-            "period_name": "The Galilean Ministry",
-            "sequence": 18,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["John"],
-            "passages": [
-              {
-                "book_id": 43,
-                "book_name": "John",
-                "chapter": 5,
-                "verse_start": 1,
-                "verse_end": 9,
-                "is_primary": true,
-                "display": "John 5:1-9"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "QUESTION": 1
-              }
-            },
-            "matched_facets": [
-              {
-                "slug": "do-you-want-to-be-healed",
-                "mode": "WORD",
-                "type": "QUESTION",
-                "type_slug": "questions",
-                "type_label": "Question",
-                "speaker": "JESUS",
-                "actor": null,
-                "title": "Do you want to be healed?",
-                "text": "Do you want to be healed?",
-                "summary": "Asked of a man who had been lying by the pool for thirty-eight years.",
-                "provenance": 2,
-                "reference": "John 5:1-9",
-                "book_id": 43,
-                "chapter": 5,
-                "verse_start": 1,
-                "verse_end": 9
-              }
-            ],
-            "themes": [
-              {
-                "slug": "faith",
-                "name": "Faith"
-              }
-            ]
-          },
           {
             "slug": "event-storm-stilled",
             "title": "Calming the storm",
             "summary": "Asleep in the stern through a squall. He rebukes the wind, then asks them why they were afraid.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 69,
+            "sequence": 65,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -626,7 +571,7 @@
             "summary": "Not \"do you have faith\" but where it went when the water started coming in.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 71,
+            "sequence": 67,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Luke"],
@@ -681,7 +626,7 @@
             "summary": "Twelve years of bleeding, and no doctor could help. She touches the fringe of His cloak in a crowd and He stops everything to find her.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 74,
+            "sequence": 70,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -755,67 +700,12 @@
             ]
           },
           {
-            "slug": "do-you-believe-that-i-am-able",
-            "title": "Do you believe that I am able to do this?",
-            "summary": "Asked of two blind men before He touches their eyes — the healing follows the answer.",
-            "period_slug": "galilean-ministry",
-            "period_name": "The Galilean Ministry",
-            "sequence": 80,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["Matthew"],
-            "passages": [
-              {
-                "book_id": 40,
-                "book_name": "Matthew",
-                "chapter": 9,
-                "verse_start": 27,
-                "verse_end": 31,
-                "is_primary": true,
-                "display": "Matthew 9:27-31"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "QUESTION": 1
-              }
-            },
-            "matched_facets": [
-              {
-                "slug": "do-you-believe-that-i-am-able",
-                "mode": "WORD",
-                "type": "QUESTION",
-                "type_slug": "questions",
-                "type_label": "Question",
-                "speaker": "JESUS",
-                "actor": null,
-                "title": "Do you believe that I am able to do this?",
-                "text": "Do you believe that I am able to do this?",
-                "summary": "Asked of two blind men before He touches their eyes — the healing follows the answer.",
-                "provenance": 2,
-                "reference": "Matthew 9:27-31",
-                "book_id": 40,
-                "chapter": 9,
-                "verse_start": 27,
-                "verse_end": 31
-              }
-            ],
-            "themes": [
-              {
-                "slug": "faith",
-                "name": "Faith"
-              }
-            ]
-          },
-          {
             "slug": "how-many-loaves-do-you-have",
             "title": "How many loaves do you have?",
             "summary": "Before He multiplies anything He asks them to inventory what little they actually hold.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 89,
+            "sequence": 84,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Mark", "Mark"],
@@ -879,7 +769,7 @@
             "summary": "Seven rapid-fire questions to disciples worried about bread, days after two mass feedings.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 100,
+            "sequence": 95,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Mark"],
@@ -933,71 +823,12 @@
             ]
           },
           {
-            "slug": "where-are-the-nine",
-            "title": "Were not ten cleansed? Where are the nine?",
-            "summary": "Ten lepers healed, one returned. The question is about gratitude, and it is left open.",
-            "period_slug": "journey-to-jerusalem",
-            "period_name": "The Road to Jerusalem",
-            "sequence": 22,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["Luke"],
-            "passages": [
-              {
-                "book_id": 42,
-                "book_name": "Luke",
-                "chapter": 17,
-                "verse_start": 11,
-                "verse_end": 19,
-                "is_primary": true,
-                "display": "Luke 17:11-19"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "QUESTION": 1
-              }
-            },
-            "matched_facets": [
-              {
-                "slug": "where-are-the-nine",
-                "mode": "WORD",
-                "type": "QUESTION",
-                "type_slug": "questions",
-                "type_label": "Question",
-                "speaker": "JESUS",
-                "actor": null,
-                "title": "Were not ten cleansed? Where are the nine?",
-                "text": "Were not ten cleansed? Where are the nine?",
-                "summary": "Ten lepers healed, one returned. The question is about gratitude, and it is left open.",
-                "provenance": 2,
-                "reference": "Luke 17:11-19",
-                "book_id": 42,
-                "chapter": 17,
-                "verse_start": 11,
-                "verse_end": 19
-              }
-            ],
-            "themes": [
-              {
-                "slug": "faith",
-                "name": "Faith"
-              },
-              {
-                "slug": "salvation",
-                "name": "Salvation"
-              }
-            ]
-          },
-          {
             "slug": "what-do-you-want-me-to-do-for-you",
             "title": "What do you want me to do for you?",
             "summary": "Asked of a blind beggar — and, in the same week, of two disciples angling for thrones.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 34,
+            "sequence": 32,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["Mark", "Luke"],
@@ -1065,7 +896,7 @@
             "summary": "He goes looking for the man born blind after the synagogue throws him out.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 47,
+            "sequence": 43,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -1127,8 +958,8 @@
         "name": "Salvation",
         "description": "Being found, forgiven, and given life — why He came and what He came to accomplish.",
         "sort_order": 3,
-        "event_count": 5,
-        "facet_count": 5,
+        "event_count": 4,
+        "facet_count": 4,
         "gospels": ["Matthew", "Mark", "Luke", "John", "Psalms"],
         "points": [
           {
@@ -1162,14 +993,6 @@
             "summary": "The hardest question in the gospels, and He is the one asking it — quoting Psalm 22 from the cross.",
             "reference": "Matthew 27:45-50",
             "provenance": 2
-          },
-          {
-            "slug": "woman-why-are-you-weeping",
-            "title": "Woman, why are you weeping?",
-            "text": "Woman, why are you weeping? Whom are you seeking?",
-            "summary": "The risen Christ's first recorded words, asked of someone who thought He was the gardener.",
-            "reference": "John 20:11-18",
-            "provenance": 2
           }
         ],
         "events": [
@@ -1179,7 +1002,7 @@
             "summary": "The only person in the gospels who is invited to follow Him and refuses. Mark notes that Jesus loved him.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 29,
+            "sequence": 27,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Mark", "Luke"],
@@ -1474,65 +1297,6 @@
                 "name": "Prophecy"
               }
             ]
-          },
-          {
-            "slug": "woman-why-are-you-weeping",
-            "title": "Woman, why are you weeping?",
-            "summary": "The risen Christ's first recorded words, asked of someone who thought He was the gardener.",
-            "period_slug": "resurrection",
-            "period_name": "Resurrection & Ascension",
-            "sequence": 2,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["John"],
-            "passages": [
-              {
-                "book_id": 43,
-                "book_name": "John",
-                "chapter": 20,
-                "verse_start": 11,
-                "verse_end": 18,
-                "is_primary": true,
-                "display": "John 20:11-18"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "QUESTION": 1
-              }
-            },
-            "matched_facets": [
-              {
-                "slug": "woman-why-are-you-weeping",
-                "mode": "WORD",
-                "type": "QUESTION",
-                "type_slug": "questions",
-                "type_label": "Question",
-                "speaker": "JESUS",
-                "actor": null,
-                "title": "Woman, why are you weeping?",
-                "text": "Woman, why are you weeping? Whom are you seeking?",
-                "summary": "The risen Christ's first recorded words, asked of someone who thought He was the gardener.",
-                "provenance": 2,
-                "reference": "John 20:11-18",
-                "book_id": 43,
-                "chapter": 20,
-                "verse_start": 11,
-                "verse_end": 18
-              }
-            ],
-            "themes": [
-              {
-                "slug": "salvation",
-                "name": "Salvation"
-              },
-              {
-                "slug": "love",
-                "name": "Love"
-              }
-            ]
           }
         ],
         "brief": null,
@@ -1675,7 +1439,7 @@
             "summary": "The question is not whether the speck is there. It is what is in your own eye while you look.",
             "period_slug": "galilean-ministry",
             "period_name": "The Galilean Ministry",
-            "sequence": 42,
+            "sequence": 39,
             "chronology_confidence": "probable",
             "parallel_confidence": "probable",
             "gospels": ["Matthew", "Luke"],
@@ -1744,7 +1508,7 @@
             "summary": "Asked openly in the temple courts, to a crowd that denied they were doing any such thing.",
             "period_slug": "journey-to-jerusalem",
             "period_name": "The Road to Jerusalem",
-            "sequence": 40,
+            "sequence": 37,
             "chronology_confidence": "probable",
             "parallel_confidence": "high",
             "gospels": ["John"],
@@ -1794,151 +1558,6 @@
               {
                 "slug": "warnings",
                 "name": "Warnings"
-              }
-            ]
-          }
-        ],
-        "brief": null,
-        "brief_provenance": null
-      },
-      {
-        "slug": "love",
-        "name": "Love",
-        "description": "Love for God, neighbour, stranger and enemy — the command He called greatest and the mark He gave His followers.",
-        "sort_order": 7,
-        "event_count": 2,
-        "facet_count": 2,
-        "gospels": ["Luke", "John"],
-        "points": [
-          {
-            "slug": "which-proved-to-be-a-neighbour",
-            "title": "Which of these three proved to be a neighbour?",
-            "text": "Which of these three, do you think, proved to be a neighbor to the man who fell among the robbers?",
-            "summary": "The lawyer asked who his neighbour was. Jesus makes him answer who acted like one.",
-            "reference": "Luke 10:25-37",
-            "provenance": 2
-          },
-          {
-            "slug": "do-you-love-me",
-            "title": "Do you love me?",
-            "text": "Simon, son of John, do you love me?",
-            "summary": "Asked three times on a beach, once for each denial, and answered with a commission each time.",
-            "reference": "John 21:15-19",
-            "provenance": 2
-          }
-        ],
-        "events": [
-          {
-            "slug": "which-proved-to-be-a-neighbour",
-            "title": "Which of these three proved to be a neighbour?",
-            "summary": "The lawyer asked who his neighbour was. Jesus makes him answer who acted like one.",
-            "period_slug": "journey-to-jerusalem",
-            "period_name": "The Road to Jerusalem",
-            "sequence": 4,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["Luke"],
-            "passages": [
-              {
-                "book_id": 42,
-                "book_name": "Luke",
-                "chapter": 10,
-                "verse_start": 25,
-                "verse_end": 37,
-                "is_primary": true,
-                "display": "Luke 10:25-37"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "QUESTION": 1
-              }
-            },
-            "matched_facets": [
-              {
-                "slug": "which-proved-to-be-a-neighbour",
-                "mode": "WORD",
-                "type": "QUESTION",
-                "type_slug": "questions",
-                "type_label": "Question",
-                "speaker": "JESUS",
-                "actor": null,
-                "title": "Which of these three proved to be a neighbour?",
-                "text": "Which of these three, do you think, proved to be a neighbor to the man who fell among the robbers?",
-                "summary": "The lawyer asked who his neighbour was. Jesus makes him answer who acted like one.",
-                "provenance": 2,
-                "reference": "Luke 10:25-37",
-                "book_id": 42,
-                "chapter": 10,
-                "verse_start": 25,
-                "verse_end": 37
-              }
-            ],
-            "themes": [
-              {
-                "slug": "love",
-                "name": "Love"
-              }
-            ]
-          },
-          {
-            "slug": "do-you-love-me",
-            "title": "Do you love me?",
-            "summary": "Asked three times on a beach, once for each denial, and answered with a commission each time.",
-            "period_slug": "resurrection",
-            "period_name": "Resurrection & Ascension",
-            "sequence": 8,
-            "chronology_confidence": "probable",
-            "parallel_confidence": "high",
-            "gospels": ["John"],
-            "passages": [
-              {
-                "book_id": 43,
-                "book_name": "John",
-                "chapter": 21,
-                "verse_start": 15,
-                "verse_end": 19,
-                "is_primary": true,
-                "display": "John 21:15-19"
-              }
-            ],
-            "facet_counts": {
-              "words": 1,
-              "actions": 0,
-              "by_type": {
-                "QUESTION": 1
-              }
-            },
-            "matched_facets": [
-              {
-                "slug": "do-you-love-me",
-                "mode": "WORD",
-                "type": "QUESTION",
-                "type_slug": "questions",
-                "type_label": "Question",
-                "speaker": "JESUS",
-                "actor": null,
-                "title": "Do you love me?",
-                "text": "Simon, son of John, do you love me?",
-                "summary": "Asked three times on a beach, once for each denial, and answered with a commission each time.",
-                "provenance": 2,
-                "reference": "John 21:15-19",
-                "book_id": 43,
-                "chapter": 21,
-                "verse_start": 15,
-                "verse_end": 19
-              }
-            ],
-            "themes": [
-              {
-                "slug": "love",
-                "name": "Love"
-              },
-              {
-                "slug": "discipleship",
-                "name": "Discipleship"
               }
             ]
           }
@@ -2125,7 +1744,7 @@
         "brief_provenance": null
       }
     ],
-    "total_events": 27,
+    "total_events": 21,
     "truncated": false
   }
 }

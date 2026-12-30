@@ -58,67 +58,12 @@
         ]
       },
       {
-        "slug": "do-you-want-to-be-healed",
-        "title": "Do you want to be healed?",
-        "summary": "Asked of a man who had been lying by the pool for thirty-eight years.",
-        "period_slug": "galilean-ministry",
-        "period_name": "The Galilean Ministry",
-        "sequence": 18,
-        "chronology_confidence": "probable",
-        "parallel_confidence": "high",
-        "gospels": ["John"],
-        "passages": [
-          {
-            "book_id": 43,
-            "book_name": "John",
-            "chapter": 5,
-            "verse_start": 1,
-            "verse_end": 9,
-            "is_primary": true,
-            "display": "John 5:1-9"
-          }
-        ],
-        "facet_counts": {
-          "words": 1,
-          "actions": 0,
-          "by_type": {
-            "QUESTION": 1
-          }
-        },
-        "matched_facets": [
-          {
-            "slug": "do-you-want-to-be-healed",
-            "mode": "WORD",
-            "type": "QUESTION",
-            "type_slug": "questions",
-            "type_label": "Question",
-            "speaker": "JESUS",
-            "actor": null,
-            "title": "Do you want to be healed?",
-            "text": "Do you want to be healed?",
-            "summary": "Asked of a man who had been lying by the pool for thirty-eight years.",
-            "provenance": 2,
-            "reference": "John 5:1-9",
-            "book_id": 43,
-            "chapter": 5,
-            "verse_start": 1,
-            "verse_end": 9
-          }
-        ],
-        "themes": [
-          {
-            "slug": "faith",
-            "name": "Faith"
-          }
-        ]
-      },
-      {
         "slug": "event-do-not-be-anxious",
         "title": "Which of you by being anxious can add an hour to his life?",
         "summary": "Part of a sustained argument that worry is not only painful but useless.",
         "period_slug": "galilean-ministry",
         "period_name": "The Galilean Ministry",
-        "sequence": 39,
+        "sequence": 36,
         "chronology_confidence": "probable",
         "parallel_confidence": "probable",
         "gospels": ["Matthew", "Luke"],
@@ -191,7 +136,7 @@
         "summary": "The question is not whether the speck is there. It is what is in your own eye while you look.",
         "period_slug": "galilean-ministry",
         "period_name": "The Galilean Ministry",
-        "sequence": 42,
+        "sequence": 39,
         "chronology_confidence": "probable",
         "parallel_confidence": "probable",
         "gospels": ["Matthew", "Luke"],
@@ -260,7 +205,7 @@
         "summary": "Told His family is outside asking for Him, He redraws the family line around obedience.",
         "period_slug": "galilean-ministry",
         "period_name": "The Galilean Ministry",
-        "sequence": 59,
+        "sequence": 55,
         "chronology_confidence": "probable",
         "parallel_confidence": "high",
         "gospels": ["Matthew", "Mark", "Luke"],
@@ -330,9 +275,83 @@
             "name": "Discipleship"
           }
         ]
+      },
+      {
+        "slug": "event-storm-stilled",
+        "title": "Calming the storm",
+        "summary": "Asleep in the stern through a squall. He rebukes the wind, then asks them why they were afraid.",
+        "period_slug": "galilean-ministry",
+        "period_name": "The Galilean Ministry",
+        "sequence": 65,
+        "chronology_confidence": "probable",
+        "parallel_confidence": "probable",
+        "gospels": ["Matthew", "Mark", "Luke"],
+        "passages": [
+          {
+            "book_id": 40,
+            "book_name": "Matthew",
+            "chapter": 8,
+            "verse_start": 23,
+            "verse_end": 27,
+            "is_primary": true,
+            "display": "Matthew 8:23-27"
+          },
+          {
+            "book_id": 41,
+            "book_name": "Mark",
+            "chapter": 4,
+            "verse_start": 35,
+            "verse_end": 41,
+            "is_primary": false,
+            "display": "Mark 4:35-41"
+          },
+          {
+            "book_id": 42,
+            "book_name": "Luke",
+            "chapter": 8,
+            "verse_start": 22,
+            "verse_end": 25,
+            "is_primary": false,
+            "display": "Luke 8:22-25"
+          }
+        ],
+        "facet_counts": {
+          "words": 1,
+          "actions": 1,
+          "by_type": {
+            "MIRACLE": 1,
+            "QUESTION": 1
+          }
+        },
+        "matched_facets": [
+          {
+            "slug": "why-are-you-afraid",
+            "mode": "WORD",
+            "type": "QUESTION",
+            "type_slug": "questions",
+            "type_label": "Question",
+            "speaker": "JESUS",
+            "actor": null,
+            "title": "Why are you afraid, O you of little faith?",
+            "text": "Why are you afraid, O you of little faith?",
+            "summary": "Asked in a boat, after the wind had already stopped.",
+            "provenance": 2,
+            "reference": "Matthew 8:26",
+            "book_id": 40,
+            "chapter": 8,
+            "verse_start": 26,
+            "verse_end": 26
+          }
+        ],
+        "themes": [
+          {
+            "slug": "faith",
+            "name": "Faith"
+          }
+        ]
       }
     ],
-    "total": 27,
+    "total": 21,
     "limit": 5,
     "offset": 0
   }
