@@ -168,3 +168,36 @@ describe("an invitation opened without an account", () => {
     expect(await from("203.0.113.8")).toBe(404);
   });
 });
+
+describe("an invitation between two languages", () => {
+  it("names the plan in each reader's language", async () => {
+    const ana = await friend("Ana");
+    const { group, run } = await sharedPlan(ana, { start_date: today() });
+    expect(run.title).toBe("Hope");
+
+    const seen = await signedOut(
+      "GET",
+      `/plan-groups/invitations/${group.invite_code}?lang=es`,
+    );
+    expect(seen.body.plan.title).toBe("Esperanza");
+
+    const eva = await friend("Eva");
+    const joined = await eva.call(
+      "POST",
+      `/plan-groups/invitations/${group.invite_code}/join?lang=es`,
+      { today: today() },
+    );
+    expect(joined.body.run.title).toBe("Esperanza");
+    expect((await open(group.invite_code)).body.plan.title).toBe("Hope");
+  });
+
+  it("starts a shared plan under its Spanish name", async () => {
+    const eva = await friend("Eva");
+    const { body } = await eva.call("POST", "/plan-groups?lang=es", {
+      slug: PLAN,
+      start_date: today(),
+      today: today(),
+    });
+    expect(body.run.title).toBe("Esperanza");
+  });
+});

@@ -7,6 +7,7 @@ import {
 } from "../../common/errors";
 import { FEATURE_FLAGS } from "../../feature-flags/feature-flags.registry";
 import type { FeatureFlagsService } from "../../feature-flags/feature-flags.service";
+import { normalizeLanguageCode } from "../../lemmas/lemma-language";
 import { takeOut } from "../../plan-groups/leaving";
 import {
   type Group,
@@ -20,7 +21,8 @@ import {
 import { noticeJobs } from "../../plan-groups/notices/notice-jobs";
 import { GroupRefusal } from "../../plan-groups/plan-groups.errors";
 import type { Conn, db } from "../../shared/shared.plugin";
-import { passageLabel } from "../passage-label";
+import { dayTitle, passageLabel } from "../passage-label";
+import { PLAN_LANGUAGES, devotionalLabel } from "../plan-language";
 import {
   addDays,
   catchUpStartDate,
@@ -120,8 +122,6 @@ const completedDays = (
 const percent = (done: number, total: number) =>
   Math.round((done / total) * 100);
 
-const DEVOTIONAL_LABEL = "Devotional";
-
 export const card = (plan: {
   slug: string;
   title: string;
@@ -134,11 +134,11 @@ export const card = (plan: {
   cover_style: plan.cover_style,
 });
 
-function daySegments(day: DayRow, segments: SegmentRow[]) {
+function daySegments(day: DayRow, segments: SegmentRow[], language: string) {
   const passages = segments.map((segment) => ({
     position: segment.position,
     kind: "passage" as const,
-    label: passageLabel(segment),
+    label: passageLabel(segment, language),
     book_id: segment.book_id,
     book_name: segment.book_name,
     chapter_start: segment.chapter_start,
@@ -152,7 +152,7 @@ function daySegments(day: DayRow, segments: SegmentRow[]) {
         {
           position: 0 as const,
           kind: "devotional" as const,
-          label: DEVOTIONAL_LABEL,
+          label: devotionalLabel(language),
         },
         ...passages,
       ];
@@ -169,27 +169,27 @@ export class ReadingPlansService {
   }
 
   async catalog(lang?: string) {
-    const language = await this.repository.catalogLanguage(lang);
-    return {
-      language_code: language,
-      shelves: await this.repository.shelves(language),
-    };
+    return this.repository.shelves(normalizeLanguageCode(lang));
   }
 
   async search(query: string, lang?: string) {
     const words = query.trim().split(/\s+/).filter(Boolean);
     if (words.length === 0) return { plans: [] };
-    const language = await this.repository.catalogLanguage(lang);
-    const plans = await this.repository.search(language, words);
+    const plans = await this.repository.search(
+      normalizeLanguageCode(lang),
+      words,
+    );
     return { plans: plans.map(card) };
   }
 
-  async plan(slug: string) {
-    const plan = await this.repository.planBySlug(slug);
-    if (!plan) throw new NotFoundError("No reading plan has that name");
-    const [days, segments] = await Promise.all([
-      this.repository.days(plan.plan_id),
-      this.repository.segments(plan.plan_id),
+  async plan(slug: string, lang?: string) {
+    const language = normalizeLanguageCode(lang);
+    const found = await this.repository.planBySlug(slug);
+    if (!found) throw new NotFoundError("No reading plan has that name");
+    const [plan, days, segments] = await Promise.all([
+      this.repository.inLanguage(found, language),
+      this.repository.days(found.plan_id, language),
+      this.repository.segments(found.plan_id),
     ]);
     const byDay = Map.groupBy(segments, (segment) => segment.day_number);
     return {
@@ -200,7 +200,7 @@ export class ReadingPlansService {
       publisher_url: plan.publisher_url,
       days: days.map((day) => ({
         day_number: day.day_number,
-        title: day.title,
+        title: dayTitle(day.title, byDay.get(day.day_number) ?? [], language),
         devotional:
           day.devotional_text === null
             ? null
@@ -208,7 +208,7 @@ export class ReadingPlansService {
                 text: day.devotional_text,
                 credit: day.devotional_credit ?? "",
               },
-        segments: daySegments(day, byDay.get(day.day_number) ?? []),
+        segments: daySegments(day, byDay.get(day.day_number) ?? [], language),
       })),
     };
   }
@@ -238,12 +238,31 @@ export class ReadingPlansService {
       );
   }
 
-  private async runDetail(run: RunRow, today: string, conn = this.conn) {
-    const plan = await this.repository.planById(run.plan_id);
+  private async dayTitles(planId: number, language: string) {
+    if (!PLAN_LANGUAGES[language])
+      return this.repository.dayTitles(planId, language);
+    const [days, segments] = await Promise.all([
+      this.repository.dayTitles(planId, language),
+      this.repository.segments(planId),
+    ]);
+    const byDay = Map.groupBy(segments, (segment) => segment.day_number);
+    return days.map((day) => ({
+      ...day,
+      title: dayTitle(day.title, byDay.get(day.day_number) ?? [], language),
+    }));
+  }
+
+  private async runDetail(run: RunRow, today: string, lang?: string) {
+    const conn = this.conn;
+    const language = normalizeLanguageCode(lang);
+    const plan = await this.repository.inLanguage(
+      await this.repository.planById(run.plan_id),
+      language,
+    );
     const [groupId, removedBy, days, required, ticks] = await Promise.all([
       groupOfRun(conn, run.subscription_id),
       removedFrom(conn, run.subscription_id),
-      this.repository.dayTitles(run.plan_id),
+      this.dayTitles(run.plan_id, language),
       this.repository.requiredPositions(run.plan_id, conn),
       this.repository.ticks([run.subscription_id], conn),
     ]);
@@ -315,9 +334,12 @@ export class ReadingPlansService {
     );
   }
 
-  async myPlans(userId: string, today: string) {
+  async myPlans(userId: string, today: string, lang?: string) {
     checkToday(today);
-    const runs = await this.repository.listedRuns(userId);
+    const runs = await this.repository.listedRuns(
+      userId,
+      normalizeLanguageCode(lang),
+    );
     const active = runs.filter((run) => run.status === "active");
     const [groups, ticks, requiredByPlan] = await Promise.all([
       groupsOfRuns(
@@ -381,7 +403,7 @@ export class ReadingPlansService {
     };
   }
 
-  async start(userId: string, slug: string, today: string) {
+  async start(userId: string, slug: string, today: string, lang?: string) {
     checkToday(today);
     const plan = await this.repository.planBySlug(slug);
     if (!plan) throw new NotFoundError("No reading plan has that name");
@@ -417,14 +439,23 @@ export class ReadingPlansService {
     const { subscriptionId, started } = opened;
     const run = await this.ownRun(userId, subscriptionId);
     return {
-      run: await this.runDetail(run, today),
+      run: await this.runDetail(run, today, lang),
       badges_earned: crossed("plan_started", started, started + 1),
     };
   }
 
-  async run(userId: string, subscriptionId: string, today: string) {
+  async run(
+    userId: string,
+    subscriptionId: string,
+    today: string,
+    lang?: string,
+  ) {
     checkToday(today);
-    return this.runDetail(await this.ownRun(userId, subscriptionId), today);
+    return this.runDetail(
+      await this.ownRun(userId, subscriptionId),
+      today,
+      lang,
+    );
   }
 
   async setSegment(
@@ -578,7 +609,12 @@ export class ReadingPlansService {
       : this.changeRun(userId, subscriptionId, change);
   }
 
-  async catchUp(userId: string, subscriptionId: string, today: string) {
+  async catchUp(
+    userId: string,
+    subscriptionId: string,
+    today: string,
+    lang?: string,
+  ) {
     checkToday(today);
     const run = await this.changeRun(
       userId,
@@ -618,7 +654,7 @@ export class ReadingPlansService {
         return { ...run, start_date: startDate };
       },
     );
-    return this.runDetail(run, today);
+    return this.runDetail(run, today, lang);
   }
 
   async stop(

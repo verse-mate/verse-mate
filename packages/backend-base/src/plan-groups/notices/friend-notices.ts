@@ -1,5 +1,7 @@
+import { normalizeLanguageCode } from "../../lemmas/lemma-language";
 import { profileHidden } from "../../moderation/people/public-profile";
 import { NotificationsRepository } from "../../notifications/repository/notifications.repository";
+import { ReadingPlansRepository } from "../../reading-plans/repository/reading-plans.repository";
 import {
   ExpoPushClient,
   type PushClient,
@@ -54,6 +56,12 @@ export class FriendNotices {
     if (!friend) return;
     const at = new Date();
     const asking = await devicesToTell(this.conn, place);
+    const languageOf = (device: { preferred_language: string | null }) =>
+      normalizeLanguageCode(device.preferred_language);
+    const titles = await new ReadingPlansRepository(this.database).titles(
+      friend.plan_id,
+      asking.map(languageOf),
+    );
     const due = await takeTheDay(this.conn, [...peopleOf(asking)], at);
     const devices = asking.filter(({ user_id }) => due.has(user_id));
     if (devices.length === 0) return;
@@ -61,7 +69,7 @@ export class FriendNotices {
     const answers = await this.push.send(
       devices.map((device) => ({
         to: device.token,
-        title: friend.title,
+        title: titles.get(languageOf(device)) ?? friend.title,
         body: noticeText(
           device.preferred_language,
           friend.hidden ? null : friend.firstName,
@@ -102,7 +110,8 @@ const friendIn = (conn: Conn, { group_id, person_id }: Place) =>
     .innerJoin("user", "user.id", "member.user_id")
     .innerJoin("plan_groups", "plan_groups.id", "member.group_id")
     .innerJoin("reading_plans", "reading_plans.plan_id", "plan_groups.plan_id")
-    .select(["user.firstName", "reading_plans.title", "reading_plans.slug"])
+    .select(["user.firstName", "plan_groups.plan_id"])
+    .select(["reading_plans.title", "reading_plans.slug"])
     .select(profileHidden.as("hidden"))
     .where("member.group_id", "=", group_id)
     .where("member.user_id", "=", person_id)

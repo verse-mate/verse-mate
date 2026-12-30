@@ -96,10 +96,13 @@ import type { default as PlanGroupMembersTable } from "./PlanGroupMembers";
 import type { default as PlanGroupNoticesTable } from "./PlanGroupNotices";
 import type { default as PlanGroupsTable } from "./PlanGroups";
 import type { default as PromptsTable } from "./Prompts";
+import type { default as ReadingPlanDayTextsTable } from "./ReadingPlanDayTexts";
 import type { default as ReadingPlanDaysTable } from "./ReadingPlanDays";
 import type { default as ReadingPlanSegmentsTable } from "./ReadingPlanSegments";
 import type { default as ReadingPlanShelfItemsTable } from "./ReadingPlanShelfItems";
+import type { default as ReadingPlanShelfTextsTable } from "./ReadingPlanShelfTexts";
 import type { default as ReadingPlanShelvesTable } from "./ReadingPlanShelves";
+import type { default as ReadingPlanTextsTable } from "./ReadingPlanTexts";
 import type { default as ReadingPlansTable } from "./ReadingPlans";
 import type { default as RefreshTokensTable } from "./RefreshTokens";
 import type { default as StudiesTable } from "./Studies";
@@ -357,6 +360,12 @@ export default interface PublicSchema {
   reading_plan_shelves: ReadingPlanShelvesTable;
 
   reading_plan_shelf_items: ReadingPlanShelfItemsTable;
+
+  reading_plan_texts: ReadingPlanTextsTable;
+
+  reading_plan_day_texts: ReadingPlanDayTextsTable;
+
+  reading_plan_shelf_texts: ReadingPlanShelfTextsTable;
 
   user_reading_plans: UserReadingPlansTable;
 

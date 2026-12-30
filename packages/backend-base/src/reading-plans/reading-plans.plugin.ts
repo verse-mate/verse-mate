@@ -13,9 +13,10 @@ import {
 import { FeatureFlagsService } from "../feature-flags/feature-flags.service";
 import shared from "../shared/shared.plugin";
 import {
-  CatalogQueryDto,
+  LanguageQueryDto,
   ProgressBodyDto,
   RunParamsDto,
+  RunQueryDto,
   SearchQueryDto,
   SlugParamsDto,
   StartBodyDto,
@@ -69,13 +70,13 @@ const plugin = new Elysia()
         ({ query, store: { readingPlansService } }) =>
           readingPlansService.catalog(query.lang),
         {
-          query: CatalogQueryDto,
+          query: LanguageQueryDto,
           response: { 200: CatalogResponseSchema, ...StandardErrorResponses },
           detail: {
             tags: TAGS,
             summary: "Reading plan catalog",
             description:
-              "The active plans in their shelves, in order. Plans in the requested language, or English when there are none.",
+              "The active plans in their shelves, in order, the same for every language. language_code is the requested language when any plan has a name in it.",
           },
         },
       )
@@ -90,16 +91,17 @@ const plugin = new Elysia()
             tags: TAGS,
             summary: "Search reading plans",
             description:
-              "Plans whose title or description contains every word of the query, at most 50.",
+              "Plans whose title or description contains every word of the query, in the requested language or in English, whatever the accents and capitals. At most 50.",
           },
         },
       )
       .get(
         "/plans/:slug",
-        ({ params, store: { readingPlansService } }) =>
-          readingPlansService.plan(params.slug),
+        ({ params, query, store: { readingPlansService } }) =>
+          readingPlansService.plan(params.slug, query.lang),
         {
           params: SlugParamsDto,
+          query: LanguageQueryDto,
           response: {
             200: PlanDetailResponseSchema,
             ...NotFoundResponse,
@@ -109,7 +111,7 @@ const plugin = new Elysia()
             tags: TAGS,
             summary: "A reading plan",
             description:
-              "The plan with every day and segment. A day with a devotional lists it as segment 0.",
+              "The plan with every day and segment. A day with a devotional lists it as segment 0. language_code is the language of its name.",
           },
         },
       ),
@@ -122,9 +124,13 @@ const plugin = new Elysia()
           .get(
             "",
             ({ currentUserId, query, store: { readingPlansService } }) =>
-              readingPlansService.myPlans(signedIn(currentUserId), query.today),
+              readingPlansService.myPlans(
+                signedIn(currentUserId),
+                query.today,
+                query.lang,
+              ),
             {
-              query: TodayQueryDto,
+              query: RunQueryDto,
               response: {
                 200: MyPlansResponseSchema,
                 ...GuardedUnauthorizedResponse,
@@ -139,14 +145,16 @@ const plugin = new Elysia()
           )
           .post(
             "",
-            ({ currentUserId, body, store: { readingPlansService } }) =>
+            ({ currentUserId, body, query, store: { readingPlansService } }) =>
               readingPlansService.start(
                 signedIn(currentUserId),
                 body.slug,
                 body.today,
+                query.lang,
               ),
             {
               body: StartBodyDto,
+              query: LanguageQueryDto,
               response: {
                 200: StartResponseSchema,
                 ...ConflictResponse,
@@ -208,10 +216,11 @@ const plugin = new Elysia()
                 signedIn(currentUserId),
                 params.subscriptionId,
                 query.today,
+                query.lang,
               ),
             {
               params: RunParamsDto,
-              query: TodayQueryDto,
+              query: RunQueryDto,
               response: { 200: RunDetailResponseSchema, ...RunErrors },
               detail: {
                 tags: TAGS,
@@ -246,14 +255,22 @@ const plugin = new Elysia()
           )
           .post(
             "/:subscriptionId/catch-up",
-            ({ currentUserId, params, body, store: { readingPlansService } }) =>
+            ({
+              currentUserId,
+              params,
+              query,
+              body,
+              store: { readingPlansService },
+            }) =>
               readingPlansService.catchUp(
                 signedIn(currentUserId),
                 params.subscriptionId,
                 body.today,
+                query.lang,
               ),
             {
               params: RunParamsDto,
+              query: LanguageQueryDto,
               body: TodayBodyDto,
               response: {
                 200: RunDetailResponseSchema,

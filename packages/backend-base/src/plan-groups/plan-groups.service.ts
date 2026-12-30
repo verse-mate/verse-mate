@@ -1,6 +1,7 @@
 import { NotFoundError } from "../common/errors";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import type { FeatureFlagsService } from "../feature-flags/feature-flags.service";
+import { normalizeLanguageCode } from "../lemmas/lemma-language";
 import {
   profileHidden,
   profileSeenBy,
@@ -85,6 +86,7 @@ export class PlanGroupsService {
       start_date,
       today,
     }: { slug: string; start_date: string; today: string },
+    lang?: string,
   ) {
     checkToday(today);
     await this.checkMayShare(userId);
@@ -110,7 +112,7 @@ export class PlanGroupsService {
     });
     return {
       group: await this.group(userId, opened.groupId, today),
-      run: await this.plans.run(userId, opened.subscriptionId, today),
+      run: await this.plans.run(userId, opened.subscriptionId, today, lang),
       badges_earned: opened.badges,
     };
   }
@@ -251,7 +253,7 @@ export class PlanGroupsService {
     return { group, plan };
   }
 
-  async invitation(code: string) {
+  async invitation(code: string, lang?: string) {
     const { group, plan } = await this.opened(
       this.conn,
       isInviteCode(code) ? await findGroupByCode(this.conn, code) : undefined,
@@ -260,7 +262,7 @@ export class PlanGroupsService {
     const host = people.find((person) => person.host);
     return {
       host_first_name: host?.first_name ?? null,
-      plan: card(plan),
+      plan: card(await this.runs.inLanguage(plan, normalizeLanguageCode(lang))),
       start_date: group.start_date,
       people: people.length,
       state:
@@ -272,7 +274,10 @@ export class PlanGroupsService {
     userId: string,
     code: string,
     today: string,
-    { onlyIfMember = false }: { onlyIfMember?: boolean } = {},
+    {
+      onlyIfMember = false,
+      lang,
+    }: { onlyIfMember?: boolean; lang?: string } = {},
   ) {
     checkToday(today);
     const entered = await this.conn.transaction().execute(async (trx) => {
@@ -331,7 +336,7 @@ export class PlanGroupsService {
       });
     return {
       group: await this.group(userId, entered.groupId, today),
-      run: await this.plans.run(userId, entered.subscriptionId, today),
+      run: await this.plans.run(userId, entered.subscriptionId, today, lang),
       badges_earned: entered.badges,
       joined: entered.joined,
       new_account: await this.isNewAccount(userId),

@@ -32,12 +32,6 @@ describe("the reading plan catalog", () => {
     expect(plans.every((plan) => listed.has(plan.slug))).toBe(true);
   });
 
-  it("serves the English plans to a reader whose app is in Spanish", async () => {
-    const english = await get("/reading-plans/catalog?lang=en");
-    const spanish = await get("/reading-plans/catalog?lang=es");
-    expect(spanish.body).toEqual(english.body);
-  });
-
   it("finds The Gospels in 30 Days when searching for gospels", async () => {
     const { status, body } = await get("/reading-plans/search?q=gospels");
     expect(status).toBe(200);

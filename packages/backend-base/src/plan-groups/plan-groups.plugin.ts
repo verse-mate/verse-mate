@@ -13,6 +13,7 @@ import { FeatureFlagsService } from "../feature-flags/feature-flags.service";
 import { createIpRateLimit } from "../middleware/rate-limit";
 import { setCommentAudience } from "../moderation/comments/comment-audience";
 import { CommentsService } from "../moderation/comments/comments.service";
+import { LanguageQueryDto } from "../reading-plans/dto/reading-plans.dto";
 import { ReadingPlansService } from "../reading-plans/services/reading-plans.service";
 import shared from "../shared/shared.plugin";
 import { GroupAudience } from "./group-audience";
@@ -77,10 +78,11 @@ const plugin = new Elysia()
   })
   .get(
     "/plan-groups/invitations/:code",
-    ({ params, store: { planGroupsService } }) =>
-      planGroupsService.invitation(params.code),
+    ({ params, query, store: { planGroupsService } }) =>
+      planGroupsService.invitation(params.code, query.lang),
     {
       params: InvitationParams,
+      query: LanguageQueryDto,
       beforeHandle: [invitationLimit],
       response: {
         200: InvitationResponse,
@@ -100,10 +102,15 @@ const plugin = new Elysia()
       app
         .post(
           "",
-          ({ body, currentUserId, store: { planGroupsService } }) =>
-            planGroupsService.start(requireCurrentUser(currentUserId), body),
+          ({ body, currentUserId, query, store: { planGroupsService } }) =>
+            planGroupsService.start(
+              requireCurrentUser(currentUserId),
+              body,
+              query.lang,
+            ),
           {
             body: StartWithFriendsBody,
+            query: LanguageQueryDto,
             response: { 200: StartWithFriendsResponse, ...Refusals },
             detail: {
               tags: TAGS,
@@ -135,15 +142,22 @@ const plugin = new Elysia()
         )
         .post(
           "/invitations/:code/join",
-          ({ body, currentUserId, params, store: { planGroupsService } }) =>
+          ({
+            body,
+            currentUserId,
+            params,
+            query,
+            store: { planGroupsService },
+          }) =>
             planGroupsService.join(
               requireCurrentUser(currentUserId),
               params.code,
               body.today,
-              { onlyIfMember: body.only_if_member },
+              { onlyIfMember: body.only_if_member, lang: query.lang },
             ),
           {
             params: InvitationParams,
+            query: LanguageQueryDto,
             body: JoinBody,
             response: {
               200: JoinResponse,
