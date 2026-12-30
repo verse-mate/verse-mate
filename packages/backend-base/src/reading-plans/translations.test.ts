@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
@@ -9,11 +9,14 @@ import {
 import {
   type TranslatedNames,
   loadTranslatedNames,
+  publishNames,
 } from "database/data/reading-plans/translations/load";
-import {
-  down,
-  up,
-} from "database/migrations/20261230180100-spanish-plan-names";
+import * as tables from "database/migrations/20261230180000-reading-plan-texts-by-language";
+import * as names from "database/migrations/20261230180100-spanish-plan-names";
+import { sql } from "kysely";
+import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
+import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
+import { forgetPeople, signedIn } from "../moderation/moderation.test-helpers";
 import shared from "../shared/shared.plugin";
 import { passagesTitle } from "./passage-label";
 import { PLAN_LANGUAGES } from "./plan-language";
@@ -22,7 +25,27 @@ import { namesProblems } from "./translation-check";
 const TRANSLATIONS_HASH_AT_MIGRATION =
   "70d38d2c1114b623f51d2d46ee2b9bf875a98a9d32ed9709f1c68f360ed70e28";
 
+const PLANS_OF_THE_FIRST_RELEASE = [
+  "acts-in-28-days",
+  "advent",
+  "anxiety-and-peace",
+  "bible-in-90-days",
+  "bible-in-a-year",
+  "forgiveness",
+  "gospels-in-30-days",
+  "holy-week",
+  "hope",
+  "john-in-21-days",
+  "mcheyne",
+  "new-testament-in-90-days",
+  "proverbs-in-31-days",
+  "psalms-in-30-days",
+  "romans-in-16-days",
+];
+
 const conn = shared.store.db.getOrCreateConnection();
+type Conn = typeof conn;
+type Trx = Parameters<typeof names.up>[0];
 const seed = loadReadingPlanSeed();
 const directory = path.dirname(
   Bun.resolveSync(
@@ -68,20 +91,11 @@ describe("the translated names", () => {
     async (language) => {
       const names = loadTranslatedNames(language);
       expect(await problemsOf(names)).toEqual([]);
-      expect(Object.keys(names.plans).sort()).toEqual(
-        seed.plans.map((plan) => plan.slug).sort(),
+      expect(Object.keys(names.plans)).toEqual(
+        expect.arrayContaining(PLANS_OF_THE_FIRST_RELEASE),
       );
     },
   );
-
-  it("cover the 52 written day titles", async () => {
-    const written = await writtenTitles();
-    const { plans } = loadTranslatedNames("es");
-    expect(seed.plans.flatMap((plan) => [...written(plan)])).toHaveLength(52);
-    expect(
-      Object.values(plans).flatMap((plan) => Object.keys(plan.days)),
-    ).toHaveLength(52);
-  });
 
   it("match the files the latest migration applied", () => {
     const hash = createHash("sha256");
@@ -107,6 +121,14 @@ describe("the check of translated names", () => {
     edit(names);
     return problemsOf(names);
   };
+
+  it("accepts a plan that is in English only", async () => {
+    expect(
+      await change(({ plans }) => {
+        Reflect.deleteProperty(plans, "hope");
+      }),
+    ).toEqual([]);
+  });
 
   it.each<[string, (names: TranslatedNames) => void, string]>([
     [
@@ -159,6 +181,13 @@ describe("the check of translated names", () => {
       "hope: the English changed since: correct it, or confirm it still says the same",
     ],
     [
+      "a shelf that does not exist",
+      ({ shelves }) => {
+        shelves.titles.nope = "Nada";
+      },
+      "shelves: no shelf is called nope",
+    ],
+    [
       "a plan that does not exist",
       ({ plans }) => {
         plans.nope = plans.hope;
@@ -170,32 +199,122 @@ describe("the check of translated names", () => {
   });
 });
 
-describe("the migration that writes the Spanish names", () => {
-  it("takes them back and writes them again, and touches no reader's plan", async () => {
+describe("the migrations of the texts by language", () => {
+  const inSpanish = async (on: Conn) =>
+    Promise.all(
+      (
+        [
+          "reading_plan_texts",
+          "reading_plan_day_texts",
+          "reading_plan_shelf_texts",
+        ] as const
+      ).map((table) =>
+        on
+          .selectFrom(table)
+          .selectAll()
+          .where("language_code", "=", "es")
+          .orderBy(sql`1, 2`)
+          .execute(),
+      ),
+    );
+  const progressOf = async (on: Conn, userId: string) => ({
+    runs: await on
+      .selectFrom("user_reading_plans")
+      .selectAll()
+      .where("user_id", "=", userId)
+      .execute(),
+    ticks: await on
+      .selectFrom("user_reading_plan_progress as tick")
+      .innerJoin("user_reading_plans as run", (join) =>
+        join.onRef("run.subscription_id", "=", "tick.subscription_id"),
+      )
+      .selectAll("tick")
+      .where("run.user_id", "=", userId)
+      .orderBy("tick.position")
+      .execute(),
+    days: await on
+      .selectFrom("user_reading_days")
+      .selectAll()
+      .where("user_id", "=", userId)
+      .execute(),
+  });
+  const undone = async (work: (trx: Trx) => Promise<void>) => {
     const undo = new Error("undo");
-    const spanish = async (on: typeof conn) =>
-      Number(
-        (
-          await on
-            .selectFrom("reading_plan_texts")
-            .select((eb) => eb.fn.countAll().as("n"))
-            .where("language_code", "=", "es")
-            .executeTakeFirstOrThrow()
-        ).n,
-      );
     await conn
       .transaction()
       .execute(async (trx) => {
-        await down(trx);
-        expect(await spanish(trx as unknown as typeof conn)).toBe(0);
-        await up(trx);
-        await up(trx);
-        expect(await spanish(trx as unknown as typeof conn)).toBe(15);
+        await work(trx);
         throw undo;
       })
       .catch((error) => {
         if (error !== undo) throw error;
       });
-    expect(await spanish(conn)).toBe(15);
+  };
+
+  afterEach(forgetPeople);
+
+  it("go back and forward with a reader's ticks, days and dates as they were", async () => {
+    const reader = await signedIn({ firstName: "Eva", lastName: "Lima" });
+    await pinFlag(conn, FEATURE_FLAGS.READING_PLANS, reader.id);
+    const today = new Date().toISOString().slice(0, 10);
+    const started = await reader.call("POST", "/reading-plans/me?lang=es", {
+      slug: "hope",
+      today,
+    });
+    for (const position of [0, 1])
+      await reader.call(
+        "PUT",
+        `/reading-plans/me/${started.body.run.subscription_id}/progress`,
+        { day_number: 1, position, completed: true, today },
+      );
+    const texts = await inSpanish(conn);
+    const progress = await progressOf(conn, reader.id);
+    expect(progress.ticks).toHaveLength(2);
+    expect(progress.days).toHaveLength(1);
+    await undone(async (trx) => {
+      await names.down(trx);
+      expect((await inSpanish(trx)).flat()).toEqual([]);
+      await tables.down(trx);
+      expect(await progressOf(trx, reader.id)).toEqual(progress);
+      await tables.up(trx);
+      await names.up(trx);
+      expect(await inSpanish(trx)).toEqual(texts);
+      expect(await progressOf(trx, reader.id)).toEqual(progress);
+    });
+  });
+
+  it("correct a name without touching the day's devotional, and drop a title no longer written", async () => {
+    await undone(async (trx) => {
+      const day = () =>
+        trx
+          .selectFrom("reading_plan_day_texts as day")
+          .innerJoin("reading_plans as plan", "plan.plan_id", "day.plan_id")
+          .select(["day.title", "day.devotional_text"])
+          .where("plan.slug", "=", "hope")
+          .where("day.language_code", "=", "es")
+          .where("day.day_number", "in", [1, 2])
+          .orderBy("day.day_number")
+          .execute();
+      await trx
+        .updateTable("reading_plan_day_texts")
+        .set({ devotional_text: "# Prueba" })
+        .where("language_code", "=", "es")
+        .execute();
+      const corrected = structuredClone(loadTranslatedNames("es"));
+      corrected.plans.hope.title = "Esperanza viva";
+      corrected.plans.hope.days = { "2": "Otro título" };
+      await publishNames(trx, "es", corrected);
+      expect(await day()).toEqual([
+        { title: null, devotional_text: "# Prueba" },
+        { title: "Otro título", devotional_text: "# Prueba" },
+      ]);
+      expect(
+        await trx
+          .selectFrom("reading_plan_texts")
+          .select("title")
+          .where("title", "=", "Esperanza viva")
+          .execute(),
+      ).toHaveLength(1);
+    });
   });
 });

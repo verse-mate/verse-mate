@@ -2,8 +2,7 @@ import { t } from "elysia";
 
 const Language = t.Optional(
   t.String({
-    minLength: 2,
-    maxLength: 10,
+    maxLength: 35,
     description:
       "The language the app's own words are in, such as es or es-MX. A text that does not exist in it comes in English, and so does everything when it is left out.",
   }),

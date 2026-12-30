@@ -56,16 +56,16 @@ export class FriendNotices {
     if (!friend) return;
     const at = new Date();
     const asking = await devicesToTell(this.conn, place);
-    const due = await takeTheDay(this.conn, [...peopleOf(asking)], at);
-    const devices = asking.filter(({ user_id }) => due.has(user_id));
-    if (devices.length === 0) return;
-
     const languageOf = (device: { preferred_language: string | null }) =>
       normalizeLanguageCode(device.preferred_language);
     const titles = await new ReadingPlansRepository(this.database).titles(
       friend.plan_id,
-      devices.map(languageOf),
+      asking.map(languageOf),
     );
+    const due = await takeTheDay(this.conn, [...peopleOf(asking)], at);
+    const devices = asking.filter(({ user_id }) => due.has(user_id));
+    if (devices.length === 0) return;
+
     const answers = await this.push.send(
       devices.map((device) => ({
         to: device.token,

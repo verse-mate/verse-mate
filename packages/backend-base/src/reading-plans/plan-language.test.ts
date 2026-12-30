@@ -63,4 +63,17 @@ describe("titles and labels made from a day's passages", () => {
     for (const { books } of Object.values(PLAN_LANGUAGES))
       expect(new Set(books).size).toBe(66);
   });
+
+  it("have the short prophets and letters in the order of the books", () => {
+    const { books } = PLAN_LANGUAGES.es;
+    expect([31, 35, 36, 37, 45, 59, 66].map((id) => books[id - 1])).toEqual([
+      "Abdías",
+      "Habacuc",
+      "Sofonías",
+      "Hageo",
+      "Romanos",
+      "Santiago",
+      "Apocalipsis",
+    ]);
+  });
 });

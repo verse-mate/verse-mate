@@ -40,6 +40,9 @@ export function namesProblems(
     ...shelves
       .filter(({ slug }) => !names.shelves.titles[slug]?.trim())
       .map(({ slug }) => `${slug} has no title`),
+    ...Object.keys(names.shelves.titles)
+      .filter((slug) => !shelves.some((shelf) => shelf.slug === slug))
+      .map((slug) => `no shelf is called ${slug}`),
     ...reviewProblems(names.shelves, englishShelves(shelves)),
   ]);
 

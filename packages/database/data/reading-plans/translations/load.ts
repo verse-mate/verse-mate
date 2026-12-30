@@ -59,6 +59,12 @@ export async function publishNames(
           .doUpdateSet({ title, description }),
       )
       .execute();
+    await db
+      .updateTable("reading_plan_day_texts")
+      .set({ title: null })
+      .where("plan_id", "=", plan_id)
+      .where("language_code", "=", language)
+      .execute();
     for (const [day, dayTitle] of Object.entries(days))
       await db
         .insertInto("reading_plan_day_texts")

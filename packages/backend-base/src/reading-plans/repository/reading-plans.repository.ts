@@ -41,8 +41,6 @@ export type RunRow = {
 const ENGLISH = "en";
 const SEARCH_LIMIT = 50;
 
-const escapeLike = (word: string) => word.replace(/[\\%_]/g, (c) => `\\${c}`);
-
 type Connection = ReturnType<db["getOrCreateConnection"]>;
 
 const runColumns = [
@@ -176,14 +174,10 @@ export class ReadingPlansRepository {
         eb.fn.coalesce("text.title", "reading_plans.title").as("title"),
       )
       .where("reading_plans.is_active", "=", true);
-    for (const word of words) {
-      const pattern = `%${escapeLike(word)}%`;
+    for (const word of words)
       query = query.where(
-        sql<string>`unaccent(concat_ws(E'\\n', reading_plans.title, reading_plans.description, text.title, text.description))`,
-        "ilike",
-        sql<string>`unaccent(${pattern})`,
+        sql<boolean>`strpos(lower(unaccent(concat_ws(E'\\n', reading_plans.title, reading_plans.description, text.title, text.description))), lower(unaccent(${word}))) > 0`,
       );
-    }
     return query.orderBy("title").limit(SEARCH_LIMIT).execute();
   }
 
@@ -223,8 +217,11 @@ export class ReadingPlansRepository {
     return this.dayRows(planId, language)
       .select("day.devotional_credit")
       .select((eb) =>
-        eb.fn
-          .coalesce("text.devotional_text", "day.devotional_text")
+        eb
+          .case()
+          .when("day.devotional_text", "is not", null)
+          .then(eb.fn.coalesce("text.devotional_text", "day.devotional_text"))
+          .end()
           .as("devotional_text"),
       )
       .execute();
