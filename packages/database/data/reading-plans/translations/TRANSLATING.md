@@ -34,9 +34,11 @@ as if someone had written it in that language.
 - **The references.** Every passage the English cites is cited, and no other, with the
   same chapter and verse numbers, even where a Bible in your language numbers a verse
   differently. Use the book names the app shows in your language (`PLAN_LANGUAGES`). In parentheses:
-  `(Book C:V)` or `(Book C:V-V)`, joined by `; `, naming the book every time. A passage
+  `(Book C:V)` or `(Book C:V-V)`, joined by `; `, naming the book every time and with
+  no dot after a book's number (`1 Samuel`). A passage
   the English names in its sentence is named in yours: "Romans 5" is `Romanos 5`, with the
-  name and number together. You may move a reference between the sentence and parentheses.
+  name and number together. You may move a reference between the sentence and parentheses, never to another
+  paragraph.
 - **The ground:** the content rules and the theology of `WRITING.md`. Where Christians differ,
   your words leave open what the English leaves open.
 - **The credit** is `VerseMate`. Nothing in a text says that it was translated or how.
@@ -123,7 +125,8 @@ word differently is not a flag.
 
 A plan's devotionals go out whole, in a migration that writes them (`publishDevotionals`). A
 correction is a new migration that writes them again. Taking them back
-(`takeBackDevotionals`) returns readers to English and touches nobody's progress.
+(`takeBackDevotionals`) returns readers to English and touches nobody's
+progress. The plan's file stays in the repo: the migration that published it reads it.
 
 ## Another language
 

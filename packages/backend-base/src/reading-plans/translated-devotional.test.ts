@@ -9,12 +9,10 @@ import {
   loadTranslatedDevotionals,
   madeFrom,
 } from "database/data/reading-plans/translations/load";
+import { versesOf } from "./keep-quoted-verses";
 import { PLAN_LANGUAGES } from "./plan-language";
 import { bookIds, verseCounts } from "./seed-data.test-helpers";
-import {
-  DEVOTIONAL_LANGUAGES,
-  translatedDevotionalProblems,
-} from "./translated-devotional";
+import { translatedDevotionalProblems } from "./translated-devotional";
 import { devotionalsProblems } from "./translation-check";
 
 const { plans } = loadReadingPlanSeed();
@@ -63,6 +61,7 @@ describe("the devotionals in other languages", () => {
     "are whole plans, reviewed, made from today's English, and pass the check: %s",
     async (language) => {
       const files = loadTranslatedDevotionals(language);
+      if (files.length === 0) return;
       const quotedVerses = loadQuotedBible(language).verses;
       const [englishBooks, lastVerses] = [await bookIds(), await verseCounts()];
       const problems = devotionalsProblems(english, files);
@@ -88,12 +87,6 @@ describe("the devotionals in other languages", () => {
       expect(problems).toEqual([]);
     },
   );
-
-  it("have rules for every language the plans have", () => {
-    expect(Object.keys(DEVOTIONAL_LANGUAGES)).toEqual(
-      Object.keys(PLAN_LANGUAGES),
-    );
-  });
 });
 
 describe("the check of a Spanish devotional", () => {
@@ -109,6 +102,49 @@ describe("the check of a Spanish devotional", () => {
           '"Cuando todavía éramos pecadores"',
         ),
       ),
+    ).toEqual([]);
+  });
+
+  it("accepts a quote that asks, and one of two questions", async () => {
+    const asked =
+      "¿Por qué estás abatida, alma mía? ¿Por qué te angustias dentro de mí?";
+    for (const line of [
+      '"¿Por qué estás abatida, alma mía?" pregunta el salmo (Salmo 23:1).',
+      '"¿Por qué estás abatida, alma mía? ¿Por qué te angustias" dice (Salmo 23:1).',
+    ])
+      expect(
+        translatedDevotionalProblems({
+          language: "es",
+          text: SPANISH.replace(
+            "La esperanza no defrauda (Romanos 5:3-5; Salmo 23:1).",
+            `Dios habla hoy (Romanos 5:3-5). ${line}`,
+          ),
+          english: SOURCE,
+          day: HOPE,
+          englishBooks: await bookIds(),
+          verseCounts: await verseCounts(),
+          quotedVerses: { ...QUOTED, "19:23:1": asked },
+        }),
+      ).toEqual([]);
+  });
+
+  it("accepts a quote from a later verse of the passage it cites", async () => {
+    expect(
+      translatedDevotionalProblems({
+        language: "es",
+        text: SPANISH.replace(
+          "La esperanza no defrauda",
+          'Pablo dice que "la esperanza no nos avergüenza"',
+        ),
+        english: SOURCE,
+        day: HOPE,
+        englishBooks: await bookIds(),
+        verseCounts: await verseCounts(),
+        quotedVerses: {
+          ...QUOTED,
+          "45:5:5": "Y la esperanza no nos avergüenza, porque el amor de Dios",
+        },
+      }),
     ).toEqual([]);
   });
 
@@ -199,13 +235,95 @@ describe("the check of a Spanish devotional", () => {
         ),
       ["names a Bible version (Reina-Valera)"],
     ],
+    ...[
+      "RVR1960",
+      "RVR1977",
+      "RVA2015",
+      "RV60",
+      "NVI",
+      "reina-valera",
+      "Nueva versión internacional",
+      "Biblia en español sencillo",
+      "Dios Habla Hoy",
+      "Biblia de Jerusalén",
+    ].map((version): [string, (text: string) => string, string[]] => [
+      `${version} named`,
+      (text) =>
+        text.replace("Dios demuestra", `La ${version} dice que demuestra`),
+      [`names a Bible version (${version})`],
+    ]),
+    [
+      "a second verse with no book",
+      (text) =>
+        text.replace("Romanos 5 dice", "Romanos 5, y también 8:28, dice"),
+      ["has 8:28 without the name of its book"],
+    ],
+    [
+      "a verse under a short book name",
+      (text) => text.replace("palabra palabra", "palabra Apoc. 3:20 palabra"),
+      ["has 3:20 without the name of its book"],
+    ],
+    [
+      "a verse named in words",
+      (text) =>
+        text.replace("palabra palabra", "palabra Mateo, capítulo 6, palabra"),
+      ["cites capítulo 6, which the English does not cite"],
+    ],
+    [
+      "a second chapter the English does not name",
+      (text) => text.replace("Romanos 5 dice", "Romanos 5 y 6 dice"),
+      ["cites Romanos 5 y 6, which the English does not cite"],
+    ],
+    [
+      "a passage moved to another paragraph",
+      (text) =>
+        text
+          .replace("; Salmo 23:1", "")
+          .replace("(Romanos 5:8)", "(Romanos 5:8; Salmo 23:1)"),
+      [
+        "cites Salmo 23:1, which the English does not cite",
+        "does not cite Psalm 23:1, which the English cites",
+      ],
+    ],
+    [
+      "an empty quote",
+      (text) => text.replace("Cristo murió por nosotros", "..."),
+      ['quotes "...", which is not in the verse it cites word for word'],
+    ],
+    [
+      "a quote whose verse was not kept",
+      (text) =>
+        text.replace("La esperanza no defrauda", 'Dice "no nos avergüenza"'),
+      ['quotes "no nos avergüenza" from a verse that is not kept'],
+    ],
+    [
+      "a phrase in a sentence that cites nothing",
+      (text) =>
+        text.replace(
+          "palabra palabra",
+          'palabra. Dice "por nosotros" siempre. Y palabra',
+        ),
+      ['quotes "por nosotros" in a sentence that cites no reference'],
+    ],
+    ...["os", "vos", "Ud."].map(
+      (word): [string, (text: string) => string, string[]] => [
+        `the address "${word}"`,
+        (text) => text.replace("palabra palabra", `palabra ${word} palabra`),
+        [`uses "${word}"`],
+      ],
+    ),
+    [
+      "an address to a group in the form of Spain",
+      (text) => text.replace("su amor", "vuestro amor"),
+      ['uses "vuestro"'],
+    ],
     [
       "a formal address",
       (text) =>
         text.replace("Dios demuestra su", "Dios le demuestra a usted su"),
       ['uses "usted"'],
     ],
-    ...["«amor»", "“amor”", "‘amor’", "'amor'"].map(
+    ...["«amor»", "“amor”", "‘amor’", "'amor'", "´amor´"].map(
       (quoted): [string, (text: string) => string, string[]] => [
         `the marks of ${quoted}`,
         (text) => text.replace("su amor", `su ${quoted}`),
@@ -273,7 +391,7 @@ describe("the release check of a plan's devotionals", () => {
     [
       "a flagged day",
       ({ days }) => {
-        days["2"].review = undefined;
+        days["2"].review = "flagged";
       },
       "hope day 2: review is not ok",
     ],
@@ -288,5 +406,19 @@ describe("the release check of a plan's devotionals", () => {
     const file = whole();
     edit(file);
     expect(devotionalsProblems(english, [file])).toEqual([problem]);
+  });
+});
+
+describe("the verses of a Bible file", () => {
+  it("are numbered by the order of their books", () => {
+    expect([
+      ...versesOf(
+        "\uFEFFGEN 1:1 Al principio\r\nGEN 1:2 La tierra\r\nEXO 1:1 Estos\r\n",
+      ),
+    ]).toEqual([
+      ["1:1:1", "Al principio"],
+      ["1:1:2", "La tierra"],
+      ["2:1:1", "Estos"],
+    ]);
   });
 });

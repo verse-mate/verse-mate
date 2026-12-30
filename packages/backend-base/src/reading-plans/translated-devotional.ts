@@ -3,23 +3,54 @@ import {
   type DevotionalSegment,
   ENGLISH_BIBLE_VERSION,
   type Reference,
+  escapeRegExp,
   quotedPhrases,
   referencesIn,
   validateDevotional,
+  withoutReferences,
 } from "./devotional-validation";
 import { PLAN_LANGUAGES, PSALMS } from "./plan-language";
 
-type LanguageRules = DevotionalRules & { refusedWords: RegExp };
+const LONGEST_CHAPTER = 176;
+
+type Wording = { listed: string; chapterOrVerse: string };
+
+type LanguageRules = DevotionalRules & Wording & { refusedWords: RegExp };
+
+const ENGLISH_WORDING: Wording = {
+  listed: "and|to|through",
+  chapterOrVerse: "chapters?|verses?",
+};
+
+const SPANISH_BIBLES = [
+  "[Rr]eina[- ][Vv]alera",
+  "[Vv]alera (?:de )?\\d+",
+  "RV[RAC]?[- ]?(?:\\d{4}|\\d{2})?",
+  "NVI|NTV|LBLA|NBLA|NBLH|DHH|TLA|PDT|BTX",
+  "[Nn]ueva [Vv]ersión [Ii]nternacional",
+  "[Nn]ueva [Tt]raducción [Vv]iviente",
+  "[Tt]raducción en [Ll]enguaje [Aa]ctual",
+  "[Pp]alabra de Dios para [Tt]odos",
+  "[Nn]ueva [Bb]iblia (?:[Ll]atinoamericana|de las [Aa]méricas)",
+  "Dios Habla Hoy",
+  "(?:[Ll]a|[Vv]ersión|[Bb]iblia) Dios habla hoy",
+  "Español Sencillo",
+  "[Bb]iblia (?:en español sencillo|de las [Aa]méricas|de [Jj]erusalén|del [Oo]so|[Tt]extual)",
+].join("|");
 
 export const DEVOTIONAL_LANGUAGES: Readonly<Record<string, LanguageRules>> = {
   es: {
     maxWords: 300,
-    otherQuotationMark: /[‘’‚‹›«»„“”']/,
+    otherQuotationMark: /[‘’‚‛‹›«»„“”‟´″′＂']/,
     questionOpening: "¿",
     bibleVersion: new RegExp(
-      `${ENGLISH_BIBLE_VERSION.source}|(Reina[- ]Valera|RVR?(?:19)?(?:09|60|95|A|C)?\\b(?=[^a-z]|$)|NVI|NTV|LBLA|NBLA|DHH|TLA|PDT|Nueva Versión Internacional|Nueva Traducción Viviente|Biblia de las Américas|Dios Habla Hoy|Traducción en Lenguaje Actual|(?:Biblia en )?Español Sencillo)`,
+      `${ENGLISH_BIBLE_VERSION.source}|(?<![\\p{L}\\p{N}])(?:${SPANISH_BIBLES})(?![\\p{L}\\p{N}])`,
+      "u",
     ),
-    refusedWords: /(?<!\p{L})(usted|vosotros|vosotras|vuestr[oa]s?)(?!\p{L})/iu,
+    refusedWords:
+      /(?<!\p{L})(usted|uds?\.|os|vos|vosotros|vosotras|vuestr[oa]s?)(?!\p{L})/iu,
+    listed: "y|a|al|hasta",
+    chapterOrVerse: "cap[ií]tulos?|vers[ií]culos?",
   },
 };
 
@@ -44,19 +75,53 @@ export function booksIn(language: string): Map<string, number> {
 const passageKey = ({ bookId, chapter, verseStart, verseEnd }: Reference) =>
   [bookId, chapter, verseStart, verseEnd ?? verseStart].join(":");
 
-const passagesOf = (text: string, books: ReadonlyMap<string, number>) =>
-  new Map(
+const passagesOf = (
+  text: string,
+  books: ReadonlyMap<string, number>,
+  { listed, chapterOrVerse }: Wording,
+) => {
+  const passages = new Map(
     referencesIn(text, books).map((reference) => [
       passageKey(reference),
       reference.label,
     ]),
   );
+  const names = [...books.keys()].map(escapeRegExp).join("|");
+  const numbers = [
+    `(?:${names}) \\d+ (?:${listed}) (\\d+)`,
+    `(?:${chapterOrVerse}) (\\d+)`,
+  ];
+  for (const pattern of numbers)
+    for (const [label, number] of text.matchAll(
+      new RegExp(`(?<![\\p{L}\\p{N}])${pattern}(?![\\p{L}\\p{N}:])`, "giu"),
+    ))
+      passages.set(`number ${number}`, label);
+  return passages;
+};
+
+const blocksOf = (text: string) => text.trim().split(/\n\s*\n/);
 
 const paragraphs = (text: string) =>
-  text
-    .trim()
-    .split(/\n\s*\n/)
-    .filter((block) => !/^\s*[#>]/.test(block)).length;
+  blocksOf(text).filter((block) => !/^\s*[#>]/.test(block)).length;
+
+function passageProblems(
+  text: string,
+  books: ReadonlyMap<string, number>,
+  english: string,
+  englishBooks: ReadonlyMap<string, number>,
+  rules: LanguageRules,
+) {
+  const cited = passagesOf(text, books, rules);
+  const expected = passagesOf(english, englishBooks, ENGLISH_WORDING);
+  return [
+    ...[...expected]
+      .filter(([key]) => !cited.has(key))
+      .map(([, label]) => `does not cite ${label}, which the English cites`),
+    ...[...cited]
+      .filter(([key]) => !expected.has(key))
+      .map(([, label]) => `cites ${label}, which the English does not cite`),
+  ];
+}
 
 export const verseKeys = ({
   bookId,
@@ -65,7 +130,7 @@ export const verseKeys = ({
   verseEnd = verseStart,
 }: Reference) =>
   Array.from(
-    { length: verseEnd - verseStart + 1 },
+    { length: Math.min(verseEnd - verseStart + 1, LONGEST_CHAPTER) },
     (_, index) => `${bookId}:${chapter}:${verseStart + index}`,
   );
 
@@ -80,10 +145,10 @@ const upperFirst = (phrase: string) =>
 
 function holds(verse: string, phrase: string) {
   const words = withoutEdges(phrase);
+  if (!words) return false;
   return [words, lowerFirst(words), upperFirst(words)].some((form) => {
-    const escaped = form.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     return new RegExp(
-      `(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`,
+      `(?<![\\p{L}\\p{N}])${escapeRegExp(form)}(?![\\p{L}\\p{N}])`,
       "u",
     ).test(verse);
   });
@@ -107,32 +172,35 @@ export function translatedDevotionalProblems({
       `has ${paragraphs(text)} paragraphs where the English has ${paragraphs(english)}`,
     );
 
-  const [cited, expected] = [
-    passagesOf(text, books),
-    passagesOf(english, englishBooks),
-  ];
-  for (const [key, label] of expected)
-    if (!cited.has(key))
-      problems.push(`does not cite ${label}, which the English cites`);
-  for (const [key, label] of cited)
-    if (!expected.has(key))
-      problems.push(`cites ${label}, which the English does not cite`);
+  const [blocks, englishBlocks] = [blocksOf(text), blocksOf(english)];
+  const compared: [string, string][] =
+    blocks.length === englishBlocks.length
+      ? blocks.map((block, index) => [block, englishBlocks[index]])
+      : [[text, english]];
+  for (const [block, source] of compared)
+    problems.push(
+      ...passageProblems(block, books, source, englishBooks, rules),
+    );
 
-  for (const { phrase, verses } of quotedPhrases(text, books))
-    if (
-      verses.length > 0 &&
-      !verses.some((reference) =>
-        holds(
-          verseKeys(reference)
-            .map((key) => quotedVerses[key] ?? "")
-            .join(" "),
-          phrase,
-        ),
+  for (const loose of withoutReferences(text, books).match(/\d+:\d+/g) ?? [])
+    problems.push(`has ${loose} without the name of its book`);
+
+  for (const { phrase, verses } of quotedPhrases(text, books)) {
+    if (verses.length === 0) continue;
+    const keys = verses.map(verseKeys);
+    if (!keys.flat().some((key) => quotedVerses[key]))
+      problems.push(
+        `quotes "${phrase}" from a verse that is not kept: run plans:keep-verses`,
+      );
+    else if (
+      !keys.some((range) =>
+        holds(range.map((key) => quotedVerses[key] ?? "").join(" "), phrase),
       )
     )
       problems.push(
         `quotes "${phrase}", which is not in the verse it cites word for word`,
       );
+  }
 
   const refused = text.match(rules.refusedWords);
   if (refused) problems.push(`uses "${refused[1]}"`);
