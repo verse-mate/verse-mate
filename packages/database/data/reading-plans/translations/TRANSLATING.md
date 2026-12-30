@@ -61,6 +61,8 @@ compares every phrase without a download.
   becomes a child at the breast, a voice from the throne or from heaven), do not follow it alone into
   the new detail. Keep the English detail when other Bibles in your language have it, or say
   what holds in both ("como un niño con su madre").
+  The same goes for its single words: outside quotation marks, "torre alta" for a refuge,
+  "afligido" for contrite or "fiel" for righteous are that Bible speaking, not the passage.
 - Do not lift another version's well-known wording into your own words.
 - Quotation marks are straight double ones (`"`), only around Scripture. No other kind, and
   none for emphasis or for a title.
