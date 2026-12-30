@@ -13,6 +13,7 @@ import {
 } from "database/data/reading-plans/translations/load";
 import * as tables from "database/migrations/20261230180000-reading-plan-texts-by-language";
 import * as names from "database/migrations/20261230180100-spanish-plan-names";
+import * as threeShortPlans from "database/migrations/20261230190000-spanish-devotionals-of-three-short-plans";
 import { sql } from "kysely";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
@@ -23,7 +24,7 @@ import { PLAN_LANGUAGES } from "./plan-language";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "70d38d2c1114b623f51d2d46ee2b9bf875a98a9d32ed9709f1c68f360ed70e28";
+  "7ae18e26b49b4e79ddac954cc1793df8755b5e441e77467e1391dd4e52aa9c0d";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
@@ -203,6 +204,7 @@ describe("the check of translated names", () => {
 });
 
 describe("the migrations of the texts by language", () => {
+  const texts = [names, threeShortPlans];
   const inSpanish = async (on: Conn) =>
     Promise.all(
       (
@@ -270,18 +272,18 @@ describe("the migrations of the texts by language", () => {
         `/reading-plans/me/${started.body.run.subscription_id}/progress`,
         { day_number: 1, position, completed: true, today },
       );
-    const texts = await inSpanish(conn);
+    const spanish = await inSpanish(conn);
     const progress = await progressOf(conn, reader.id);
     expect(progress.ticks).toHaveLength(2);
     expect(progress.days).toHaveLength(1);
     await undone(async (trx) => {
-      await names.down(trx);
+      for (const text of texts.toReversed()) await text.down(trx);
       expect((await inSpanish(trx)).flat()).toEqual([]);
       await tables.down(trx);
       expect(await progressOf(trx, reader.id)).toEqual(progress);
       await tables.up(trx);
-      await names.up(trx);
-      expect(await inSpanish(trx)).toEqual(texts);
+      for (const text of texts) await text.up(trx);
+      expect(await inSpanish(trx)).toEqual(spanish);
       expect(await progressOf(trx, reader.id)).toEqual(progress);
     });
   });
