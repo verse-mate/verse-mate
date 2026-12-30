@@ -100,7 +100,10 @@ describe("the translated names", () => {
   it("match the files the latest migration applied", () => {
     const hash = createHash("sha256");
     for (const file of (readdirSync(directory, { recursive: true }) as string[])
-      .filter((name) => name.endsWith(".json"))
+      .filter(
+        (name) =>
+          name.endsWith(".json") && path.basename(name) !== "bible.json",
+      )
       .sort())
       hash
         .update(file)

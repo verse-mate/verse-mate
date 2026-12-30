@@ -1,9 +1,15 @@
-import type { SeedPlan, SeedShelf } from "database/data/reading-plans/load";
+import type {
+  SeedDevotionals,
+  SeedPlan,
+  SeedShelf,
+} from "database/data/reading-plans/load";
 import {
   type PlanNames,
+  type TranslatedDevotionals,
   type TranslatedNames,
   englishNames,
   englishShelves,
+  madeFrom,
 } from "database/data/reading-plans/translations/load";
 
 export const TITLE_LIMIT = 60;
@@ -73,6 +79,32 @@ export function namesProblems(
         .map((title) => `"${title}" is longer than ${TITLE_LIMIT} characters`),
       ...reviewProblems(translated, englishNames(plan, [...written.values()])),
     ]);
+  }
+  return problems;
+}
+
+export function devotionalsProblems(
+  english: SeedDevotionals[],
+  translated: TranslatedDevotionals[],
+) {
+  const problems: string[] = [];
+  for (const { slug, credit, days } of translated) {
+    const source = english.find((file) => file.slug === slug);
+    if (!source) {
+      problems.push(`${slug}: no plan has devotionals under this slug`);
+      continue;
+    }
+    if (credit !== source.credit)
+      problems.push(`${slug}: the credit is not ${source.credit}`);
+    for (const day of Object.keys(source.days))
+      if (!days[day]) problems.push(`${slug} day ${day}: is not translated`);
+    for (const [day, text] of Object.entries(days))
+      problems.push(
+        ...(source.days[day]
+          ? reviewProblems(text, madeFrom([source.days[day].text]))
+          : ["the plan has no such day"]
+        ).map((problem) => `${slug} day ${day}: ${problem}`),
+      );
   }
   return problems;
 }

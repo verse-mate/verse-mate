@@ -6,15 +6,22 @@ export type DevotionalSegment = {
   verse_end?: number;
 };
 
+export type DevotionalRules = {
+  maxWords: number;
+  otherQuotationMark: RegExp;
+  bibleVersion: RegExp;
+  questionOpening: string;
+};
+
 export type DevotionalInput = {
   text: string;
   day: { segments: DevotionalSegment[] };
   books: ReadonlyMap<string, number>;
   verseCounts: ReadonlyMap<string, number>;
+  rules?: DevotionalRules;
 };
 
 const MIN_WORDS = 150;
-const MAX_WORDS = 250;
 const MIN_PARAGRAPHS = 3;
 const MAX_PARAGRAPHS = 5;
 const MAX_TITLE_LENGTH = 60;
@@ -23,14 +30,20 @@ const MAX_QUOTES = 3;
 const BOOK_ALIASES: Record<string, string> = { Psalm: "Psalms" };
 const DOUBLE_QUOTED = /"([^"\n]*)"|“([^”\n]*)”/g;
 const DOUBLE_QUOTATION_MARK = /["“”]/;
-const OTHER_QUOTATION_MARK = /[‘«»„]|(^|[\s(])'/m;
-const BIBLE_VERSION =
+export const ENGLISH_BIBLE_VERSION =
   /\b(NASB(?:1995)?|N?KJV|ESV|NIV|NLT|CSB|HCSB|N?RSV|ASV|LSB|BSB|NET|AMP|MSG|King James(?: Version)?|(?:New )?(?:International|English Standard|American Standard|Revised Standard|Legacy Standard|Christian Standard|Berean Standard|Living) (?:Version|Bible|Translation))\b/;
 const BLOCK_MARKUP = /^\s{0,3}(#{1,6}\s|>|[-*+]\s|\d+[.)]\s)/m;
 const INLINE_MARKUP = /[*_`<>[\]]|https?:\/\/|www\./;
 const PARENTHESIS_WITH_NUMBER = /\(([^()]*\d[^()]*)\)/g;
 
-type Reference = {
+const ENGLISH: DevotionalRules = {
+  maxWords: 250,
+  otherQuotationMark: /[‘«»„]|(^|[\s(])'/m,
+  bibleVersion: ENGLISH_BIBLE_VERSION,
+  questionOpening: "",
+};
+
+export type Reference = {
   label: string;
   bookId: number;
   chapter: number;
@@ -91,13 +104,24 @@ function citedReferences(text: string, ids: ReadonlyMap<string, number>) {
 
 function proseReferences(text: string, ids: ReadonlyMap<string, number>) {
   const mention = new RegExp(
-    `\\b(${bookPattern(ids)})\\s+(\\d+)(?::(\\d+)(?:[-–](\\d+))?)?`,
-    "g",
+    `(?<![\\p{L}\\p{N}_])(${bookPattern(ids)})\\s+(\\d+)(?::(\\d+)(?:[-–](\\d+))?)?`,
+    "gu",
   );
   const prose = text.replace(PARENTHESIS_WITH_NUMBER, " ");
   return [...prose.matchAll(mention)]
     .map((match) => toReference(match, ids))
     .filter((reference): reference is Reference => reference !== undefined);
+}
+
+export function referencesIn(
+  text: string,
+  books: ReadonlyMap<string, number>,
+): Reference[] {
+  const ids = bookIds(books);
+  return [
+    ...citedReferences(text, ids).references,
+    ...proseReferences(text, ids),
+  ];
 }
 
 function exists(
@@ -139,6 +163,23 @@ function sentences(text: string) {
     .filter((sentence) => sentence.trim());
 }
 
+export function quotedPhrases(
+  text: string,
+  books: ReadonlyMap<string, number>,
+) {
+  return text.split(/\n\s*\n/).flatMap((block) =>
+    sentences(block).flatMap((sentence) => {
+      const verses = referencesIn(sentence, books).filter(
+        (reference) => reference.verseStart !== undefined,
+      );
+      return [...sentence.matchAll(DOUBLE_QUOTED)].map((match) => ({
+        phrase: match[1] ?? match[2],
+        verses,
+      }));
+    }),
+  );
+}
+
 function quoteProblems(blocks: string[], ids: ReadonlyMap<string, number>) {
   const problems: string[] = [];
   let count = 0;
@@ -177,6 +218,7 @@ export function validateDevotional({
   day,
   books,
   verseCounts,
+  rules = ENGLISH,
 }: DevotionalInput): string[] {
   const problems: string[] = [];
   const blocks = text
@@ -212,19 +254,21 @@ export function validateDevotional({
   if (!meditation) problems.push("does not end with a > Meditation question");
   else if (!meditation.endsWith("?") || sentences(meditation).length !== 1)
     problems.push("Meditation is not one question ending in ?");
+  else if (!meditation.startsWith(rules.questionOpening))
+    problems.push(`Meditation does not open with ${rules.questionOpening}`);
 
   const words = paragraphs.join(" ").split(/\s+/).filter(Boolean).length;
-  if (words < MIN_WORDS || words > MAX_WORDS)
-    problems.push(`has ${words} words, not ${MIN_WORDS} to ${MAX_WORDS}`);
+  if (words < MIN_WORDS || words > rules.maxWords)
+    problems.push(`has ${words} words, not ${MIN_WORDS} to ${rules.maxWords}`);
 
   const ids = bookIds(books);
-  if (OTHER_QUOTATION_MARK.test(text))
+  if (rules.otherQuotationMark.test(text))
     problems.push(
       "contains a quotation mark other than double quotation marks",
     );
   problems.push(...quoteProblems([...paragraphs, meditation], ids));
-  const version = text.match(BIBLE_VERSION);
-  if (version) problems.push(`names a Bible version (${version[1]})`);
+  const version = text.match(rules.bibleVersion);
+  if (version) problems.push(`names a Bible version (${version[0]})`);
 
   const cited = citedReferences(text, ids);
   for (const part of cited.malformed)

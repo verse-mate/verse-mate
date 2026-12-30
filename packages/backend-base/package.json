@@ -17,6 +17,7 @@
     "coach:contract": "bun ./src/coach/coach-contract.ts",
     "coach:end-parallel-run": "bun ./src/coach/coach-end-parallel-run.ts",
     "comments:examples": "bun ./src/moderation/check/check-examples.ts",
+    "plans:keep-verses": "bun ./src/reading-plans/keep-quoted-verses.ts",
     "openapi:export": "bun ./src/contract/export-openapi.ts"
   },
   "dependencies": {
