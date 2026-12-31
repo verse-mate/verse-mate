@@ -255,6 +255,8 @@ For readers in Brazil. Readers elsewhere get the same text.
   - "Quem criou você", meaning who raised you, is heard as the Creator.
 - **What Romans and John found.** "No túmulo" and "naquele poço" put people inside: say "junto ao túmulo", "ao lado do poço". "Seu",
   "sua" and "lhe" came before the person was named. Name the person first.
+- **What Acts and Psalms found.** "Seu" for the psalmist's things is heard as the reader's: "querem tirar a sua vida" can even suggest
+  suicide. Say "a vida dele" or "a vida de Davi". "Um homem só", "uma linha só que" and "começou agora" have two readings. "Dar bronca" is slang.
 - **A title is something people say.** Nine of the first 52 were rewritten because nobody would say them. Read it alone, before
   the text. If it is a participle ("Toda lágrima enxugada"), an adjective ("Pequena entre os clãs") or a "while" clause with nobody named, or a
   noun with a tail hung on it ("O perdão de vestir todo dia"), make it a short sentence or name the thing: "Deus enxugará toda lágrima",
