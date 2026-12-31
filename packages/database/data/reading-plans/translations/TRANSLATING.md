@@ -142,8 +142,8 @@ For readers across Latin America, Spain and the United States.
 
 - **"Tú", always.** Never "usted", never "vosotros". The plural is "ustedes", and most
   sentences need no plural: "we" is "nosotros", used where the English uses it.
-- **Neutral words.** Prefer the word understood everywhere ("auto" or "carro" both mark a country: say
-  "de camino al trabajo"). No regional slang and no Spain-only past ("has visto esta mañana" for "viste").
+- **Neutral words.** Prefer the word understood everywhere (avoid the car when you can: "de
+  camino al trabajo"; when the scene needs it, "auto", because "carro" is the wagon or chariot of the Bible). No regional slang and no Spain-only past ("has visto esta mañana" for "viste").
 - **150 to 300 words** in the paragraphs. Spanish runs longer; most days land near 220.
 - **Leave the subject out** where the verb carries it. Repeating "él", "ella" and "ellos" is the
   first sign of a translation. When the sentence before had another subject, name this one: a verb alone
