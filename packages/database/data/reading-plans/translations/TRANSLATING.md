@@ -273,6 +273,11 @@ For readers in Brazil. Readers elsewhere get the same text.
   - "Contas fechadas" are bank accounts, "fila" is people waiting, "criam na Judeia" is believing in Judea, "conta com isso" is relying on it,
     "o próprio poder" is power itself.
   - A title about a letter that lands on the person: "Pedro também achava Paulo difícil".
+- **What the Bible in 90 Days found.** English leaves words out where Portuguese cannot: "um amigo que não está" (well), "ficou sem para que" (something).
+  Write the whole phrase.
+  - "Aleijado" is an insult in Brazil: say what the person could not do. "Sustentar" someone is to pay for them. "Fora da terra", with no
+    land named, is off the earth. "Chegar aos pés de" is an idiom. "Quebrar" a person is money trouble.
+  - A closing question with "quem" or "que pessoa" far from its verb ("Que pessoa você já deu como..."): put them side by side.
 - **A title is something people say.** Nine of the first 52 were rewritten because nobody would say them. Read it alone, before
   the text. If it is a participle ("Toda lágrima enxugada"), an adjective ("Pequena entre os clãs") or a "while" clause with nobody named, or a
   noun with a tail hung on it ("O perdão de vestir todo dia"), make it a short sentence or name the thing: "Deus enxugará toda lágrima",
