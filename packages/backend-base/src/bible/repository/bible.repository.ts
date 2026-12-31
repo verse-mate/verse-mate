@@ -26,7 +26,7 @@ import {
   sameCharRange,
   unionOfCharRanges,
 } from "../utils/highlight-range";
-import { oneChangeAtATime } from "./explanations-lock";
+import { markTextsChanged, oneChangeAtATime } from "./explanations-lock";
 
 const UNIQUE_VIOLATION = "23505";
 const FOREIGN_KEY_VIOLATION = "23503";
@@ -307,36 +307,45 @@ export class BibleRepository {
     return verses;
   }
 
-  async saveExplanation({
-    type,
-    explanation,
-    chapter_id,
-    language_code,
-  }: {
-    type: ExplanationTypeEnum;
-    explanation: string;
-    chapter_id: number;
-    language_code: string;
-  }) {
-    await this.db
-      .getOrCreateConnection()
-      .insertInto("explanations")
-      .values({
-        type,
-        explanation,
-        chapter_id,
-        language_code,
-        version: 1,
-        is_active: true,
-      })
-      .onConflict((oc) =>
-        oc
-          .columns(["chapter_id", "type", "language_code", "version"])
-          .doUpdateSet({ explanation, is_active: true }),
-      )
-      .execute();
-
-    return { success: true };
+  async getVerseRanges(
+    ranges: {
+      bookName: string;
+      chapterNumber: number;
+      startVerse: number;
+      endVerse: number;
+    }[],
+    versionKey: string,
+  ) {
+    const { rows } = await sql<{
+      bookName: string;
+      chapterNumber: number;
+      verseNumber: number;
+      text: string;
+    }>`
+      SELECT
+        books.name AS "bookName",
+        chapters.chapter_number AS "chapterNumber",
+        verses.verse_number AS "verseNumber",
+        verses.text
+      FROM unnest(
+        ${ranges.map((r) => r.bookName)}::text[],
+        ${ranges.map((r) => r.chapterNumber)}::int[],
+        ${ranges.map((r) => r.startVerse)}::int[],
+        ${ranges.map((r) => r.endVerse)}::int[]
+      ) AS wanted (book_name, chapter_number, start_verse, end_verse)
+      INNER JOIN books ON books.name = wanted.book_name
+      INNER JOIN chapters
+        ON chapters.book_id = books.book_id
+        AND chapters.chapter_number = wanted.chapter_number
+      INNER JOIN bible_versions
+        ON bible_versions.version_key = ${versionKey}
+      INNER JOIN verses
+        ON verses.chapter_id = chapters.chapter_id
+        AND verses.version_id = bible_versions.id
+        AND verses.verse_number BETWEEN wanted.start_verse AND wanted.end_verse
+      ORDER BY verses.verse_number
+    `.execute(this.db.getOrCreateConnection());
+    return rows;
   }
 
   async getChapterId({
@@ -931,6 +940,7 @@ export class BibleRepository {
           .set({ is_active: true })
           .where("explanation_id", "in", idsToActivate)
           .executeTakeFirst();
+        await markTextsChanged(trx, language_code);
 
         return { activatedCount: Number(result.numUpdatedRows) };
       });
@@ -1070,6 +1080,7 @@ export class BibleRepository {
           .where("language_code", "=", language_code)
           .where("version", "=", version)
           .executeTakeFirst();
+        await markTextsChanged(trx, language_code);
 
         return { updatedCount: Number(result.numUpdatedRows) };
       });

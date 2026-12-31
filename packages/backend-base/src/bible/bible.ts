@@ -40,6 +40,21 @@ export const loadBible = () =>
     Bun.file(`${import.meta.dir}/data/key_english.json`),
   );
 
+type Encoded = ReturnType<TextEncoder["encode"]>;
+
+let booksJson: Promise<Encoded> | undefined;
+
+export function loadBooksJson(): Promise<Encoded> {
+  booksJson ??= loadBible().then(
+    ({ books }) => new TextEncoder().encode(JSON.stringify({ books })),
+    (error) => {
+      booksJson = undefined;
+      throw error;
+    },
+  );
+  return booksJson;
+}
+
 export async function parseBibleData(
   file: BunFile,
   metadataFile: BunFile,
