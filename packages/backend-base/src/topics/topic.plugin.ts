@@ -2,6 +2,7 @@ import { Elysia, t } from "elysia";
 import { authDerive } from "../auth/auth.utils";
 import { BibleRepository } from "../bible/repository/bible.repository";
 import { BibleService } from "../bible/services/bible.service";
+import { ValidationError } from "../common/errors";
 import { isoDateOrNull } from "../common/iso-date";
 import {
   DateTimeOrNull,
@@ -9,7 +10,10 @@ import {
 } from "../common/response-schemas";
 import { resolveLanguage } from "../jesus/utils/language.utils";
 import shared from "../shared/shared.plugin";
-import { parseAndInjectVerses } from "../shared/verse-parser";
+import {
+  parseAndInjectVerses,
+  quotesMoreThanABook,
+} from "../shared/verse-parser";
 import { TopicService } from "./services/topic.service";
 
 // Response schemas
@@ -84,6 +88,8 @@ const TopicExplanationResponseSchema = t.Object({
 const ParseReferencesResponseSchema = t.Object({
   parsedContent: t.String(),
 });
+
+const MAX_PARSED_CONTENT_LENGTH = 20_000;
 
 const plugin = new Elysia()
   .use(shared)
@@ -354,6 +360,14 @@ const plugin = new Elysia()
         "/parse-references",
         async ({ body, store: { topicService } }) => {
           const { content, bibleVersion } = body;
+          if (content.length > MAX_PARSED_CONTENT_LENGTH) {
+            throw new ValidationError(
+              `Content is too long: ${MAX_PARSED_CONTENT_LENGTH} characters at most`,
+            );
+          }
+          if (quotesMoreThanABook(content)) {
+            throw new ValidationError("Content quotes too many verses");
+          }
           const parsedContent = await topicService.parseTopicReferences(
             content,
             bibleVersion,

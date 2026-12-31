@@ -72,6 +72,14 @@ const emptyLists = (): LastModifiedLists => ({
   topics: [],
 });
 
+function languageName(code: string, inLanguage: string): string | undefined {
+  try {
+    return new Intl.DisplayNames([inLanguage], { type: "language" }).of(code);
+  } catch {
+    return undefined;
+  }
+}
+
 export class BibleService {
   constructor(
     private readonly db: db,
@@ -201,54 +209,6 @@ export class BibleService {
     });
 
     return { testaments: { keys: [...keys] } };
-  }
-
-  async saveExplanation({
-    type,
-    explanation,
-    book_id,
-    chapter_number,
-    version_id,
-  }: {
-    type: ExplanationTypeEnum;
-    explanation: string;
-    book_id: number;
-    chapter_number: number;
-    version_id: string;
-  }) {
-    const { chapter_id } = await this.bibleRepository.getChapterId({
-      book_id,
-      chapter_number,
-    });
-
-    if (!chapter_id) return { success: false };
-
-    // Get language_code from version_id
-    const version = await this.db
-      .getOrCreateConnection()
-      .selectFrom("bible_versions")
-      .where("id", "=", version_id)
-      .select("language_code")
-      .executeTakeFirst();
-
-    if (!version) return { success: false };
-
-    const { explanation: existingExplanation } =
-      await this.bibleRepository.getExplanation({
-        book_id,
-        chapter_number,
-        language_code: version.language_code,
-      });
-    if (existingExplanation?.type === type) return { success: true };
-
-    const { success } = await this.bibleRepository.saveExplanation({
-      type,
-      explanation,
-      chapter_id: chapter_id,
-      language_code: version.language_code,
-    });
-
-    return { success };
   }
 
   /**
@@ -1344,20 +1304,11 @@ export class BibleService {
       .map((lang) => lang.language_code)
       .filter((code): code is string => code !== null && code !== "");
 
-    // Use browser's Intl.DisplayNames to get language names
-    const displayNames = new Intl.DisplayNames(["en"], { type: "language" });
-
-    return validLanguageCodes.map((code) => {
-      const name = displayNames.of(code) || code;
-      const nativeName =
-        new Intl.DisplayNames([code], { type: "language" }).of(code) || code;
-
-      return {
-        code,
-        name,
-        nativeName,
-      };
-    });
+    return validLanguageCodes.map((code) => ({
+      code,
+      name: languageName(code, "en") ?? code,
+      nativeName: languageName(code, code) ?? code,
+    }));
   }
 
   async refreshLanguageStats() {
@@ -1369,6 +1320,7 @@ export class BibleService {
       .select([
         "language_code",
         (eb) => eb.fn.count("explanation_id").as("count"),
+        (eb) => eb.fn.max("created_at").as("newest"),
       ])
       .where("language_code", "is not", null)
       .groupBy("language_code")
@@ -1385,13 +1337,14 @@ export class BibleService {
     // Step 3: Combine the new stats into a single map
     const newStatsMap = new Map<
       string,
-      { explanationCount: number; userCount: number }
+      { explanationCount: number; newest?: Date; userCount: number }
     >();
 
     for (const row of explanationCounts) {
       if (row.language_code) {
         newStatsMap.set(row.language_code, {
           explanationCount: Number(row.count),
+          newest: row.newest,
           userCount: 0,
         });
       }
@@ -1437,31 +1390,17 @@ export class BibleService {
       for (const [code, stats] of newStatsMap.entries()) {
         const existingLang = existingLanguagesMap.get(code);
 
-        let enNameGetter: (c: string) => string | undefined;
-        let nativeNameGetter: (c: string) => string | undefined;
-        try {
-          const enDisplayNames = new Intl.DisplayNames(["en"], {
-            type: "language",
-          });
-          enNameGetter = (c) => enDisplayNames.of(c) || undefined;
-        } catch {
-          enNameGetter = () => undefined;
-        }
-        try {
-          const nativeDisplayNames = new Intl.DisplayNames([code], {
-            type: "language",
-          });
-          nativeNameGetter = (c) => nativeDisplayNames.of(c) || undefined;
-        } catch {
-          nativeNameGetter = () => undefined;
-        }
-
         const override = LANGUAGE_NAME_OVERRIDES[code];
-        const name = override?.name ?? enNameGetter(code) ?? code;
+        const name = override?.name ?? languageName(code, "en") ?? code;
         const native_name =
-          override?.native_name ?? nativeNameGetter(code) ?? code;
+          override?.native_name ?? languageName(code, code) ?? code;
 
         if (existingLang) {
+          const textsChanged =
+            existingLang.explanation_count !== stats.explanationCount ||
+            (stats.newest !== undefined &&
+              stats.newest > existingLang.updated_at);
+
           // UPDATE existing language
           await trx
             .updateTable("explanation_languages")
@@ -1470,7 +1409,7 @@ export class BibleService {
               native_name,
               explanation_count: stats.explanationCount,
               user_preference_count: stats.userCount,
-              updated_at: new Date(),
+              ...(textsChanged && { updated_at: sql`now()` }),
               // `is_default` and `is_enabled` are preserved
             })
             .where("language_code", "=", code)
@@ -1485,7 +1424,6 @@ export class BibleService {
               native_name,
               explanation_count: stats.explanationCount,
               user_preference_count: stats.userCount,
-              updated_at: new Date(),
               // `is_default` and `is_enabled` will use their DB default values
             })
             .execute();

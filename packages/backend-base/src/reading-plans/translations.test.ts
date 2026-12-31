@@ -23,14 +23,14 @@ import * as bibleInAYear from "database/migrations/20261231160000-spanish-devoti
 import * as hopeQuestions from "database/migrations/20261231165000-clearer-spanish-questions-in-hope";
 import * as mcheyne from "database/migrations/20261231170000-spanish-devotionals-of-mcheyne";
 import * as forgivenessReading from "database/migrations/20261231180000-spanish-reading-of-forgiving-as-just";
-import * as portugueseNames from "database/migrations/20270102090000-portuguese-plan-names";
-import * as portugueseShortPlans from "database/migrations/20270102100000-portuguese-devotionals-of-three-short-plans";
-import * as portugueseHolyWeekAndAdvent from "database/migrations/20270102110000-portuguese-devotionals-of-holy-week-and-advent";
-import * as portugueseSixPlans from "database/migrations/20270102120000-portuguese-devotionals-of-six-plans";
-import * as portugueseNewTestament from "database/migrations/20270102130000-portuguese-devotionals-of-new-testament-in-90-days";
-import * as portugueseBibleIn90Days from "database/migrations/20270102140000-portuguese-devotionals-of-bible-in-90-days";
-import * as portugueseBibleInAYear from "database/migrations/20270102150000-portuguese-devotionals-of-bible-in-a-year";
-import * as portugueseMcheyne from "database/migrations/20270102160000-portuguese-devotionals-of-mcheyne";
+import * as portugueseNames from "database/migrations/20261231193000-portuguese-plan-names";
+import * as portugueseShortPlans from "database/migrations/20261231193001-portuguese-devotionals-of-three-short-plans";
+import * as portugueseHolyWeekAndAdvent from "database/migrations/20261231193002-portuguese-devotionals-of-holy-week-and-advent";
+import * as portugueseSixPlans from "database/migrations/20261231193003-portuguese-devotionals-of-six-plans";
+import * as portugueseNewTestament from "database/migrations/20261231193004-portuguese-devotionals-of-new-testament-in-90-days";
+import * as portugueseBibleIn90Days from "database/migrations/20261231193005-portuguese-devotionals-of-bible-in-90-days";
+import * as portugueseBibleInAYear from "database/migrations/20261231193006-portuguese-devotionals-of-bible-in-a-year";
+import * as portugueseMcheyne from "database/migrations/20261231193007-portuguese-devotionals-of-mcheyne";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
 import { forgetPeople, signedIn } from "../moderation/moderation.test-helpers";
@@ -41,7 +41,7 @@ import { textsIn } from "./seed-data.test-helpers";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "d6a797942c9175fbfb84ca513e34e1c6533450d00d8d996a83e447ad1e2b27fb";
+  "ac17b949858de19f2588c6c499a2eecb64b55d63d57575201611aecc1f3d4985";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
@@ -353,6 +353,26 @@ describe("the migrations of the texts by language", () => {
       for (const release of inOrder) await release.up(trx);
       expect(await everyText(trx)).toEqual(before);
       expect(await progressOf(trx, id)).toEqual(progress);
+    });
+  });
+
+  it("correct the old texts of a database that already published them", async () => {
+    const spanish = await textsIn(conn, "es");
+    await undone(async (trx) => {
+      await trx
+        .updateTable("reading_plan_day_texts")
+        .set({ devotional_text: "# Viejo" })
+        .where("language_code", "=", "es")
+        .where("plan_id", "in", (eb) =>
+          eb
+            .selectFrom("reading_plans")
+            .select("plan_id")
+            .where("slug", "in", ["hope", "forgiveness"]),
+        )
+        .execute();
+      expect(await textsIn(trx, "es")).not.toEqual(spanish);
+      for (const release of devotionals.slice(1)) await release.up(trx);
+      expect(await textsIn(trx, "es")).toEqual(spanish);
     });
   });
 

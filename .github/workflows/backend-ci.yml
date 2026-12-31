@@ -373,6 +373,7 @@ jobs:
           docker build \
             -t ${{ secrets.DO_REGISTRY }}/${{ secrets.DO_REGISTRY_IMAGE }}-backend:${{ github.ref_name }} \
             -f apps/backend/Dockerfile \
+            --build-arg RELEASE=${{ github.sha }} \
             --cache-from ${{ secrets.DO_REGISTRY }}/${{ secrets.DO_REGISTRY_IMAGE }}-backend:${{ github.ref_name }} \
             .
 

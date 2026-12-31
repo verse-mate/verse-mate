@@ -1,0 +1,75 @@
+name: vm-load-test
+
+x-production-cpu: &production-cpu
+  cpu_period: 10000
+  cpu_quota: ${LOAD_TEST_CPU_QUOTA:-3500}
+
+services:
+  postgres:
+    image: postgres:16
+    command:
+      - postgres
+      - -cshared_buffers=189MB
+      - -ceffective_cache_size=568MB
+      - -cwork_mem=2MB
+      - -crandom_page_cost=1
+      - -cmax_connections=25
+      - -cshared_preload_libraries=pg_stat_statements
+      - -ctrack_io_timing=on
+    environment:
+      POSTGRES_USER: load
+      POSTGRES_PASSWORD: load
+      POSTGRES_DB: load
+    ports:
+      - "127.0.0.1:24432:5432"
+    volumes:
+      - data:/var/lib/postgresql/data
+    <<: *production-cpu
+    mem_limit: ${LOAD_TEST_DATABASE_MEMORY:-700m}
+    memswap_limit: ${LOAD_TEST_DATABASE_MEMORY:-700m}
+    shm_size: 256m
+    blkio_config:
+      device_read_iops:
+        - path: ${LOAD_TEST_DISK:-/dev/nvme0n1}
+          rate: ${LOAD_TEST_DISK_READS:-1000}
+    healthcheck:
+      test: pg_isready -U load
+      interval: 1s
+      retries: 60
+
+  network:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    ports:
+      - "127.0.0.1:24474:8474"
+
+  valkey:
+    image: valkey/valkey:8-alpine
+
+  api:
+    build:
+      context: ../..
+      dockerfile: apps/backend/Dockerfile
+    environment:
+      NODE_ENV: production
+      ENVIRONMENT: development
+      VERSEMATE_ROLE: api
+      PORT: 3000
+      PG_POOL_MAX: 5
+      POSTGRES_URL: postgresql://load:load@network:5432/load
+      REDIS_URL: redis://valkey:6379/0
+      AUTH_ACCESS_TOKEN_SECRET: load-test-only
+      OPEN_AI_KEY: unused
+      TTS_PROVIDER: stub
+      OBJECT_STORAGE_ACCESS_KEY_ID: unused
+      OBJECT_STORAGE_SECRET_ACCESS_KEY: unused
+      OBJECT_STORAGE_ENDPOINT: http://storage.invalid
+      OBJECT_STORAGE_BUCKET: unused
+      OBJECT_STORAGE_REGION: us-east-1
+    ports:
+      - "127.0.0.1:24000:3000"
+    <<: *production-cpu
+    mem_limit: 1g
+    memswap_limit: 1g
+
+volumes:
+  data:
