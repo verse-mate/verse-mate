@@ -114,7 +114,21 @@ describe("every request leaves one record", () => {
       ask("/test-only/queries/4"),
       ask("/test-only/queries/2"),
     ]);
-    expect(records().map(({ db_queries }) => db_queries)).toEqual([1, 2, 4]);
+    expect(
+      records()
+        .map(({ db_queries }) => db_queries)
+        .sort(),
+    ).toEqual([1, 2, 4]);
+  });
+});
+
+describe("a request turned away before any route", () => {
+  it("is recorded too", async () => {
+    const answer = await ask("/bible/books", {
+      headers: { "user-agent": "GPTBot" },
+    });
+    expect(answer.status).toBe(403);
+    expect(records()).toMatchObject([{ route: "unmatched", status: 403 }]);
   });
 });
 

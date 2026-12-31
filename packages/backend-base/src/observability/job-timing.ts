@@ -5,6 +5,7 @@ export interface TimedJob {
   finishedOn?: number;
   delay: number;
   attemptsMade: number;
+  attemptsStarted: number;
   opts: { delay?: number };
 }
 
@@ -30,8 +31,10 @@ export function watchJobs(
   const finished = (job: TimedJob | undefined, ok: boolean) => {
     if (!job?.processedOn) return record({ queue: worker.name, ok });
     const now = Date.now();
-    const due =
-      job.attemptsMade > 1
+    const postponedItself = job.attemptsStarted > job.attemptsMade;
+    const due = postponedItself
+      ? undefined
+      : job.attemptsMade > 1
         ? retriesDue.get(job.id)
         : job.timestamp + (job.opts.delay ?? 0);
     record({

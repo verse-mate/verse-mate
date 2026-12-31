@@ -63,21 +63,26 @@ export const reportBackgroundError: ReportError = (error, context) => {
 
 export const serverRecord = serverRecords(posthogService);
 
-const JOBS_PER_HOUR = 100;
-const RESERVED_JOBS = 25;
+const JOBS_PER_HOUR = 75;
+const RESERVED_JOBS = { failed: 25 };
 
 export const jobLimit = hourlyLimit(JOBS_PER_HOUR, RESERVED_JOBS);
 
 const recordJobs = (worker: TimedWorker) =>
   watchJobs(worker, (attempt) => {
-    if (serverRecord.enabled() && jobLimit.admit(!attempt.ok))
+    if (
+      serverRecord.enabled() &&
+      jobLimit.admit(attempt.ok ? undefined : "failed")
+    )
       serverRecord.record("job_run", attempt);
   });
 
 const FLUSH_TIMEOUT_MS = 5_000;
 
 export const flushErrorReports = () =>
-  posthogService.disconnect(FLUSH_TIMEOUT_MS);
+  posthogService.disconnect(FLUSH_TIMEOUT_MS).catch((error: unknown) => {
+    console.error("Error reports were not all sent:", error);
+  });
 
 export const exitOnFailure: ExitAfterReport = {
   report: reportBackgroundError,

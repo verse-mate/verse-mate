@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { Queue, Worker } from "bullmq";
+import { DelayedError, type Job, Queue, Worker } from "bullmq";
 import bullmqRedisConnection from "../shared/bullmq-redis";
 import shared, { startQueueWorkers } from "../shared/shared.plugin";
 import type { JobRecord } from "./job-timing";
@@ -29,16 +29,22 @@ afterEach(async () => {
 });
 
 async function run(
-  work: (attempt: number) => Promise<unknown>,
+  work: (attempt: number, job: Job, token?: string) => Promise<unknown>,
   options: { attempts?: number; delay?: number; backoff?: number },
   expected: number,
 ) {
   const name = `job-timing-${crypto.randomUUID()}`;
   const queue = new Queue(name, { connection: bullmqRedisConnection });
-  const worker = new Worker(name, (job) => work(job.attemptsMade + 1), {
-    connection: bullmqRedisConnection.duplicate({ maxRetriesPerRequest: null }),
-    autorun: false,
-  });
+  const worker = new Worker(
+    name,
+    (job, token) => work(job.attemptsMade + 1, job, token),
+    {
+      connection: bullmqRedisConnection.duplicate({
+        maxRetriesPerRequest: null,
+      }),
+      autorun: false,
+    },
+  );
   open.push(worker, { close: () => queue.obliterate({ force: true }) }, queue);
   await startQueueWorkers([{ name, worker }], () => {});
   await queue.add("private-name", { secret: "private-data" }, options);
@@ -72,5 +78,21 @@ describe("every finished attempt at a job leaves one record", () => {
     expect(seen.map(({ ok }) => ok)).toEqual([false, true]);
     expect(seen[1].wait_ms).toBeLessThan(PLANNED_MS / 2);
     expect(JSON.stringify(seen)).not.toContain("private");
+  });
+
+  it("with no waiting time when the job postponed itself, since the pause cannot be told from a queue", async () => {
+    let postponed = false;
+    await run(
+      async (_attempt, job, token) => {
+        if (postponed) return;
+        postponed = true;
+        await job.moveToDelayed(Date.now() + PLANNED_MS, token);
+        throw new DelayedError();
+      },
+      {},
+      1,
+    );
+    expect(seen).toMatchObject([{ ok: true }]);
+    expect(seen[0].wait_ms).toBeUndefined();
   });
 });

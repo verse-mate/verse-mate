@@ -5,11 +5,12 @@ import { workerRole } from "../shared/worker-role";
 import { hourlyLimit } from "./hourly-limit";
 import { watchRuntime } from "./runtime";
 
-const REQUESTS_PER_HOUR = 800;
-const RESERVED_REQUESTS = 200;
+const REQUESTS_PER_HOUR = 600;
+const RESERVED_REQUESTS = { failed: 100, slow: 100 };
 const SLOW_MS = 1_000;
 
 interface Timing extends DatabaseUse {
+  route?: string;
   method: string;
   status: number;
   durationMs: number;
@@ -18,6 +19,29 @@ interface Timing extends DatabaseUse {
 const timings = new WeakMap<Request, Timing>();
 const requestLimit = hourlyLimit(REQUESTS_PER_HOUR, RESERVED_REQUESTS);
 let inFlight = 0;
+
+const kindOf = ({ status, durationMs }: Timing) => {
+  if (status >= 500) return "failed";
+  return durationMs >= SLOW_MS ? "slow" : undefined;
+};
+
+function recordRequest(timing: Timing) {
+  if (!serverRecord.enabled()) return;
+  if (timing.method === "OPTIONS" || timing.route?.startsWith("/health"))
+    return;
+  const place = requestLimit.admit(kindOf(timing));
+  if (!place) return;
+  serverRecord.record("api_request", {
+    route: timing.route || "unmatched",
+    method: timing.method,
+    status: timing.status,
+    duration_ms: Math.round(timing.durationMs),
+    db_queries: timing.queries,
+    db_ms: Math.round(timing.queryMs),
+    db_wait_ms: Math.round(timing.waitMs),
+    reserved: place === "reserved",
+  });
+}
 
 const timed: Parameters<Elysia["wrap"]>[0] =
   (handle, request) =>
@@ -42,6 +66,7 @@ const timed: Parameters<Elysia["wrap"]>[0] =
     } finally {
       inFlight -= 1;
       timing.durationMs = performance.now() - startedAt;
+      setImmediate(recordRequest, timing);
     }
   };
 
@@ -61,22 +86,7 @@ export default new Elysia({ name: "observability" })
   .wrap(timed)
   .onAfterResponse({ as: "global" }, ({ request, route }) => {
     const timing = timings.get(request);
-    if (!timing || !serverRecord.enabled()) return;
-    if (timing.method === "OPTIONS" || route?.startsWith("/health")) return;
-    const place = requestLimit.admit(
-      timing.status >= 500 || timing.durationMs >= SLOW_MS,
-    );
-    if (!place) return;
-    serverRecord.record("api_request", {
-      route: route || "unmatched",
-      method: timing.method,
-      status: timing.status,
-      duration_ms: Math.round(timing.durationMs),
-      db_queries: timing.queries,
-      db_ms: Math.round(timing.queryMs),
-      db_wait_ms: Math.round(timing.waitMs),
-      reserved: place === "reserved",
-    });
+    if (timing) timing.route = route;
   })
   .onStart(() => {
     const component = workerRole();

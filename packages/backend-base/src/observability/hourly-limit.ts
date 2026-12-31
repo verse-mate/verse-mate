@@ -1,29 +1,30 @@
 const HOUR_MS = 3_600_000;
 
-export function hourlyLimit(
-  total: number,
-  reserved: number,
+export function hourlyLimit<Kind extends string>(
+  ordinary: number,
+  reserved: Record<Kind, number>,
   now: () => number = Date.now,
 ) {
   let hour = 0;
   let ordinaryUsed = 0;
-  let reservedUsed = 0;
+  let reservedUsed: Partial<Record<Kind, number>> = {};
   let leftOut = 0;
 
   return {
-    admit(matters: boolean): "ordinary" | "reserved" | undefined {
+    admit(kind?: Kind): "ordinary" | "reserved" | undefined {
       const current = Math.floor(now() / HOUR_MS);
       if (current !== hour) {
         hour = current;
         ordinaryUsed = 0;
-        reservedUsed = 0;
+        reservedUsed = {};
       }
-      if (ordinaryUsed < total - reserved) {
+      if (ordinaryUsed < ordinary) {
         ordinaryUsed += 1;
         return "ordinary";
       }
-      if (matters && reservedUsed < reserved) {
-        reservedUsed += 1;
+      const used = kind ? reservedUsed[kind] ?? 0 : 0;
+      if (kind && used < reserved[kind]) {
+        reservedUsed[kind] = used + 1;
         return "reserved";
       }
       leftOut += 1;

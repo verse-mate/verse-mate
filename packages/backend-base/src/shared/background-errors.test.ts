@@ -13,8 +13,9 @@ import {
   watchWorkerErrors,
 } from "./background-errors";
 import bullmqRedisConnection from "./bullmq-redis";
-import {
+import shared, {
   type QueueWorkerEntry,
+  exitOnFailure,
   startBackgroundOrExit,
   startQueueWorkers,
 } from "./shared.plugin";
@@ -179,6 +180,23 @@ describe("start-up", () => {
     await failStartup(new Error("migrations never finished"), deps);
 
     expect(steps).toEqual(["report startup", "flush", "exit 1"]);
+  });
+
+  it("exits even when the reports cannot be sent", async () => {
+    silenceConsoleErrors();
+    const { posthog } = shared.decorator;
+    const unreachable = spyOn(posthog, "disconnect").mockRejectedValue(
+      new Error("Timeout while shutting down PostHog"),
+    );
+    cleanups.push(() => unreachable.mockRestore());
+    const { steps, deps } = exitRecorder();
+
+    await failStartup(new Error("migrations never finished"), {
+      ...deps,
+      flush: exitOnFailure.flush,
+    });
+
+    expect(steps).toEqual(["report startup", "exit 1"]);
   });
 
   it("exits through the report when the background start fails", async () => {
