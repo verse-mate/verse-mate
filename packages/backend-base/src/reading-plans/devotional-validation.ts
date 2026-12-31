@@ -173,6 +173,8 @@ function sentences(text: string) {
     .filter((sentence) => sentence.trim());
 }
 
+export const withoutQuotes = (text: string) => text.replace(DOUBLE_QUOTED, " ");
+
 export function quotedPhrases(
   text: string,
   books: ReadonlyMap<string, number>,

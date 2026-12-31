@@ -1,0 +1,209 @@
+{
+  "shelves": {
+    "titles": {
+      "featured": "Destaques",
+      "by-theme": "Por tema",
+      "by-book": "Por livro",
+      "short-plans": "Planos curtos",
+      "bible-in-a-year": "Bíblia em um ano"
+    },
+    "made_from": "a707370f14b017a6",
+    "translator": "translator-1",
+    "reviewer": "reviewer-1",
+    "review": "ok"
+  },
+  "plans": {
+    "acts-in-28-days": {
+      "title": "Atos em 28 dias",
+      "description": "Acompanhe a igreja primitiva de Jerusalém a Roma, um capítulo de Atos por dia.",
+      "days": {},
+      "made_from": "958d418fe699a5b2",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "advent": {
+      "title": "Advento",
+      "description": "Vinte e cinco dias, da primeira promessa em Gênesis ao nascimento de Jesus, para as semanas antes do Natal ou qualquer época do ano.",
+      "days": {
+        "1": "A primeira promessa",
+        "2": "Uma bênção para todas as nações",
+        "3": "Uma estrela virá de Jacó",
+        "4": "Um profeta como Moisés",
+        "5": "Um trono para sempre",
+        "6": "Emanuel",
+        "7": "Uma grande luz",
+        "8": "Um ramo do tronco de Jessé",
+        "9": "Consolem o meu povo",
+        "10": "O servo que sofre",
+        "11": "Um Renovo justo",
+        "12": "De Belém virá o governante",
+        "13": "O mensageiro",
+        "14": "No princípio era o Verbo",
+        "15": "Zacarias no templo",
+        "16": "O anjo visita Maria",
+        "17": "Maria visita Isabel",
+        "18": "O nascimento de João",
+        "19": "A genealogia de Jesus",
+        "20": "O sonho de José",
+        "21": "A caminho de Belém",
+        "22": "Pastores no campo",
+        "23": "Simeão e Ana",
+        "24": "Os magos",
+        "25": "O Verbo se fez carne"
+      },
+      "made_from": "28ae561a22844af2",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "anxiety-and-peace": {
+      "title": "Ansiedade e paz",
+      "description": "Uma semana de passagens para dias de ansiedade, sobre a paz que Deus dá e o cuidado que ele tem com você.",
+      "days": {
+        "1": "Não se preocupem",
+        "2": "A paz que guarda",
+        "3": "O Senhor é o meu pastor",
+        "4": "Não tenha medo",
+        "5": "Que o coração de vocês não fique perturbado",
+        "6": "Ele cuida de você",
+        "7": "Descanso para os cansados"
+      },
+      "made_from": "8898d8fbcc96d8c5",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "bible-in-90-days": {
+      "title": "Bíblia em 90 dias",
+      "description": "Leia a Bíblia inteira na ordem dos livros, de Gênesis a Apocalipse, em 90 dias, com leituras de tamanho parecido, cerca de 13 capítulos por dia.",
+      "days": {},
+      "made_from": "3d7eae9ccfe9b505",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "bible-in-a-year": {
+      "title": "Bíblia em um ano",
+      "description": "Leia a Bíblia inteira na ordem dos livros, de Gênesis a Apocalipse, em 365 dias, com leituras de tamanho parecido.",
+      "days": {},
+      "made_from": "eec7982cea4b2d30",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "forgiveness": {
+      "title": "Perdão",
+      "description": "Cinco dias sobre receber o perdão de Deus e perdoar os outros.",
+      "days": {
+        "1": "Um coração puro",
+        "2": "O pai corre ao encontro do filho",
+        "3": "Setenta vezes sete",
+        "4": "Assim como o Senhor perdoou vocês",
+        "5": "Se confessarmos"
+      },
+      "made_from": "195e344b3fc886fb",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "gospels-in-30-days": {
+      "title": "Os Evangelhos em 30 dias",
+      "description": "Caminhe com Jesus por Mateus, Marcos, Lucas e João em um mês.",
+      "days": {},
+      "made_from": "6535825ffb94e546",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "holy-week": {
+      "title": "Semana Santa",
+      "description": "Oito dias, da entrada de Jesus em Jerusalém ao túmulo vazio.",
+      "days": {
+        "1": "O Rei chega a Jerusalém",
+        "2": "A purificação do templo",
+        "3": "Perguntas no templo",
+        "4": "A unção em Betânia",
+        "5": "A Última Ceia",
+        "6": "A cruz",
+        "7": "O túmulo é selado",
+        "8": "Ele ressuscitou"
+      },
+      "made_from": "28f8520438ff9f0f",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "hope": {
+      "title": "Esperança",
+      "description": "Sete dias com passagens que se agarram à esperança quando a vida está difícil.",
+      "days": {
+        "1": "A esperança que não decepciona",
+        "2": "Uma esperança viva",
+        "3": "Por que você está abatida, ó minha alma?",
+        "4": "Misericórdias novas a cada manhã",
+        "5": "Força para os cansados",
+        "6": "Uma âncora para a alma",
+        "7": "Faço novas todas as coisas"
+      },
+      "made_from": "2b753ce533917f0d",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "john-in-21-days": {
+      "title": "João em 21 dias",
+      "description": "Leia o Evangelho de João, um capítulo por dia, e veja quem Jesus diz ser.",
+      "days": {},
+      "made_from": "7c9ec75c1526aa79",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "mcheyne": {
+      "title": "Plano de leitura bíblica de M'Cheyne",
+      "description": "O calendário de Robert Murray M'Cheyne, de 1842: quatro leituras por dia que percorrem, em um ano, o Antigo Testamento uma vez e o Novo Testamento e os Salmos duas vezes.",
+      "days": {},
+      "made_from": "114795728edbed2d",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "new-testament-in-90-days": {
+      "title": "Novo Testamento em 90 dias",
+      "description": "Leia o Novo Testamento, de Mateus a Apocalipse, em três meses, alguns capítulos por dia.",
+      "days": {},
+      "made_from": "b6848c3020562058",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "proverbs-in-31-days": {
+      "title": "Provérbios em 31 dias",
+      "description": "Um capítulo de Provérbios por dia, para um mês de sabedoria.",
+      "days": {},
+      "made_from": "e7868a8ff03d4097",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "psalms-in-30-days": {
+      "title": "Salmos em 30 dias",
+      "description": "Ore com todos os 150 salmos em um mês, com leituras de tamanho parecido.",
+      "days": {},
+      "made_from": "e7a490ff3b48889a",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    },
+    "romans-in-16-days": {
+      "title": "Romanos em 16 dias",
+      "description": "Leia a carta de Paulo aos Romanos, um capítulo por dia, do pecado e da graça à vida no Espírito.",
+      "days": {},
+      "made_from": "5f78f7a28780e5cf",
+      "translator": "translator-1",
+      "reviewer": "reviewer-1",
+      "review": "ok"
+    }
+  }
+}
