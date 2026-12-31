@@ -174,6 +174,7 @@ For readers across Latin America, Spain and the United States.
     says righteous, contrite, fortress, palace guard.
   - A claim that moved: "no tienen límites" for "never fail", "las primeras mujeres que" for "the
     women were the first to".
+  - "Tienda" alone, heard as a shop. Say "tienda de campaña" or "carpa" the first time.
   - A question that makes the reader a man: "ocupado", "cansado", "solo".
   - A word cut off from the one it belongs to, so the reader joins it to the wrong one. Keep them side by side.
   - A quote that breaks the sentence around it. Read aloud through the quotation marks: person, tense and mood must
