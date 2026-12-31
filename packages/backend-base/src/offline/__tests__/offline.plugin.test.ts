@@ -25,7 +25,8 @@ const mockManifest: OfflineManifest = {
   topic_languages: [],
 };
 
-const mockLastModified = new Date("2025-01-01T00:00:00Z");
+const mockLastModified = new Date("2025-01-01T00:00:00.123Z");
+const LATER = "2025-01-02T00:00:00Z";
 
 const SIGNED_IN_USER = `offline-reader-${randomUUID()}`;
 let validToken: string;
@@ -104,6 +105,8 @@ describe("Offline Plugin", () => {
 
   beforeEach(() => {
     repositorySpies.getAllTopics.mockClear();
+    repositorySpies.getAllExplanations.mockClear();
+    repositorySpies.getAllVerses.mockClear();
   });
 
   it("GET /offline/manifest returns manifest", async () => {
@@ -138,11 +141,12 @@ describe("Offline Plugin", () => {
   it("GET /offline/bible/:versionKey supports conditional requests (304)", async () => {
     const response = await app.handle(
       new Request("http://localhost/offline/bible/NASB1995", {
-        headers: { "If-Modified-Since": "2025-01-02T00:00:00Z" },
+        headers: { "If-Modified-Since": LATER },
       }),
     );
     expect(response.status).toBe(304);
     expect(await response.text()).toBe("");
+    expect(repositorySpies.getAllVerses).not.toHaveBeenCalled();
   });
 
   it("GET /offline/bible/:versionKey returns 200 if modified", async () => {
@@ -232,5 +236,31 @@ describe("Offline Plugin", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("public, max-age=86400");
     expect(chaptersWithAudio(await response.json())).toEqual([1]);
+  });
+
+  it("GET /offline/commentaries/:languageCode loads the texts once", async () => {
+    expect((await getCommentaries()).status).toBe(200);
+    expect(repositorySpies.getAllExplanations).toHaveBeenCalledTimes(1);
+  });
+
+  it("GET /offline/commentaries/:languageCode answers 304 without loading the texts", async () => {
+    repositorySpies.getCommentaryUpdatedAt.mockResolvedValueOnce(
+      mockLastModified as any,
+    );
+    const response = await getCommentaries({
+      "If-Modified-Since": LATER,
+    });
+    expect(response.status).toBe(304);
+    expect(repositorySpies.getAllExplanations).not.toHaveBeenCalled();
+  });
+
+  it("GET /offline/commentaries/:languageCode returns 404 for a language with none, conditional or not", async () => {
+    const conditional = { "If-Modified-Since": LATER };
+    for (const headers of [undefined, conditional]) {
+      const response = await app.handle(
+        new Request("http://localhost/offline/commentaries/zz", { headers }),
+      );
+      expect(response.status).toBe(404);
+    }
   });
 });

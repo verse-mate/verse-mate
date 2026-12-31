@@ -1,6 +1,29 @@
 import { BibleRepository } from "../bible/repository/bible.repository";
 import type { db } from "./shared.plugin";
 
+const MAX_CHAPTER = 150;
+const MAX_VERSE = 176;
+
+const VERSE_QUOTE =
+  /{\s*verse:([\w\d .'\-]{1,40})\s+(\d+):(\d+)(?:-(\d+))?\s*}/g;
+const CHAPTER_QUOTE = /{\s*chapter:([\w\d .'\-]{1,40})\s+(\d+)(?:-(\d+))?\s*}/g;
+
+const VERSES_IN_LONGEST_BOOK = MAX_CHAPTER * MAX_VERSE;
+
+export function quotesMoreThanABook(text: string): boolean {
+  const count = (first: string, last: string | undefined, max: number) =>
+    Math.max(0, Math.min(Number(last ?? first), max) - Number(first) + 1);
+
+  let verses = 0;
+  for (const [, , , first, last] of text.matchAll(VERSE_QUOTE)) {
+    verses += count(first, last, MAX_VERSE);
+  }
+  for (const [, , first, last] of text.matchAll(CHAPTER_QUOTE)) {
+    verses += count(first, last, MAX_CHAPTER) * MAX_VERSE;
+  }
+  return verses > VERSES_IN_LONGEST_BOOK;
+}
+
 /**
  * Normalize book names to handle common variations
  * Maps singular/alternate forms to the canonical plural forms used in the database
@@ -11,8 +34,8 @@ function normalizeBookName(bookName: string): string {
   // Handle common book name variations
   const bookNameMap: Record<string, string> = {
     Psalm: "Psalms",
-    "Song of Solomon": "Song of Songs",
-    "Song of Song": "Song of Songs",
+    "Song of Songs": "Song of Solomon",
+    "Song of Song": "Song of Solomon",
     "1 Corinthian": "1 Corinthians",
     "2 Corinthian": "2 Corinthians",
     "1 Thessalonian": "1 Thessalonians",
@@ -129,12 +152,10 @@ export async function parseAndInjectVerses(
   const bibleRepository = new BibleRepository(database);
 
   // Handle verse placeholders (tolerate optional whitespace inside braces)
-  const verseRegex = /{\s*verse:([\w\d .'\-]+)\s+(\d+):(\d+)(?:-(\d+))?\s*}/g;
-  const versePlaceholders = [...text.matchAll(verseRegex)];
+  const versePlaceholders = [...text.matchAll(VERSE_QUOTE)];
 
   // Handle chapter placeholders (tolerate optional whitespace inside braces)
-  const chapterRegex = /{\s*chapter:([\w\d .'\-]+)\s+(\d+)(?:-(\d+))?\s*}/g;
-  const chapterPlaceholders = [...text.matchAll(chapterRegex)];
+  const chapterPlaceholders = [...text.matchAll(CHAPTER_QUOTE)];
 
   if (versePlaceholders.length === 0 && chapterPlaceholders.length === 0) {
     return text;
@@ -150,7 +171,6 @@ export async function parseAndInjectVerses(
     );
   }
 
-  // Process verse placeholders
   const verseRefs = versePlaceholders.map((match) => {
     const startVerse = Number.parseInt(match[3], 10);
     const endVerse = match[4] ? Number.parseInt(match[4], 10) : startVerse;
@@ -164,46 +184,70 @@ export async function parseAndInjectVerses(
     };
   });
 
-  let processedText = textWithHeaders;
+  const chapterKey = (ref: { bookName: string; chapterNumber: number }) =>
+    `${ref.bookName} ${ref.chapterNumber}`;
 
-  // Process verse placeholders - we need to handle each original placeholder separately
-  // because a range like {verse:Joel 2:28-32} needs to be replaced with the concatenated text of all verses in that range
-  for (const verseRef of verseRefs) {
-    const fetchedVerses =
-      await bibleRepository.getSpecificVersesByBookNameAndChapter(
-        verseRef.bookName,
-        verseRef.chapterNumber,
-        bibleVersion,
-        Array.from(
-          { length: verseRef.endVerse - verseRef.startVerse + 1 },
-          (_, i) => verseRef.startVerse + i,
-        ),
-      );
-
-    if (fetchedVerses.length > 0) {
-      // Concatenate all verses in the range
-      // Use verse numbers only if includeVerseNumbers is true (default behavior for backward compatibility)
-      const includeVerseNumbers = options?.includeVerseNumbers !== false;
-      const versesText = fetchedVerses
-        .map((v) =>
-          includeVerseNumbers ? `${v.verseNumber}\n${v.text}` : v.text,
-        )
-        .join("\n");
-
-      let replacementText = versesText;
-      if (options?.includeReference) {
-        const referenceString = `(${verseRef.bookName} ${verseRef.chapterNumber}:${verseRef.startVerse}${verseRef.isRange ? `-${verseRef.endVerse}` : ""})`;
-        replacementText = `${versesText} ${referenceString}`;
-      }
-
-      // Replace the original placeholder (which may include a range like 28-32)
-      const replacementRegex = new RegExp(
-        verseRef.fullMatch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-        "g",
-      );
-      processedText = processedText.replace(replacementRegex, replacementText);
+  const quotedChapters = new Map<
+    string,
+    {
+      bookName: string;
+      chapterNumber: number;
+      startVerse: number;
+      endVerse: number;
     }
+  >();
+  for (const { bookName, chapterNumber, startVerse, endVerse } of verseRefs) {
+    if (chapterNumber > MAX_CHAPTER || startVerse > MAX_VERSE) continue;
+    const key = chapterKey({ bookName, chapterNumber });
+    const known = quotedChapters.get(key);
+    quotedChapters.set(key, {
+      bookName,
+      chapterNumber,
+      startVerse: Math.min(startVerse, known?.startVerse ?? startVerse),
+      endVerse: Math.max(Math.min(endVerse, MAX_VERSE), known?.endVerse ?? 0),
+    });
   }
+
+  const quotedVerses = Map.groupBy(
+    quotedChapters.size > 0
+      ? await bibleRepository.getVerseRanges(
+          [...quotedChapters.values()],
+          bibleVersion,
+        )
+      : [],
+    chapterKey,
+  );
+
+  const includeVerseNumbers = options?.includeVerseNumbers !== false;
+  const replacements = new Map<string, string>();
+  for (const verseRef of verseRefs) {
+    if (replacements.has(verseRef.fullMatch)) continue;
+    const { bookName, chapterNumber, startVerse, endVerse } = verseRef;
+    const verses = (quotedVerses.get(chapterKey(verseRef)) ?? []).filter(
+      ({ verseNumber }) => verseNumber >= startVerse && verseNumber <= endVerse,
+    );
+    if (verses.length === 0) continue;
+
+    const versesText = verses
+      .map(({ verseNumber, text }) =>
+        includeVerseNumbers ? `${verseNumber}\n${text}` : text,
+      )
+      .join("\n");
+    const range = verseRef.isRange ? `${startVerse}-${endVerse}` : startVerse;
+    replacements.set(
+      verseRef.fullMatch,
+      options?.includeReference
+        ? `${versesText} (${bookName} ${chapterNumber}:${range})`
+        : versesText,
+    );
+  }
+
+  let processedText = textWithHeaders.replace(
+    VERSE_QUOTE,
+    (placeholder) => replacements.get(placeholder) ?? placeholder,
+  );
+
+  if (chapterPlaceholders.length === 0) return processedText;
 
   // Process chapter placeholders
   const chapterRefs = chapterPlaceholders.map((match) => ({
@@ -228,7 +272,7 @@ export async function parseAndInjectVerses(
     // Process each chapter in the range
     for (
       let chapterNum = chapterRef.startChapter;
-      chapterNum <= chapterRef.endChapter;
+      chapterNum <= Math.min(chapterRef.endChapter, MAX_CHAPTER);
       chapterNum++
     ) {
       const { chapter } = await bibleRepository.getChapterByBookNameAndNumber(
@@ -247,7 +291,6 @@ export async function parseAndInjectVerses(
         if (verses) {
           // Format chapter content as verses with numbers
           // Use verse numbers only if includeVerseNumbers is true (default behavior for backward compatibility)
-          const includeVerseNumbers = options?.includeVerseNumbers !== false;
           const formattedVerses = verses
             .map((verse) =>
               includeVerseNumbers
@@ -282,7 +325,10 @@ ${formattedVerses}
       chapterRef.fullMatch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
       "g",
     );
-    processedText = processedText.replace(replacementRegex, replacementText);
+    processedText = processedText.replace(
+      replacementRegex,
+      () => replacementText,
+    );
   }
 
   return processedText;

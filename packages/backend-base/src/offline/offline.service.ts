@@ -73,14 +73,6 @@ export class OfflineService {
   }
 
   /**
-   * Check if a Bible version exists
-   */
-  async bibleVersionExists(versionKey: string): Promise<boolean> {
-    const verses = await this.offlineRepository.getAllVerses(versionKey);
-    return verses.length > 0;
-  }
-
-  /**
    * Get all commentaries for a language, including presigned audio URLs
    * for every non-stale variant (TASK-010). Each request regenerates the
    * URLs; clients cache the blobs by content_hash, not by URL.
@@ -132,15 +124,6 @@ export class OfflineService {
   }
 
   /**
-   * Check if commentaries exist for a language
-   */
-  async commentaryExists(languageCode: string): Promise<boolean> {
-    const explanations =
-      await this.offlineRepository.getAllExplanations(languageCode);
-    return explanations.length > 0;
-  }
-
-  /**
    * Get all topics for a language
    */
   async getTopicsData(languageCode: string) {
@@ -152,14 +135,6 @@ export class OfflineService {
    */
   async getTopicsLastModified(languageCode: string): Promise<Date | null> {
     return this.offlineRepository.getTopicsUpdatedAt(languageCode);
-  }
-
-  /**
-   * Check if topics exist for a language
-   */
-  async topicsExist(languageCode: string): Promise<boolean> {
-    const topicsData = await this.offlineRepository.getAllTopics(languageCode);
-    return topicsData.topics.length > 0;
   }
 
   /**

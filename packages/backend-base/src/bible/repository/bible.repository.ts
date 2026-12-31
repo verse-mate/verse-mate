@@ -307,6 +307,47 @@ export class BibleRepository {
     return verses;
   }
 
+  async getVerseRanges(
+    ranges: {
+      bookName: string;
+      chapterNumber: number;
+      startVerse: number;
+      endVerse: number;
+    }[],
+    versionKey: string,
+  ) {
+    const { rows } = await sql<{
+      bookName: string;
+      chapterNumber: number;
+      verseNumber: number;
+      text: string;
+    }>`
+      SELECT
+        books.name AS "bookName",
+        chapters.chapter_number AS "chapterNumber",
+        verses.verse_number AS "verseNumber",
+        verses.text
+      FROM unnest(
+        ${ranges.map((r) => r.bookName)}::text[],
+        ${ranges.map((r) => r.chapterNumber)}::int[],
+        ${ranges.map((r) => r.startVerse)}::int[],
+        ${ranges.map((r) => r.endVerse)}::int[]
+      ) AS wanted (book_name, chapter_number, start_verse, end_verse)
+      INNER JOIN books ON books.name = wanted.book_name
+      INNER JOIN chapters
+        ON chapters.book_id = books.book_id
+        AND chapters.chapter_number = wanted.chapter_number
+      INNER JOIN bible_versions
+        ON bible_versions.version_key = ${versionKey}
+      INNER JOIN verses
+        ON verses.chapter_id = chapters.chapter_id
+        AND verses.version_id = bible_versions.id
+        AND verses.verse_number BETWEEN wanted.start_verse AND wanted.end_verse
+      ORDER BY verses.verse_number
+    `.execute(this.db.getOrCreateConnection());
+    return rows;
+  }
+
   async saveExplanation({
     type,
     explanation,
