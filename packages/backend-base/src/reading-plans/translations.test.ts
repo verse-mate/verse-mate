@@ -20,6 +20,7 @@ import * as sixPlans from "database/migrations/20261231130000-spanish-devotional
 import * as newTestament from "database/migrations/20261231140000-spanish-devotionals-of-new-testament-in-90-days";
 import * as bibleIn90Days from "database/migrations/20261231150000-spanish-devotionals-of-bible-in-90-days";
 import * as bibleInAYear from "database/migrations/20261231160000-spanish-devotionals-of-bible-in-a-year";
+import * as hopeQuestions from "database/migrations/20261231165000-clearer-spanish-questions-in-hope";
 import { sql } from "kysely";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
@@ -217,6 +218,7 @@ describe("the migrations of the texts by language", () => {
     newTestament,
     bibleIn90Days,
     bibleInAYear,
+    hopeQuestions,
   ];
   const inSpanish = async (on: Conn) =>
     Promise.all(
