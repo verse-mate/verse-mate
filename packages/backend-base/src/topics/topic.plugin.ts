@@ -10,7 +10,10 @@ import {
 } from "../common/response-schemas";
 import { resolveLanguage } from "../jesus/utils/language.utils";
 import shared from "../shared/shared.plugin";
-import { parseAndInjectVerses } from "../shared/verse-parser";
+import {
+  parseAndInjectVerses,
+  quotesMoreThanABook,
+} from "../shared/verse-parser";
 import { TopicService } from "./services/topic.service";
 
 // Response schemas
@@ -361,6 +364,9 @@ const plugin = new Elysia()
             throw new ValidationError(
               `Content is too long: ${MAX_PARSED_CONTENT_LENGTH} characters at most`,
             );
+          }
+          if (quotesMoreThanABook(content)) {
+            throw new ValidationError("Content quotes too many verses");
           }
           const parsedContent = await topicService.parseTopicReferences(
             content,

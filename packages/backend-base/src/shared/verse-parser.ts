@@ -4,6 +4,26 @@ import type { db } from "./shared.plugin";
 const MAX_CHAPTER = 150;
 const MAX_VERSE = 176;
 
+const VERSE_QUOTE =
+  /{\s*verse:([\w\d .'\-]{1,40})\s+(\d+):(\d+)(?:-(\d+))?\s*}/g;
+const CHAPTER_QUOTE = /{\s*chapter:([\w\d .'\-]{1,40})\s+(\d+)(?:-(\d+))?\s*}/g;
+
+const VERSES_IN_LONGEST_BOOK = MAX_CHAPTER * MAX_VERSE;
+
+export function quotesMoreThanABook(text: string): boolean {
+  const count = (first: string, last: string | undefined, max: number) =>
+    Math.max(0, Math.min(Number(last ?? first), max) - Number(first) + 1);
+
+  let verses = 0;
+  for (const [, , , first, last] of text.matchAll(VERSE_QUOTE)) {
+    verses += count(first, last, MAX_VERSE);
+  }
+  for (const [, , first, last] of text.matchAll(CHAPTER_QUOTE)) {
+    verses += count(first, last, MAX_CHAPTER) * MAX_VERSE;
+  }
+  return verses > VERSES_IN_LONGEST_BOOK;
+}
+
 /**
  * Normalize book names to handle common variations
  * Maps singular/alternate forms to the canonical plural forms used in the database
@@ -132,12 +152,10 @@ export async function parseAndInjectVerses(
   const bibleRepository = new BibleRepository(database);
 
   // Handle verse placeholders (tolerate optional whitespace inside braces)
-  const verseRegex = /{\s*verse:([\w\d .'\-]+)\s+(\d+):(\d+)(?:-(\d+))?\s*}/g;
-  const versePlaceholders = [...text.matchAll(verseRegex)];
+  const versePlaceholders = [...text.matchAll(VERSE_QUOTE)];
 
   // Handle chapter placeholders (tolerate optional whitespace inside braces)
-  const chapterRegex = /{\s*chapter:([\w\d .'\-]+)\s+(\d+)(?:-(\d+))?\s*}/g;
-  const chapterPlaceholders = [...text.matchAll(chapterRegex)];
+  const chapterPlaceholders = [...text.matchAll(CHAPTER_QUOTE)];
 
   if (versePlaceholders.length === 0 && chapterPlaceholders.length === 0) {
     return text;
@@ -225,7 +243,7 @@ export async function parseAndInjectVerses(
   }
 
   let processedText = textWithHeaders.replace(
-    verseRegex,
+    VERSE_QUOTE,
     (placeholder) => replacements.get(placeholder) ?? placeholder,
   );
 

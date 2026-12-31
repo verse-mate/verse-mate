@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { db } from "database";
 import { BibleRepository } from "../bible/repository/bible.repository";
-import { parseAndInjectVerses } from "./verse-parser";
+import { parseAndInjectVerses, quotesMoreThanABook } from "./verse-parser";
 
 const VERSION = "NASB1995";
 
@@ -114,4 +114,18 @@ describe("parseAndInjectVerses", () => {
       ).toBe(first);
     },
   );
+});
+
+describe("quotesMoreThanABook", () => {
+  it.each([
+    ["{chapter:Psalms 1-150}", false],
+    ["{chapter:Psalms 1-99999999999}", false],
+    ["{verse:Psalms 119:1-176}".repeat(150), false],
+    ["{chapter:Psalms 1-150} {verse:John 3:16}", true],
+    ["{chapter:Psalms 1-150}{chapter:Psalms 1-149}", true],
+    ["{verse:Psalms 119:1-176}".repeat(151), true],
+    ["{chapter:Genesis 50-1} {chapter:Psalms 1-150}", false],
+  ])("%p", (text, expected) => {
+    expect(quotesMoreThanABook(text)).toBe(expected);
+  });
 });

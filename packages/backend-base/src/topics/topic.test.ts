@@ -1,7 +1,8 @@
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, spyOn } from "bun:test";
 import { Elysia } from "elysia";
 
 import authPlugin from "../auth/auth.plugin";
+import { BibleRepository } from "../bible/repository/bible.repository";
 import { getTestClient } from "../shared/test-client";
 import Backend from "./topic.plugin";
 
@@ -318,12 +319,26 @@ describe("Topics Plugin", () => {
       expect(data?.parsedContent).toBeDefined();
     });
 
-    it("refuses content far longer than any topic's", async () => {
+    it("refuses content over the length limit", async () => {
       const { status } = await testClient.topics["parse-references"].post({
         content: "{verse:Psalms 119:1-176}".repeat(1000),
         bibleVersion: "NASB1995",
       });
       expect(status).toBe(400);
+    });
+
+    it("refuses short content that quotes more than a whole book", async () => {
+      const chapters = spyOn(
+        BibleRepository.prototype,
+        "getChapterByBookNameAndNumber",
+      );
+      const { status } = await testClient.topics["parse-references"].post({
+        content: "{chapter:Psalms 1-150}".repeat(2),
+        bibleVersion: "NASB1995",
+      });
+      expect(status).toBe(400);
+      expect(chapters).not.toHaveBeenCalled();
+      chapters.mockRestore();
     });
 
     it("returns error for invalid Bible version", async () => {
