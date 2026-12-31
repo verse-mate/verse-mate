@@ -146,7 +146,8 @@ For readers across Latin America, Spain and the United States.
   "de camino al trabajo"). No regional slang and no Spain-only past ("has visto esta mañana" for "viste").
 - **150 to 300 words** in the paragraphs. Spanish runs longer; most days land near 220.
 - **Leave the subject out** where the verb carries it. Repeating "él", "ella" and "ellos" is the
-  first sign of a translation.
+  first sign of a translation. When the sentence before had another subject, name this one: a verb alone
+  belongs to the last person mentioned.
 - **Watch these English habits:** strings of gerunds ("orando y esperando" at the start of a clause),
   the passive ("fue dado por"), "su" with no clear owner, "tu" on every noun ("levanta la mano", not
   "tu mano"), adjectives before the noun, a possessive or an article copied over, "es que" fillers, and
