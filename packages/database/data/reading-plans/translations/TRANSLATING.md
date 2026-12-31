@@ -237,4 +237,12 @@ For readers in Brazil. Readers elsewhere get the same text.
   - A quote that breaks the sentence around it. Read aloud through the quotation marks: person, tense and mood must hold.
   - A closing question that has to be read twice, or one made shorter that asks something else. A yes or no question stays one,
     a temptation stays a temptation, a contrast stays.
+- **What the first Portuguese review found.**
+  - The closing question is the weakest line: 8 of the first 19 were sent back. Do not open it on a preposition that waits for its
+    verb ("De quem", "Para que", "De qual"). Say it aloud once, then check it against the English.
+  - More words with two readings: "de novo" (again, anew), "voltar atrás", "aniversário" (heard as a birthday), "para" as a verb,
+    "sair daqui", "de uma vez", "mudar" for something shaken.
+  - "Seu" right after another person's name: "tomar o seu jugo" is the reader's yoke. Say "o jugo de Jesus".
+  - A quote that follows a noun is a noun phrase, not a command.
+  - When a psalm turns from "ele" to "tu", show it: quote both.
   - A text that takes for granted something hard about the reader where the English says "if" or "perhaps".
