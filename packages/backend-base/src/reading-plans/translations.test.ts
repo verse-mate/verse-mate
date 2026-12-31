@@ -20,6 +20,7 @@ import * as sixPlans from "database/migrations/20261231130000-spanish-devotional
 import * as newTestament from "database/migrations/20261231140000-spanish-devotionals-of-new-testament-in-90-days";
 import * as bibleIn90Days from "database/migrations/20261231150000-spanish-devotionals-of-bible-in-90-days";
 import * as portugueseNames from "database/migrations/20270102090000-portuguese-plan-names";
+import * as portugueseShortPlans from "database/migrations/20270102100000-portuguese-devotionals-of-three-short-plans";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
 import { forgetPeople, signedIn } from "../moderation/moderation.test-helpers";
@@ -30,7 +31,7 @@ import { textsIn } from "./seed-data.test-helpers";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "0f8c90de0315da160a7f86f40a5abe272e806d17c73bd591fe4459ca8f1bcd17";
+  "44310aa2348b0bbe0da52b09dbd15a8a7b5b2cd346447331849415fec5ad025a";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
@@ -217,7 +218,7 @@ describe("the migrations of the texts by language", () => {
     newTestament,
     bibleIn90Days,
   ];
-  const portuguese: (typeof names)[] = [];
+  const portuguese: (typeof names)[] = [portugueseShortPlans];
   const releases = [
     { language: "es", names, devotionals },
     { language: "pt", names: portugueseNames, devotionals: portuguese },
