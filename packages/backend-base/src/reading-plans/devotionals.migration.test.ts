@@ -6,6 +6,7 @@ import {
   down,
   up,
 } from "database/migrations/20261224120000-reading-plan-devotionals";
+import * as corrections from "database/migrations/20270103120000-english-devotionals-follow-the-verse";
 import type Database from "database/src/models/Database";
 import type { Kysely, Transaction } from "kysely";
 
@@ -477,4 +478,28 @@ describe("the migration that adds the devotionals", () => {
     expect(waited).toBe(true);
     expect(ticked).toEqual([0, ...positions]);
   });
+});
+
+describe("the migration that corrects the English devotionals", () => {
+  it("replaces a day's old text and touches nothing else, forward or back", () =>
+    rolledBack(async (trx) => {
+      const run = await follow(trx, { slug: "bible-in-a-year", days: 10 });
+      await follow(trx, { slug: "hope", days: 7, status: "completed" });
+      const corrected = await everything(trx);
+      const seen = await seenBy(trx, run);
+      await trx
+        .updateTable("reading_plan_days")
+        .set({ devotional_text: "# The old text" })
+        .where("plan_id", "=", run.plan_id)
+        .where("day_number", "in", [3, 200])
+        .execute();
+      expect(await everything(trx)).not.toBe(corrected);
+
+      await corrections.up(trx);
+      expect(await everything(trx)).toBe(corrected);
+      expect(await seenBy(trx, run)).toEqual(seen);
+
+      await corrections.down();
+      expect(await everything(trx)).toBe(corrected);
+    }));
 });
