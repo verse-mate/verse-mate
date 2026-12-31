@@ -267,6 +267,12 @@ For readers in Brazil. Readers elsewhere get the same text.
   - "If a town does not welcome you" is a condition, not a warning that some will not.
   - Outside quotation marks, do not take a word only the Portuguese Bible has: "sede" where the English Bible says weary.
   - The people's armies became God's ("os seus exércitos") and Jesus explained what was written about Moses ("dele mesmo").
+- **What the New Testament found.** A quote that changes person inside your sentence ("perguntam se ele quer que 'mandemos descer...'"): quote less, or let
+  the verse say the whole thought.
+  - "Ela" and "ele" for people nobody named, copied from "she... he". Say "a pessoa".
+  - "Contas fechadas" are bank accounts, "fila" is people waiting, "criam na Judeia" is believing in Judea, "conta com isso" is relying on it,
+    "o próprio poder" is power itself.
+  - A title about a letter that lands on the person: "Pedro também achava Paulo difícil".
 - **A title is something people say.** Nine of the first 52 were rewritten because nobody would say them. Read it alone, before
   the text. If it is a participle ("Toda lágrima enxugada"), an adjective ("Pequena entre os clãs") or a "while" clause with nobody named, or a
   noun with a tail hung on it ("O perdão de vestir todo dia"), make it a short sentence or name the thing: "Deus enxugará toda lágrima",
