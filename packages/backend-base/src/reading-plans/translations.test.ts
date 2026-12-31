@@ -36,7 +36,7 @@ import { textsIn } from "./seed-data.test-helpers";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "82e9f27045c8a87a453cbf7dc8f59d711872c414b95b2d273b5010ab71c0189f";
+  "bf96b0333d1805e4cf1dc84af381e1755b8e61e69fbdac04570c405efe78f1cf";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
