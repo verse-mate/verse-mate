@@ -282,6 +282,17 @@ For readers in Brazil. Readers elsewhere get the same text.
   - "Aleijado" is an insult in Brazil: say what the person could not do. "Sustentar" someone is to pay for them. "Fora da terra", with no
     land named, is off the earth. "Chegar aos pés de" is an idiom. "Quebrar" a person is money trouble.
   - A closing question with "quem" or "que pessoa" far from its verb ("Que pessoa você já deu como..."): put them side by side.
+- **What the Bible in a Year found.** Titles and closing questions are the weakest lines: read each alone, aloud, as a stranger would.
+  - A title gives no feeling, motive or action the verse lacks, does not open with "Ele" or "Elas" for nobody named, and keeps the tense: "I will
+    give" is not "Deus deu".
+  - A closing question has one verb, with the person early: "Quem faz...", not "O bom trabalho de que pessoa...". "Is there someone who...?" does not
+    become "Que pessoa você...?", which accuses the reader.
+  - "Counts as" is "considera" or "é": "o texto conta isso a favor deles" is heard as telling.
+  - Two readings: "raiva de outra pessoa", "crê no seu trabalho", "terminou com ele", "carro" for a chariot, "para" beside a subject.
+  - "Isso", "aquilo" and "lhe" point to the last thing named. Name the thing.
+  - The reader has no gender: "ficar ali sem fazer nada", not "ficar parado". "Ficar para trás" does not mean alone.
+  - When the Portuguese verse lacks or changes a clause of the Berean, paraphrase the Berean without quotation marks.
+  - "Mercy, not sacrifice" is not "more than sacrifice". "Most" and "some" need a verse that says so.
 - **A title is something people say.** Nine of the first 52 were rewritten because nobody would say them. Read it alone, before
   the text. If it is a participle ("Toda lágrima enxugada"), an adjective ("Pequena entre os clãs") or a "while" clause with nobody named, or a
   noun with a tail hung on it ("O perdão de vestir todo dia"), make it a short sentence or name the thing: "Deus enxugará toda lágrima",
