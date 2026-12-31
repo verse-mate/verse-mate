@@ -60,8 +60,9 @@ export async function withoutTextsIn(
   language: string,
   work: () => Promise<void>,
 ) {
-  const [plans, days, shelves] = await textsIn(conn, language);
-  await conn.transaction().execute(async (trx) => {
+  const current = shared.store.db.getOrCreateConnection();
+  const [plans, days, shelves] = await textsIn(current, language);
+  await current.transaction().execute(async (trx) => {
     for (const table of TEXT_TABLES)
       await trx
         .deleteFrom(table)
@@ -71,7 +72,7 @@ export async function withoutTextsIn(
   try {
     await work();
   } finally {
-    await conn.transaction().execute(async (trx) => {
+    await current.transaction().execute(async (trx) => {
       await trx.insertInto("reading_plan_texts").values(plans).execute();
       await trx.insertInto("reading_plan_day_texts").values(days).execute();
       await trx
