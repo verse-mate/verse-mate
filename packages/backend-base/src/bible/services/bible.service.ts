@@ -1369,6 +1369,7 @@ export class BibleService {
       .select([
         "language_code",
         (eb) => eb.fn.count("explanation_id").as("count"),
+        (eb) => eb.fn.max("created_at").as("newest"),
       ])
       .where("language_code", "is not", null)
       .groupBy("language_code")
@@ -1385,13 +1386,14 @@ export class BibleService {
     // Step 3: Combine the new stats into a single map
     const newStatsMap = new Map<
       string,
-      { explanationCount: number; userCount: number }
+      { explanationCount: number; newest?: Date; userCount: number }
     >();
 
     for (const row of explanationCounts) {
       if (row.language_code) {
         newStatsMap.set(row.language_code, {
           explanationCount: Number(row.count),
+          newest: row.newest,
           userCount: 0,
         });
       }
@@ -1462,6 +1464,11 @@ export class BibleService {
           override?.native_name ?? nativeNameGetter(code) ?? code;
 
         if (existingLang) {
+          const textsChanged =
+            existingLang.explanation_count !== stats.explanationCount ||
+            (stats.newest !== undefined &&
+              stats.newest > existingLang.updated_at);
+
           // UPDATE existing language
           await trx
             .updateTable("explanation_languages")
@@ -1470,7 +1477,7 @@ export class BibleService {
               native_name,
               explanation_count: stats.explanationCount,
               user_preference_count: stats.userCount,
-              updated_at: new Date(),
+              ...(textsChanged && { updated_at: sql`now()` }),
               // `is_default` and `is_enabled` are preserved
             })
             .where("language_code", "=", code)
@@ -1485,7 +1492,6 @@ export class BibleService {
               native_name,
               explanation_count: stats.explanationCount,
               user_preference_count: stats.userCount,
-              updated_at: new Date(),
               // `is_default` and `is_enabled` will use their DB default values
             })
             .execute();

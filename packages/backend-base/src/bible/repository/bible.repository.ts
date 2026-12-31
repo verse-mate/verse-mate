@@ -26,7 +26,7 @@ import {
   sameCharRange,
   unionOfCharRanges,
 } from "../utils/highlight-range";
-import { oneChangeAtATime } from "./explanations-lock";
+import { markTextsChanged, oneChangeAtATime } from "./explanations-lock";
 
 const UNIQUE_VIOLATION = "23505";
 const FOREIGN_KEY_VIOLATION = "23503";
@@ -972,6 +972,7 @@ export class BibleRepository {
           .set({ is_active: true })
           .where("explanation_id", "in", idsToActivate)
           .executeTakeFirst();
+        await markTextsChanged(trx, language_code);
 
         return { activatedCount: Number(result.numUpdatedRows) };
       });
@@ -1111,6 +1112,7 @@ export class BibleRepository {
           .where("language_code", "=", language_code)
           .where("version", "=", version)
           .executeTakeFirst();
+        await markTextsChanged(trx, language_code);
 
         return { updatedCount: Number(result.numUpdatedRows) };
       });
