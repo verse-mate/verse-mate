@@ -412,6 +412,13 @@ describe("the check of a Portuguese devotional", () => {
       ["has 4 paragraphs where the English has 3"],
     ],
     [
+      "a sentence left over in the Bible file",
+      (text) => text.replace("palabra", "Aqui está a tradução do texto"),
+      [
+        'has "Aqui está a tradução", which is left over in the Bible file and is not Scripture',
+      ],
+    ],
+    [
       "no closing question",
       (text) => text.replace("esperança?", "esperança."),
       ["Meditation is not one question ending in ?"],
@@ -564,6 +571,18 @@ describe("the verses of a Bible file", () => {
       ["39:4:6", "Ele"],
       ["40:1:1", "O livro"],
       ["45:5:8", "Mas Deus"],
+    ]);
+  });
+
+  it("are kept without what a translator left in the file", () => {
+    expect([
+      ...versesOf(
+        "JER 1:19 “para livrá-lo.” Aqui está a tradução do capítulo 2 nas diretrizes USFM exigidas:\nPSA 89:52 Amém e Amém. ```\nPSA 98:9 com equidade. ```usfm\n",
+      ),
+    ]).toEqual([
+      ["24:1:19", "“para livrá-lo.”"],
+      ["19:89:52", "Amém e Amém."],
+      ["19:98:9", "com equidade."],
     ]);
   });
 

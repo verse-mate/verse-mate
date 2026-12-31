@@ -6,7 +6,11 @@ import {
   loadTranslatedDevotionals,
 } from "database/data/reading-plans/translations/load";
 import { quotedPhrases } from "./devotional-validation";
-import { booksIn, verseKeys } from "./translated-devotional";
+import {
+  BIBLE_FILE_LEFTOVER,
+  booksIn,
+  verseKeys,
+} from "./translated-devotional";
 
 const VERSE = /^(\S+) (\d+):(\d+) (.*)$/;
 
@@ -20,7 +24,11 @@ export function versesOf(file: string) {
   for (const line of file.replace(/^\uFEFF/, "").split(/\r?\n/)) {
     const [, code, chapter, verse, text] = line.match(VERSE) ?? [];
     const book = BOOK_CODES.indexOf(code) + 1;
-    if (book > 0) verses.set(`${book}:${chapter}:${verse}`, text);
+    if (book > 0)
+      verses.set(
+        `${book}:${chapter}:${verse}`,
+        text.split(BIBLE_FILE_LEFTOVER)[0].trim(),
+      );
   }
   return verses;
 }

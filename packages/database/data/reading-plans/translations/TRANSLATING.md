@@ -194,6 +194,10 @@ For readers in Brazil. Readers elsewhere get the same text.
   English uses it; "a gente" is too loose for these texts, except in a line someone says aloud.
 - **Words quoted from the Bible keep theirs.** That Bible says "tu" to God ("tu estás comigo") and "você"
   to people. When a quoted "tu" sits badly beside your "você", quote other words of the verse.
+- **That Bible is a draft, and part of it was translated by a machine.** Ten of its verses end with text that is not
+  Scripture: Numbers 13:33, Jeremiah 1:19, Lamentations 2:22, Luke 7:50, Psalms 88:18, 89:52, 98:9 and 99:9, Isaiah
+  42:25 and 43:28. The check refuses a day that carries any of it. Compare the sense of every quote with the
+  Berean verse, and quote other words when they disagree.
 - **A prayer in your own words** speaks to God as "Senhor" and "o Senhor" ("Senhor, eu não sei o que o Senhor está
   fazendo"), or is told instead of spoken ("Davi pede que Deus o examine"). Never "você" for God.
 - **Brazil's Portuguese.** "Estou esperando", not "estou a esperar"; "ônibus", "celular", "café da manhã". The

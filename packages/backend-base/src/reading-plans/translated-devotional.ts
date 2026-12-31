@@ -81,6 +81,8 @@ export const DEVOTIONAL_LANGUAGES: Readonly<Record<string, LanguageRules>> = {
   },
 };
 
+export const BIBLE_FILE_LEFTOVER = /```|\bUSFM\b|aqui está a tradução/iu;
+
 export type TranslatedDevotionalInput = {
   language: string;
   text: string;
@@ -230,6 +232,12 @@ export function translatedDevotionalProblems({
         `quotes "${phrase}", which is not in the verse it cites word for word`,
       );
   }
+
+  const leftover = text.match(BIBLE_FILE_LEFTOVER);
+  if (leftover)
+    problems.push(
+      `has "${leftover[0]}", which is left over in the Bible file and is not Scripture`,
+    );
 
   const refused = withoutQuotes(text).match(rules.refusedWords);
   if (refused) problems.push(`uses "${refused[1]}"`);
