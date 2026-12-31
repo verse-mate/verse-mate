@@ -176,6 +176,8 @@ For readers across Latin America, Spain and the United States.
     women were the first to".
   - A question that makes the reader a man: "ocupado", "cansado", "solo".
   - A word cut off from the one it belongs to, so the reader joins it to the wrong one. Keep them side by side.
+  - A quote that breaks the sentence around it. Read aloud through the quotation marks: person, tense and mood must
+    hold. If they do not, choose other words of the verse or say it without a quote.
   - A closing question that has to be read twice. Put it in the order someone would ask it aloud.
   - A closing question made shorter that asks something else. It points at the same thing as the English: a yes or
     no question stays one, a temptation stays a temptation, a contrast stays. Two clauses are better than a lost point.
