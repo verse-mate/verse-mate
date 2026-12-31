@@ -246,4 +246,11 @@ For readers in Brazil. Readers elsewhere get the same text.
   - "Seu" right after another person's name: "tomar o seu jugo" is the reader's yoke. Say "o jugo de Jesus".
   - A quote that follows a noun is a noun phrase, not a command.
   - When a psalm turns from "ele" to "tu", show it: quote both.
+- **What the second one found.**
+  - English word for word is the main fault: "árvore de família", "começa com deixar", "no longo meio da espera", "contar muito",
+    "uma hora fiel", "até onde chega". Ask how a Brazilian would say the thing.
+  - An English command used as a condition ("Keep a record and...") becomes real advice. Say "Quando você...".
+  - "Antes da hora" is too early, not ahead of time. "Parar o tempo", "olhar claro", "quem está esperando" and "mais que Deus" have two readings.
+  - "Que" after a person joins the nearest noun: "das pessoas que o Senhor tinha tirado dela" has God take people from a grieving woman.
+  - "Quem criou você", meaning who raised you, is heard as the Creator.
   - A text that takes for granted something hard about the reader where the English says "if" or "perhaps".
