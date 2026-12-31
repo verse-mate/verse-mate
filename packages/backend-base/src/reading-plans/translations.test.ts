@@ -33,7 +33,7 @@ import { PLAN_LANGUAGES } from "./plan-language";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "29ba7eb263633b16194a4947f1ab1b334cafe9bda325e431abee09c2708971c3";
+  "b1327967d8536d758be5a7e06928e737e4c436f0f9602e8a8f52b76fdbf77284";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
@@ -309,6 +309,26 @@ describe("the migrations of the texts by language", () => {
       for (const release of devotionals) await release.up(trx);
       expect(await inSpanish(trx)).toEqual(spanish);
       expect(await progressOf(trx, reader.id)).toEqual(progress);
+    });
+  });
+
+  it("correct the old texts of a database that already published them", async () => {
+    const spanish = await inSpanish(conn);
+    await undone(async (trx) => {
+      await trx
+        .updateTable("reading_plan_day_texts")
+        .set({ devotional_text: "# Viejo" })
+        .where("language_code", "=", "es")
+        .where("plan_id", "in", (eb) =>
+          eb
+            .selectFrom("reading_plans")
+            .select("plan_id")
+            .where("slug", "in", ["hope", "forgiveness"]),
+        )
+        .execute();
+      expect(await inSpanish(trx)).not.toEqual(spanish);
+      for (const release of devotionals.slice(1)) await release.up(trx);
+      expect(await inSpanish(trx)).toEqual(spanish);
     });
   });
 

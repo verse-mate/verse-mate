@@ -124,7 +124,8 @@ word differently is not a flag.
 ## Release
 
 A plan's devotionals go out whole, in a migration that writes them (`publishDevotionals`). A
-correction is a new migration that writes them again. Taking them back
+correction is a new migration that writes them again. Either one also updates
+`TRANSLATIONS_HASH_AT_MIGRATION` in `translations.test.ts`. Taking them back
 (`takeBackDevotionals`) returns readers to English and touches nobody's
 progress. The plan's file stays in the repo: the migration that published it reads it.
 
