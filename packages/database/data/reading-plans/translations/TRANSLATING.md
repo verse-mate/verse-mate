@@ -260,6 +260,13 @@ For readers in Brazil. Readers elsewhere get the same text.
 - **What Proverbs and The Gospels found.** "Dele", "o pai dele" and "matá-lo" after two people fall to the last one named: "a alegria dele",
   right after "Jesus", gave John's joy to Jesus. "Como seu servo" made the Lord the servant. Name the person. "Parece" for "it looks like",
   "olhar por cima do ombro" (to look down on someone), "sem querer" and "esperar demais" say something else.
+- **What reading every day beside its verses found.** The verse wins over the English. Before handing a day over, check each statement about
+  Scripture against the English Bible verse: who acts, on whom, how many, when, and why.
+  - The English sometimes says more: "a household that trusts her" where Proverbs 31:11 says her husband; "dragged" for brought; "left at once"
+    for got ready; a number of people turned into all of them. Write what the verse says.
+  - "If a town does not welcome you" is a condition, not a warning that some will not.
+  - Outside quotation marks, do not take a word only the Portuguese Bible has: "sede" where the English Bible says weary.
+  - The people's armies became God's ("os seus exércitos") and Jesus explained what was written about Moses ("dele mesmo").
 - **A title is something people say.** Nine of the first 52 were rewritten because nobody would say them. Read it alone, before
   the text. If it is a participle ("Toda lágrima enxugada"), an adjective ("Pequena entre os clãs") or a "while" clause with nobody named, or a
   noun with a tail hung on it ("O perdão de vestir todo dia"), make it a short sentence or name the thing: "Deus enxugará toda lágrima",
