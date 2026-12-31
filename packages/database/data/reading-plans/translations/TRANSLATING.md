@@ -178,6 +178,8 @@ For readers across Latin America, Spain and the United States.
   - "Tienda" alone, heard as a shop. Say "tienda de campaña" or "carpa" the first time.
   - A question that makes the reader a man: "ocupado", "cansado", "solo".
   - A word cut off from the one it belongs to, so the reader joins it to the wrong one. Keep them side by side.
+  - "Whose" questions in English order: "¿La fe de quién te ha animado?" Start with the person: "¿Quién te ha
+    animado con su fe?"
   - A quote that breaks the sentence around it. Read aloud through the quotation marks: person, tense and mood must
     hold. If they do not, choose other words of the verse or say it without a quote.
   - A closing question that has to be read twice. Put it in the order someone would ask it aloud.
