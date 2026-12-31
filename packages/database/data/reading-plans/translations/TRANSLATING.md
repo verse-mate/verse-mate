@@ -176,6 +176,8 @@ For readers across Latin America, Spain and the United States.
     women were the first to".
   - A question that makes the reader a man: "ocupado", "cansado", "solo".
   - A word cut off from the one it belongs to, so the reader joins it to the wrong one. Keep them side by side.
-  - A closing question that has to be read twice. One clause, in the order someone would ask it aloud.
+  - A closing question that has to be read twice. Put it in the order someone would ask it aloud.
+  - A closing question made shorter that asks something else. It points at the same thing as the English: a yes or
+    no question stays one, a temptation stays a temptation, a contrast stays. Two clauses are better than a lost point.
 - **Seasons and doctrine.** "El Adviento" takes its article. "Justify" is "justificar"; "hacer justo" takes a side
   the English leaves open.
