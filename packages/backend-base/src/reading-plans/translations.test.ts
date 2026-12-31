@@ -33,7 +33,7 @@ import { PLAN_LANGUAGES } from "./plan-language";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "66f96a8dbcafb1ea30df5d630e9ab8e01c30183bdd70e5442f3f8855e3ca596b";
+  "29ba7eb263633b16194a4947f1ab1b334cafe9bda325e431abee09c2708971c3";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
