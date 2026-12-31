@@ -21,6 +21,7 @@ import * as newTestament from "database/migrations/20261231140000-spanish-devoti
 import * as bibleIn90Days from "database/migrations/20261231150000-spanish-devotionals-of-bible-in-90-days";
 import * as bibleInAYear from "database/migrations/20261231160000-spanish-devotionals-of-bible-in-a-year";
 import * as hopeQuestions from "database/migrations/20261231165000-clearer-spanish-questions-in-hope";
+import * as mcheyne from "database/migrations/20261231170000-spanish-devotionals-of-mcheyne";
 import { sql } from "kysely";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
@@ -31,7 +32,7 @@ import { PLAN_LANGUAGES } from "./plan-language";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "7521affa9453788931033a28591a96ffeee84f2cdb03523e51c55e364e52760e";
+  "e974d3a96d7bbc961398f8defda318ba9bfcbacc8fd75e8f406632cc4291c6b3";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
@@ -219,6 +220,7 @@ describe("the migrations of the texts by language", () => {
     bibleIn90Days,
     bibleInAYear,
     hopeQuestions,
+    mcheyne,
   ];
   const inSpanish = async (on: Conn) =>
     Promise.all(
