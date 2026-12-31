@@ -28,6 +28,9 @@ COPY --chown=bunjs:bunjs packages/backend-base/src/bible/data/NASB1995.json /app
 
 RUN bun install kysely@0.27.4
 
+ARG RELEASE=dev
+ENV RELEASE=$RELEASE
+
 EXPOSE 3000
 
 HEALTHCHECK CMD curl -sf http://localhost:${PORT}/health || exit 1
