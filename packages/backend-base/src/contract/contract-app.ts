@@ -16,6 +16,7 @@ import lemmaPlugin from "../lemmas/lemma.plugin";
 import memorizePlugin from "../memorize/memorize.plugin";
 import moderationPlugin from "../moderation/moderation.plugin";
 import notificationsPlugin from "../notifications/notifications.plugin";
+import observabilityPlugin from "../observability/observability.plugin";
 import offlinePlugin from "../offline/offline.plugin";
 import planGroupsPlugin from "../plan-groups/plan-groups.plugin";
 import readingPlansPlugin from "../reading-plans/reading-plans.plugin";
@@ -26,6 +27,7 @@ import versionPolicyPlugin from "../versionPolicy.plugin";
 
 export function contractApp() {
   return new Elysia({ precompile: true })
+    .use(observabilityPlugin)
     .use(corsPlugin)
     .use(crawlersPlugin)
     .get("/favicon.ico", () => new Response(null, { status: 204 }))
