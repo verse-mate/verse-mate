@@ -25,7 +25,7 @@ const mockManifest: OfflineManifest = {
   topic_languages: [],
 };
 
-const mockLastModified = new Date("2025-01-01T00:00:00Z");
+const mockLastModified = new Date("2025-01-01T00:00:00.123Z");
 
 const SIGNED_IN_USER = `offline-reader-${randomUUID()}`;
 let validToken: string;
@@ -105,6 +105,7 @@ describe("Offline Plugin", () => {
   beforeEach(() => {
     repositorySpies.getAllTopics.mockClear();
     repositorySpies.getAllExplanations.mockClear();
+    repositorySpies.getAllVerses.mockClear();
   });
 
   it("GET /offline/manifest returns manifest", async () => {
@@ -144,6 +145,19 @@ describe("Offline Plugin", () => {
     );
     expect(response.status).toBe(304);
     expect(await response.text()).toBe("");
+  });
+
+  it("GET /offline/bible/:versionKey answers 304 to the date it sent, without loading the verses", async () => {
+    const url = "http://localhost/offline/bible/NASB1995";
+    const first = await app.handle(new Request(url));
+    const lastModified = first.headers.get("Last-Modified");
+    repositorySpies.getAllVerses.mockClear();
+
+    const again = await app.handle(
+      new Request(url, { headers: { "If-Modified-Since": lastModified } }),
+    );
+    expect(again.status).toBe(304);
+    expect(repositorySpies.getAllVerses).not.toHaveBeenCalled();
   });
 
   it("GET /offline/bible/:versionKey returns 200 if modified", async () => {

@@ -318,6 +318,14 @@ describe("Topics Plugin", () => {
       expect(data?.parsedContent).toBeDefined();
     });
 
+    it("refuses content far longer than any topic's", async () => {
+      const { status } = await testClient.topics["parse-references"].post({
+        content: "{verse:Psalms 119:1-176}".repeat(1000),
+        bibleVersion: "NASB1995",
+      });
+      expect(status).toBe(400);
+    });
+
     it("returns error for invalid Bible version", async () => {
       const { error, status } = await testClient.topics[
         "parse-references"

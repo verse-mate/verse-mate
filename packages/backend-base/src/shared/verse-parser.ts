@@ -1,6 +1,9 @@
 import { BibleRepository } from "../bible/repository/bible.repository";
 import type { db } from "./shared.plugin";
 
+const MAX_CHAPTER = 150;
+const MAX_VERSE = 176;
+
 /**
  * Normalize book names to handle common variations
  * Maps singular/alternate forms to the canonical plural forms used in the database
@@ -160,49 +163,58 @@ export async function parseAndInjectVerses(
       startVerse,
       endVerse,
       isRange: endVerse > startVerse,
-      verseNumbers: Array.from(
-        { length: Math.max(endVerse - startVerse + 1, 0) },
-        (_, i) => startVerse + i,
-      ),
     };
   });
 
-  const verseKey = (book: string, chapter: number, verse: number) =>
-    `${book} ${chapter}:${verse}`;
+  const chapterKey = (ref: { bookName: string; chapterNumber: number }) =>
+    `${ref.bookName} ${ref.chapterNumber}`;
 
-  const fetchedVerses =
-    verseRefs.length > 0
-      ? await bibleRepository.getVersesByReferences(
-          verseRefs.flatMap(({ bookName, chapterNumber, verseNumbers }) =>
-            verseNumbers.map((verseNumber) => ({
-              bookName,
-              chapterNumber,
-              verseNumber,
-            })),
-          ),
+  const quotedChapters = new Map<
+    string,
+    {
+      bookName: string;
+      chapterNumber: number;
+      startVerse: number;
+      endVerse: number;
+    }
+  >();
+  for (const { bookName, chapterNumber, startVerse, endVerse } of verseRefs) {
+    if (chapterNumber > MAX_CHAPTER || startVerse > MAX_VERSE) continue;
+    const key = chapterKey({ bookName, chapterNumber });
+    const known = quotedChapters.get(key);
+    quotedChapters.set(key, {
+      bookName,
+      chapterNumber,
+      startVerse: Math.min(startVerse, known?.startVerse ?? startVerse),
+      endVerse: Math.max(Math.min(endVerse, MAX_VERSE), known?.endVerse ?? 0),
+    });
+  }
+
+  const quotedVerses = Map.groupBy(
+    quotedChapters.size > 0
+      ? await bibleRepository.getVerseRanges(
+          [...quotedChapters.values()],
           bibleVersion,
         )
-      : [];
-  const textByVerse = new Map(
-    fetchedVerses.map((v) => [
-      verseKey(v.bookName, v.chapterNumber, v.verseNumber),
-      v.text,
-    ]),
+      : [],
+    chapterKey,
   );
 
   const includeVerseNumbers = options?.includeVerseNumbers !== false;
   const replacements = new Map<string, string>();
   for (const verseRef of verseRefs) {
+    if (replacements.has(verseRef.fullMatch)) continue;
     const { bookName, chapterNumber, startVerse, endVerse } = verseRef;
-    const versesText = verseRef.verseNumbers
-      .flatMap((verse) => {
-        const text = textByVerse.get(verseKey(bookName, chapterNumber, verse));
-        if (text === undefined) return [];
-        return [includeVerseNumbers ? `${verse}\n${text}` : text];
-      })
-      .join("\n");
-    if (!versesText) continue;
+    const verses = (quotedVerses.get(chapterKey(verseRef)) ?? []).filter(
+      ({ verseNumber }) => verseNumber >= startVerse && verseNumber <= endVerse,
+    );
+    if (verses.length === 0) continue;
 
+    const versesText = verses
+      .map(({ verseNumber, text }) =>
+        includeVerseNumbers ? `${verseNumber}\n${text}` : text,
+      )
+      .join("\n");
     const range = verseRef.isRange ? `${startVerse}-${endVerse}` : startVerse;
     replacements.set(
       verseRef.fullMatch,
@@ -242,7 +254,7 @@ export async function parseAndInjectVerses(
     // Process each chapter in the range
     for (
       let chapterNum = chapterRef.startChapter;
-      chapterNum <= chapterRef.endChapter;
+      chapterNum <= Math.min(chapterRef.endChapter, MAX_CHAPTER);
       chapterNum++
     ) {
       const { chapter } = await bibleRepository.getChapterByBookNameAndNumber(
@@ -295,7 +307,10 @@ ${formattedVerses}
       chapterRef.fullMatch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
       "g",
     );
-    processedText = processedText.replace(replacementRegex, replacementText);
+    processedText = processedText.replace(
+      replacementRegex,
+      () => replacementText,
+    );
   }
 
   return processedText;

@@ -16,7 +16,8 @@ function isUnchangedSince(
   return (
     ifModifiedSince !== undefined &&
     lastModified !== null &&
-    lastModified <= new Date(ifModifiedSince)
+    Math.floor(lastModified.getTime() / 1000) * 1000 <=
+      Date.parse(ifModifiedSince)
   );
 }
 

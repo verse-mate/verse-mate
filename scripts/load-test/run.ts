@@ -9,7 +9,14 @@ const STEP_RATES = [5, 10, 20, 40, 80, 160];
 const LIMIT_P95_MS = 1000;
 const LIMIT_FAILED_SHARE = 0.01;
 
-const compose = ["docker", "compose", "-f", `${import.meta.dir}/compose.yml`];
+const compose = [
+  "docker",
+  "compose",
+  "-p",
+  "vm-load-test",
+  "-f",
+  `${import.meta.dir}/compose.yml`,
+];
 const repo = `${import.meta.dir}/../..`;
 
 type Route = {

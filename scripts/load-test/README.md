@@ -43,12 +43,12 @@ books answer kept in memory, and the offline downloads loading their data once.
 
 | | Before | After |
 |---|---|---|
-| Highest step that passes | 20 per second | 40 per second (p95 0.4 s) |
-| `/offline/manifest` | 3.0 s | 0.13 s |
-| `/bible/books` | 134 ms | 4 ms |
-| `/bible/book/explanation`, p95 | 133 ms | 28 ms |
+| Highest step that passes | 20 per second | 40 per second (p95 0.3 s) |
+| `/offline/manifest` | 3.0 s | 0.12 s |
+| `/bible/books` | 134 ms | 3 ms |
+| `/bible/book/explanation`, p95 | 133 ms | 20 ms |
 | `/bible/book/explanation`, queries | 18 | 3.4 |
-| `/offline/commentaries` | 4.9 s | 4.6 s |
+| `/offline/commentaries` | 4.9 s | 4.5 s |
 
 `/offline/commentaries` is almost all disk reads of the texts.
 

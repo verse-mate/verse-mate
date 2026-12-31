@@ -307,11 +307,12 @@ export class BibleRepository {
     return verses;
   }
 
-  async getVersesByReferences(
-    references: {
+  async getVerseRanges(
+    ranges: {
       bookName: string;
       chapterNumber: number;
-      verseNumber: number;
+      startVerse: number;
+      endVerse: number;
     }[],
     versionKey: string,
   ) {
@@ -327,10 +328,11 @@ export class BibleRepository {
         verses.verse_number AS "verseNumber",
         verses.text
       FROM unnest(
-        ${references.map((r) => r.bookName)}::text[],
-        ${references.map((r) => r.chapterNumber)}::int[],
-        ${references.map((r) => r.verseNumber)}::int[]
-      ) AS wanted (book_name, chapter_number, verse_number)
+        ${ranges.map((r) => r.bookName)}::text[],
+        ${ranges.map((r) => r.chapterNumber)}::int[],
+        ${ranges.map((r) => r.startVerse)}::int[],
+        ${ranges.map((r) => r.endVerse)}::int[]
+      ) AS wanted (book_name, chapter_number, start_verse, end_verse)
       INNER JOIN books ON books.name = wanted.book_name
       INNER JOIN chapters
         ON chapters.book_id = books.book_id
@@ -339,8 +341,9 @@ export class BibleRepository {
         ON bible_versions.version_key = ${versionKey}
       INNER JOIN verses
         ON verses.chapter_id = chapters.chapter_id
-        AND verses.verse_number = wanted.verse_number
         AND verses.version_id = bible_versions.id
+        AND verses.verse_number BETWEEN wanted.start_verse AND wanted.end_verse
+      ORDER BY verses.verse_number
     `.execute(this.db.getOrCreateConnection());
     return rows;
   }

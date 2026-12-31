@@ -30,7 +30,7 @@ async function versesOf(
 }
 
 describe("parseAndInjectVerses", () => {
-  const lookup = spyOn(BibleRepository.prototype, "getVersesByReferences");
+  const lookup = spyOn(BibleRepository.prototype, "getVerseRanges");
   let genesis: string[];
   let john: string[];
 
@@ -84,6 +84,23 @@ describe("parseAndInjectVerses", () => {
         { includeVerseNumbers: false },
       ),
     ).toBe(`{verse:Genesis 1:999} ${john[0]}`);
+  });
+
+  it("asks for a chapter once however many quotes and however far a range goes", async () => {
+    lookup.mockClear();
+    const text = await parseAndInjectVerses(
+      "{verse:John 3:36-99999999999} {verse:John 3:16} {verse:John 3:2-1} {verse:John 99999999999:1}",
+      VERSION,
+      db,
+      { includeVerseNumbers: false },
+    );
+    const [last] = await versesOf("John", 3, 36, 36);
+    expect(text).toBe(
+      `${last} ${john[0]} {verse:John 3:2-1} {verse:John 99999999999:1}`,
+    );
+    expect(lookup.mock.calls.map(([ranges]) => ranges)).toEqual([
+      [{ bookName: "John", chapterNumber: 3, startVerse: 2, endVerse: 176 }],
+    ]);
   });
 
   it.each(["Song of Solomon", "Song of Songs"])(
