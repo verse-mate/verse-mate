@@ -31,6 +31,7 @@ import * as portugueseNewTestament from "database/migrations/20261231193004-port
 import * as portugueseBibleIn90Days from "database/migrations/20261231193005-portuguese-devotionals-of-bible-in-90-days";
 import * as portugueseBibleInAYear from "database/migrations/20261231193006-portuguese-devotionals-of-bible-in-a-year";
 import * as portugueseMcheyne from "database/migrations/20261231193007-portuguese-devotionals-of-mcheyne";
+import * as portugueseFollowsTheVerse from "database/migrations/20270103110000-portuguese-devotionals-follow-the-verse";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
 import { forgetPeople, signedIn } from "../moderation/moderation.test-helpers";
@@ -240,6 +241,7 @@ describe("the migrations of the texts by language", () => {
     portugueseBibleIn90Days,
     portugueseBibleInAYear,
     portugueseMcheyne,
+    portugueseFollowsTheVerse,
   ];
   const releases = [
     { language: "es", names, devotionals },
@@ -405,6 +407,31 @@ describe("the migrations of the texts by language", () => {
       );
     },
   );
+
+  it("correct the Portuguese days that said more than their verse", async () => {
+    const portugueseTexts = await textsIn(conn, "pt");
+    await undone(async (trx) => {
+      await trx
+        .updateTable("reading_plan_day_texts")
+        .set({ devotional_text: "# Antigo" })
+        .where("language_code", "=", "pt")
+        .where("day_number", "in", [62, 195, 230, 361])
+        .where("plan_id", "in", (eb) =>
+          eb
+            .selectFrom("reading_plans")
+            .select("plan_id")
+            .where("slug", "in", [
+              "bible-in-90-days",
+              "bible-in-a-year",
+              "mcheyne",
+            ]),
+        )
+        .execute();
+      expect(await textsIn(trx, "pt")).not.toEqual(portugueseTexts);
+      await portugueseFollowsTheVerse.up(trx);
+      expect(await textsIn(trx, "pt")).toEqual(portugueseTexts);
+    });
+  });
 
   it("correct a name without touching the day's devotional, and drop a title no longer written", async () => {
     await undone(async (trx) => {
