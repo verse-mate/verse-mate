@@ -52,28 +52,44 @@ describe("titles and labels made from a day's passages", () => {
     expect(day("hope 1")?.labels).toEqual(["Romanos 5:1-11"]);
   });
 
-  it("keep every number the English title has, in the same order", async () => {
-    for (const day of await daysOf("es"))
-      expect(day.shown.replace(/[^\d:,-]/g, "")).toBe(
-        day.built.replace(/[^\d:,-]/g, ""),
-      );
+  it("use the Portuguese names of the books", async () => {
+    const days = await daysOf("pt");
+    const day = (where: string) => days.find((d) => d.where === where);
+    expect(day("mcheyne 1")).toMatchObject({
+      shown: "Gênesis 1, Mateus 1, Esdras 1, Atos 1",
+      labels: ["Gênesis 1", "Mateus 1", "Esdras 1", "Atos 1"],
+    });
+    expect(day("psalms-in-30-days 1")).toMatchObject({
+      shown: "Salmos 1-7",
+      labels: [1, 2, 3, 4, 5, 6, 7].map((psalm) => `Salmo ${psalm}`),
+    });
+    expect(day("hope 1")?.labels).toEqual(["Romanos 5:1-11"]);
   });
+
+  it.each(Object.keys(PLAN_LANGUAGES))(
+    "keep every number the English title has, in the same order: %s",
+    async (language) => {
+      const numbers = (title: string) => title.replace(/[^\d:,-]/g, "");
+      for (const day of await daysOf(language))
+        expect(numbers(day.shown)).toBe(numbers(day.built));
+    },
+  );
 
   it("have 66 different names in every language", () => {
     for (const { books } of Object.values(PLAN_LANGUAGES))
       expect(new Set(books).size).toBe(66);
   });
 
-  it("have the short prophets and letters in the order of the books", () => {
-    const { books } = PLAN_LANGUAGES.es;
-    expect([31, 35, 36, 37, 45, 59, 66].map((id) => books[id - 1])).toEqual([
-      "Abdías",
-      "Habacuc",
-      "Sofonías",
-      "Hageo",
-      "Romanos",
-      "Santiago",
-      "Apocalipsis",
-    ]);
-  });
+  it.each([
+    ["es", "Abdías, Habacuc, Sofonías, Hageo, Romanos, Santiago, Apocalipsis"],
+    ["pt", "Obadias, Habacuque, Sofonias, Ageu, Romanos, Tiago, Apocalipse"],
+  ])(
+    "have the short prophets and letters in the order of the books: %s",
+    (language, names) => {
+      const { books } = PLAN_LANGUAGES[language];
+      expect(
+        [31, 35, 36, 37, 45, 59, 66].map((id) => books[id - 1]).join(", "),
+      ).toBe(names);
+    },
+  );
 });

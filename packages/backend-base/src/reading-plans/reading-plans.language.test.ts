@@ -13,11 +13,17 @@ import {
   signedIn,
   signedOut,
 } from "../moderation/moderation.test-helpers";
+import { withoutTextsIn } from "./seed-data.test-helpers";
 
 const es = loadTranslatedNames("es");
 const { plans: seeded } = loadReadingPlanSeed();
-const inSpanish = (slug: string) => {
-  const text = es.plans[slug] ?? seeded.find((p) => p.slug === slug);
+const pt = loadTranslatedNames("pt");
+const LANGUAGES = [
+  ["es", es],
+  ["pt", pt],
+] as const;
+const inLanguage = (names: typeof es, slug: string) => {
+  const text = names.plans[slug] ?? seeded.find((p) => p.slug === slug);
   return { title: text.title, description: text.description };
 };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -85,68 +91,103 @@ afterEach(async () => {
 });
 
 describe("plans in the reader's language", () => {
-  it("lists the same plans on the same shelves, with Spanish names", async () => {
-    const english = (await get("/catalog")).body;
-    const spanish = (await get("/catalog?lang=es")).body;
-    const slugs = (catalog: typeof english) =>
-      catalog.shelves.map((s: any) => [
-        s.slug,
-        s.plans.map((p: any) => p.slug),
+  it.each(LANGUAGES)(
+    "lists the same plans on the same shelves, with the names of: %s",
+    async (language, names) => {
+      const english = (await get("/catalog")).body;
+      const translated = (await get(`/catalog?lang=${language}`)).body;
+      const slugs = (catalog: typeof english) =>
+        catalog.shelves.map((s: any) => [
+          s.slug,
+          s.plans.map((p: any) => p.slug),
+        ]);
+      expect(slugs(translated)).toEqual(slugs(english));
+      expect(translated.language_code).toBe(language);
+      for (const shelf of translated.shelves) {
+        expect(shelf.title).toBe(names.shelves.titles[shelf.slug]);
+        for (const card of shelf.plans)
+          expect(card.title).toBe(inLanguage(names, card.slug).title);
+      }
+    },
+  );
+
+  it.each(LANGUAGES)(
+    "shows no English name or day title on any plan's page: %s",
+    async (language, names) => {
+      const translated = seeded.filter(({ slug }) => names.plans[slug]);
+      const english = new Set(
+        translated.flatMap((p) => [
+          p.title,
+          p.description,
+          ...p.days.map((d) => d.title),
+        ]),
+      );
+      for (const { slug, days } of translated) {
+        const page = await plan(slug, language);
+        expect(page).toMatchObject({
+          language_code: language,
+          ...inLanguage(names, slug),
+        });
+        expect(page.days).toHaveLength(days.length);
+        const left = page.days
+          .map((d: { title: string }) => d.title)
+          .filter(
+            (title: string) =>
+              english.has(title) &&
+              !/^((Job|Joel|Daniel|[12] Samuel) [\d-]+(, )?)+$/.test(title),
+          );
+        expect({ slug, left }).toEqual({ slug, left: [] });
+      }
+    },
+  );
+
+  it.each([
+    ["es", es, "Génesis 1, Mateo 1, Esdras 1, Hechos 1"],
+    ["pt", pt, "Gênesis 1, Mateus 1, Esdras 1, Atos 1"],
+  ] as const)(
+    "names a day by its passages, or by the title written for it: %s",
+    async (language, names, title) => {
+      const mcheyne = await plan("mcheyne", language);
+      expect(mcheyne.days[0].title).toBe(title);
+      expect(mcheyne.days[0].segments.map((s: any) => s.label)).toEqual([
+        "Devocional",
+        ...title.split(", "),
       ]);
-    expect(slugs(spanish)).toEqual(slugs(english));
-    expect(spanish.language_code).toBe("es");
-    for (const shelf of spanish.shelves) {
-      expect(shelf.title).toBe(es.shelves.titles[shelf.slug]);
-      for (const card of shelf.plans)
-        expect(card.title).toBe(inSpanish(card.slug).title);
-    }
+      expect((await plan("hope", language)).days[1].title).toBe(
+        names.plans.hope.days["2"],
+      );
+    },
+  );
+
+  it.each([
+    ["es", ["es-MX", "ES", "es_419"]],
+    ["pt", ["pt-BR", "pt-PT", "PT", "pt_BR"]],
+  ])("reads a regional code as its language: %s", async (language, codes) => {
+    const whole = await plan("hope", language);
+    expect(whole.language_code).toBe(language);
+    for (const code of codes) expect(await plan("hope", code)).toEqual(whole);
   });
 
-  it("shows no English name or day title on any plan's page", async () => {
-    const translated = seeded.filter(({ slug }) => es.plans[slug]);
-    const english = new Set(
-      translated.flatMap((p) => [
-        p.title,
-        p.description,
-        ...p.days.map((d) => d.title),
-      ]),
-    );
-    for (const { slug, days } of translated) {
-      const page = await plan(slug, "es");
-      expect(page).toMatchObject({ language_code: "es", ...inSpanish(slug) });
-      expect(page.days).toHaveLength(days.length);
-      const left = page.days
-        .map((d: { title: string }) => d.title)
-        .filter(
-          (title: string) =>
-            english.has(title) &&
-            !/^((Job|Joel|Daniel|[12] Samuel) [\d-]+(, )?)+$/.test(title),
-        );
-      expect({ slug, left }).toEqual({ slug, left: [] });
-    }
-  });
-
-  it("names a day by its passages, or by the title written for it", async () => {
-    const mcheyne = await plan("mcheyne", "es");
-    expect(mcheyne.days[0].title).toBe(
-      "Génesis 1, Mateo 1, Esdras 1, Hechos 1",
-    );
-    expect(mcheyne.days[0].segments.map((s: any) => s.label)).toEqual([
-      "Devocional",
-      "Génesis 1",
-      "Mateo 1",
-      "Esdras 1",
-      "Hechos 1",
-    ]);
-    expect((await plan("hope", "es")).days[1].title).toBe(
-      es.plans.hope.days["2"],
-    );
-  });
-
-  it("reads a regional code as its language", async () => {
-    const spanish = await plan("hope", "es");
-    for (const code of ["es-MX", "ES", "es_419"])
-      expect(await plan("hope", code)).toEqual(spanish);
+  it("answers in English when Portuguese is taken back, and in Spanish as before", async () => {
+    const [english, spanish] = [await plan("hope"), await plan("hope", "es")];
+    await withoutTextsIn("pt", async () => {
+      const [hope, romans] = [
+        await plan("hope", "pt"),
+        await plan("romans-in-16-days", "pt"),
+      ];
+      expect(hope).toMatchObject({
+        title: english.title,
+        description: english.description,
+      });
+      expect(hope.days.map((d: any) => [d.title, d.devotional])).toEqual(
+        english.days.map((d: any) => [d.title, d.devotional]),
+      );
+      expect(hope.days[0].segments.at(-1).label).toBe("Romanos 5:1-11");
+      expect(romans.title).toBe("Romans in 16 Days");
+      expect(romans.days[0].title).toBe("Romanos 1");
+      expect(await plan("hope", "es")).toEqual(spanish);
+    });
+    expect((await plan("hope", "pt")).title).toBe(pt.plans.hope.title);
   });
 
   it("answers in English for a language with no texts", async () => {
@@ -154,6 +195,7 @@ describe("plans in the reader's language", () => {
     for (const code of [
       "de",
       "de-DE",
+      "it",
       "en",
       "en-US-u-hc-h12",
       "ca-ES-valencia",
@@ -318,6 +360,24 @@ describe("searching in Spanish", () => {
   it("does not look in Spanish for an app that says no language", async () => {
     expect(await found("Romanos")).toEqual([]);
     expect(await found("Romans")).toEqual(["romans-in-16-days"]);
+  });
+});
+
+describe("searching in Portuguese", () => {
+  it("ignores accents and capitals, and finds ç by c", async () => {
+    for (const q of ["esperança", "ESPERANCA", "esperanca"]) {
+      expect(await found(q, "pt")).toContain("hope");
+      expect(await found(q)).toEqual([]);
+    }
+  });
+
+  it("finds a plan by its English words too, under its Portuguese name", async () => {
+    expect((await get("/search?q=Romans&lang=pt")).body.plans).toEqual([
+      expect.objectContaining({
+        slug: "romans-in-16-days",
+        title: pt.plans["romans-in-16-days"].title,
+      }),
+    ]);
   });
 });
 
