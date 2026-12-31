@@ -72,6 +72,14 @@ const emptyLists = (): LastModifiedLists => ({
   topics: [],
 });
 
+function languageName(code: string, inLanguage: string): string | undefined {
+  try {
+    return new Intl.DisplayNames([inLanguage], { type: "language" }).of(code);
+  } catch {
+    return undefined;
+  }
+}
+
 export class BibleService {
   constructor(
     private readonly db: db,
@@ -1391,29 +1399,10 @@ export class BibleService {
       for (const [code, stats] of newStatsMap.entries()) {
         const existingLang = existingLanguagesMap.get(code);
 
-        let enNameGetter: (c: string) => string | undefined;
-        let nativeNameGetter: (c: string) => string | undefined;
-        try {
-          const enDisplayNames = new Intl.DisplayNames(["en"], {
-            type: "language",
-          });
-          enNameGetter = (c) => enDisplayNames.of(c) || undefined;
-        } catch {
-          enNameGetter = () => undefined;
-        }
-        try {
-          const nativeDisplayNames = new Intl.DisplayNames([code], {
-            type: "language",
-          });
-          nativeNameGetter = (c) => nativeDisplayNames.of(c) || undefined;
-        } catch {
-          nativeNameGetter = () => undefined;
-        }
-
         const override = LANGUAGE_NAME_OVERRIDES[code];
-        const name = override?.name ?? enNameGetter(code) ?? code;
+        const name = override?.name ?? languageName(code, "en") ?? code;
         const native_name =
-          override?.native_name ?? nativeNameGetter(code) ?? code;
+          override?.native_name ?? languageName(code, code) ?? code;
 
         if (existingLang) {
           const textsChanged =

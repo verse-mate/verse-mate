@@ -5,6 +5,7 @@ import { BibleRepository } from "./repository/bible.repository";
 import { BibleService } from "./services/bible.service";
 
 const LANG = "zz-Stats";
+const NOT_A_LANGUAGE = "zz_not_one";
 const LONG_AGO = "2020-01-01T00:00:00Z";
 
 describe("the date a language's commentaries last changed", () => {
@@ -13,7 +14,7 @@ describe("the date a language's commentaries last changed", () => {
   const service = new BibleService(db, repository);
   let chapterId: number;
 
-  const addText = (version: number, isActive: boolean) =>
+  const addText = (version: number, isActive: boolean, language = LANG) =>
     connection
       .insertInto("explanations")
       .values({
@@ -23,14 +24,14 @@ describe("the date a language's commentaries last changed", () => {
         version,
         is_active: isActive,
         created_by_admin: version === 1,
-        language_code: LANG,
+        language_code: language,
       })
       .execute();
 
   const removeTexts = () =>
     connection
       .deleteFrom("explanations")
-      .where("language_code", "=", LANG)
+      .where("language_code", "in", [LANG, NOT_A_LANGUAGE])
       .execute();
 
   const setChanged = () =>
@@ -74,7 +75,7 @@ describe("the date a language's commentaries last changed", () => {
     await removeTexts();
     await connection
       .deleteFrom("explanation_languages")
-      .where("language_code", "=", LANG)
+      .where("language_code", "in", [LANG, NOT_A_LANGUAGE])
       .execute();
   });
 
@@ -114,6 +115,17 @@ describe("the date a language's commentaries last changed", () => {
     await setChanged();
     await service.refreshLanguageStats();
     expect(await hasMoved()).toBe(true);
+  });
+
+  it("counts every language when one code is not a language", async () => {
+    await addText(1, true, NOT_A_LANGUAGE);
+    await service.refreshLanguageStats();
+    const { name } = await connection
+      .selectFrom("explanation_languages")
+      .select("name")
+      .where("language_code", "=", NOT_A_LANGUAGE)
+      .executeTakeFirstOrThrow();
+    expect(name).toBe(NOT_A_LANGUAGE);
   });
 
   it("moves when an admin puts an older text back", async () => {
