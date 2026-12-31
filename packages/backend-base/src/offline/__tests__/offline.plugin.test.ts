@@ -146,6 +146,7 @@ describe("Offline Plugin", () => {
     );
     expect(response.status).toBe(304);
     expect(await response.text()).toBe("");
+    expect(repositorySpies.getAllVerses).not.toHaveBeenCalled();
   });
 
   it("GET /offline/bible/:versionKey returns 200 if modified", async () => {
