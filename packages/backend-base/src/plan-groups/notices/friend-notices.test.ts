@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { loadTranslatedNames } from "database/data/reading-plans/translations/load";
 import { conn } from "../../moderation/moderation.test-helpers";
+import { withoutTextsIn } from "../../reading-plans/seed-data.test-helpers";
 import type {
   PushClient,
   PushMessage,
@@ -227,6 +229,27 @@ describe("a notice about a friend", () => {
       await daysLater(ana.reader, 25);
     }
     expect(bodies()).toEqual(expected);
+  });
+
+  it("names the plan in English until its Portuguese name is published", async () => {
+    const { group, ana, others } = await together("Bruno");
+    const [bruno] = others;
+    await phoneOf(ana.reader);
+    await conn()
+      .updateTable("user")
+      .set({ preferred_language: "pt-BR" })
+      .where("id", "=", ana.reader.id)
+      .execute();
+    const joined: News[] = [
+      { kind: "joined", group_id: group.id, person_id: bruno.reader.id },
+    ];
+    await withoutTextsIn("pt", () => deliver(joined));
+    await daysLater(ana.reader, 25);
+    await deliver(joined);
+    expect(phones.got.map(({ title, body }) => [title, body])).toEqual([
+      ["Hope", "Bruno agora lê com você"],
+      [loadTranslatedNames("pt").plans.hope.title, "Bruno agora lê com você"],
+    ]);
   });
 
   it("names the plan in the language of the person who gets it", async () => {
