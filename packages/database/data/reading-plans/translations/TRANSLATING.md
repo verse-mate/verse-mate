@@ -142,11 +142,12 @@ For readers across Latin America, Spain and the United States.
 
 - **"Tú", always.** Never "usted", never "vosotros". The plural is "ustedes", and most
   sentences need no plural: "we" is "nosotros", used where the English uses it.
-- **Neutral words.** Prefer the word understood everywhere ("auto" or "carro" both mark a country: say
-  "de camino al trabajo"). No regional slang and no Spain-only past ("has visto esta mañana" for "viste").
+- **Neutral words.** Prefer the word understood everywhere (avoid the car when you can: "de
+  camino al trabajo"; when the scene needs it, "auto", because "carro" is the wagon or chariot of the Bible). No regional slang and no Spain-only past ("has visto esta mañana" for "viste").
 - **150 to 300 words** in the paragraphs. Spanish runs longer; most days land near 220.
 - **Leave the subject out** where the verb carries it. Repeating "él", "ella" and "ellos" is the
-  first sign of a translation.
+  first sign of a translation. When the sentence before had another subject, name this one: a verb alone
+  belongs to the last person mentioned.
 - **Watch these English habits:** strings of gerunds ("orando y esperando" at the start of a clause),
   the passive ("fue dado por"), "su" with no clear owner, "tu" on every noun ("levanta la mano", not
   "tu mano"), adjectives before the noun, a possessive or an article copied over, "es que" fillers, and
@@ -177,6 +178,8 @@ For readers across Latin America, Spain and the United States.
   - "Tienda" alone, heard as a shop. Say "tienda de campaña" or "carpa" the first time.
   - A question that makes the reader a man: "ocupado", "cansado", "solo".
   - A word cut off from the one it belongs to, so the reader joins it to the wrong one. Keep them side by side.
+  - "Whose" questions in English order: "¿La fe de quién te ha animado?" Start with the person: "¿Quién te ha
+    animado con su fe?"
   - A quote that breaks the sentence around it. Read aloud through the quotation marks: person, tense and mood must
     hold. If they do not, choose other words of the verse or say it without a quote.
   - A closing question that has to be read twice. Put it in the order someone would ask it aloud.
@@ -293,6 +296,13 @@ For readers in Brazil. Readers elsewhere get the same text.
   - The reader has no gender: "ficar ali sem fazer nada", not "ficar parado". "Ficar para trás" does not mean alone.
   - When the Portuguese verse lacks or changes a clause of the Berean, paraphrase the Berean without quotation marks.
   - "Mercy, not sacrifice" is not "more than sacrifice". "Most" and "some" need a verse that says so.
+- **What M'Cheyne found.** Most lines rewritten had to be read twice.
+  - "Para" as a verb is heard as the preposition: "deixa de". "Sabe que", "ouviu do jeito como" and "que bom trabalho seu" join the wrong words.
+  - A quote with quotation marks keeps the person and the tense of the sentence around it, and no capital in the middle of it. When it cannot, paraphrase.
+  - Words with another first meaning in Brazil: "pastor" (a minister), "reprovado" (an exam), "primeiro socorro", "fazer uma chamada" (by phone),
+    "Tiro" opening a title (a shot), "cuide da própria vida" (mind your own business).
+  - A scene, a motive or an order of events the verse does not tell is not written as fact, even as a picture: say "como se".
+  - The question asks what the English asks: compare its verb, its person and its two halves.
 - **A title is something people say.** Nine of the first 52 were rewritten because nobody would say them. Read it alone, before
   the text. If it is a participle ("Toda lágrima enxugada"), an adjective ("Pequena entre os clãs") or a "while" clause with nobody named, or a
   noun with a tail hung on it ("O perdão de vestir todo dia"), make it a short sentence or name the thing: "Deus enxugará toda lágrima",

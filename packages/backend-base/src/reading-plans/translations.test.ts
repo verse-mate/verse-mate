@@ -19,6 +19,10 @@ import * as holyWeekAndAdvent from "database/migrations/20261231120000-spanish-d
 import * as sixPlans from "database/migrations/20261231130000-spanish-devotionals-of-six-plans";
 import * as newTestament from "database/migrations/20261231140000-spanish-devotionals-of-new-testament-in-90-days";
 import * as bibleIn90Days from "database/migrations/20261231150000-spanish-devotionals-of-bible-in-90-days";
+import * as bibleInAYear from "database/migrations/20261231160000-spanish-devotionals-of-bible-in-a-year";
+import * as hopeQuestions from "database/migrations/20261231165000-clearer-spanish-questions-in-hope";
+import * as mcheyne from "database/migrations/20261231170000-spanish-devotionals-of-mcheyne";
+import * as forgivenessReading from "database/migrations/20261231180000-spanish-reading-of-forgiving-as-just";
 import * as portugueseNames from "database/migrations/20270102090000-portuguese-plan-names";
 import * as portugueseShortPlans from "database/migrations/20270102100000-portuguese-devotionals-of-three-short-plans";
 import * as portugueseHolyWeekAndAdvent from "database/migrations/20270102110000-portuguese-devotionals-of-holy-week-and-advent";
@@ -37,7 +41,7 @@ import { textsIn } from "./seed-data.test-helpers";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "a7280db79a0a31c0e2745a75c800aa6f9baf8ff9253809057c15826effdac8a0";
+  "d6a797942c9175fbfb84ca513e34e1c6533450d00d8d996a83e447ad1e2b27fb";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
@@ -223,6 +227,10 @@ describe("the migrations of the texts by language", () => {
     sixPlans,
     newTestament,
     bibleIn90Days,
+    bibleInAYear,
+    hopeQuestions,
+    mcheyne,
+    forgivenessReading,
   ];
   const portuguese: (typeof names)[] = [
     portugueseShortPlans,
