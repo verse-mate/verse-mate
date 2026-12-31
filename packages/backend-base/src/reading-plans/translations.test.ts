@@ -15,6 +15,14 @@ import {
 import * as tables from "database/migrations/20261230180000-reading-plan-texts-by-language";
 import * as names from "database/migrations/20261230180100-spanish-plan-names";
 import * as threeShortPlans from "database/migrations/20261230190000-spanish-devotionals-of-three-short-plans";
+import * as holyWeekAndAdvent from "database/migrations/20261231120000-spanish-devotionals-of-holy-week-and-advent";
+import * as sixPlans from "database/migrations/20261231130000-spanish-devotionals-of-six-plans";
+import * as newTestament from "database/migrations/20261231140000-spanish-devotionals-of-new-testament-in-90-days";
+import * as bibleIn90Days from "database/migrations/20261231150000-spanish-devotionals-of-bible-in-90-days";
+import * as bibleInAYear from "database/migrations/20261231160000-spanish-devotionals-of-bible-in-a-year";
+import * as hopeQuestions from "database/migrations/20261231165000-clearer-spanish-questions-in-hope";
+import * as mcheyne from "database/migrations/20261231170000-spanish-devotionals-of-mcheyne";
+import * as forgivenessReading from "database/migrations/20261231180000-spanish-reading-of-forgiving-as-just";
 import { sql } from "kysely";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
@@ -25,7 +33,7 @@ import { PLAN_LANGUAGES } from "./plan-language";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "7ae18e26b49b4e79ddac954cc1793df8755b5e441e77467e1391dd4e52aa9c0d";
+  "b1327967d8536d758be5a7e06928e737e4c436f0f9602e8a8f52b76fdbf77284";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
@@ -205,7 +213,17 @@ describe("the check of translated names", () => {
 });
 
 describe("the migrations of the texts by language", () => {
-  const devotionals = [threeShortPlans];
+  const devotionals = [
+    threeShortPlans,
+    holyWeekAndAdvent,
+    sixPlans,
+    newTestament,
+    bibleIn90Days,
+    bibleInAYear,
+    hopeQuestions,
+    mcheyne,
+    forgivenessReading,
+  ];
   const inSpanish = async (on: Conn) =>
     Promise.all(
       (
@@ -291,6 +309,26 @@ describe("the migrations of the texts by language", () => {
       for (const release of devotionals) await release.up(trx);
       expect(await inSpanish(trx)).toEqual(spanish);
       expect(await progressOf(trx, reader.id)).toEqual(progress);
+    });
+  });
+
+  it("correct the old texts of a database that already published them", async () => {
+    const spanish = await inSpanish(conn);
+    await undone(async (trx) => {
+      await trx
+        .updateTable("reading_plan_day_texts")
+        .set({ devotional_text: "# Viejo" })
+        .where("language_code", "=", "es")
+        .where("plan_id", "in", (eb) =>
+          eb
+            .selectFrom("reading_plans")
+            .select("plan_id")
+            .where("slug", "in", ["hope", "forgiveness"]),
+        )
+        .execute();
+      expect(await inSpanish(trx)).not.toEqual(spanish);
+      for (const release of devotionals.slice(1)) await release.up(trx);
+      expect(await inSpanish(trx)).toEqual(spanish);
     });
   });
 

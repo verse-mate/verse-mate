@@ -124,7 +124,8 @@ word differently is not a flag.
 ## Release
 
 A plan's devotionals go out whole, in a migration that writes them (`publishDevotionals`). A
-correction is a new migration that writes them again. Taking them back
+correction is a new migration that writes them again. Either one also updates
+`TRANSLATIONS_HASH_AT_MIGRATION` in `translations.test.ts`. Taking them back
 (`takeBackDevotionals`) returns readers to English and touches nobody's
 progress. The plan's file stays in the repo: the migration that published it reads it.
 
@@ -142,11 +143,12 @@ For readers across Latin America, Spain and the United States.
 
 - **"Tú", always.** Never "usted", never "vosotros". The plural is "ustedes", and most
   sentences need no plural: "we" is "nosotros", used where the English uses it.
-- **Neutral words.** Prefer the word understood everywhere ("auto" or "carro" both mark a country: say
-  "de camino al trabajo"). No regional slang and no Spain-only past ("has visto esta mañana" for "viste").
+- **Neutral words.** Prefer the word understood everywhere (avoid the car when you can: "de
+  camino al trabajo"; when the scene needs it, "auto", because "carro" is the wagon or chariot of the Bible). No regional slang and no Spain-only past ("has visto esta mañana" for "viste").
 - **150 to 300 words** in the paragraphs. Spanish runs longer; most days land near 220.
 - **Leave the subject out** where the verb carries it. Repeating "él", "ella" and "ellos" is the
-  first sign of a translation.
+  first sign of a translation. When the sentence before had another subject, name this one: a verb alone
+  belongs to the last person mentioned.
 - **Watch these English habits:** strings of gerunds ("orando y esperando" at the start of a clause),
   the passive ("fue dado por"), "su" with no clear owner, "tu" on every noun ("levanta la mano", not
   "tu mano"), adjectives before the noun, a possessive or an article copied over, "es que" fillers, and
@@ -164,3 +166,25 @@ For readers across Latin America, Spain and the United States.
   ("si te sientes sin fuerzas" for "si estás cansado").
 - **No dashes as punctuation.** A comma, a colon or a full stop.
 - **Titles** take a capital only on the first word and names.
+- **What reviews kept finding.** Look for these before you hand a day over:
+  - An English shape in Spanish words: "encontraron ningún cuerpo" (say "no encontraron el cuerpo"), "la hora
+    será fácil" for an easy hour, "muy de cerca" for close together, "dar lugar a" for making room.
+  - A first sentence that can be read two ways: "cuenta" (tells or counts), "que viste" (wears or you
+    saw), a time that may belong to either verb. Put the time first and name the thing.
+  - "Cada uno", "lo", "eso" or "su" far from what they stand for.
+  - A single word taken from the Bible for quotes: its "fiel", "afligido", "torre alta", "pretorio" where the English
+    says righteous, contrite, fortress, palace guard.
+  - A claim that moved: "no tienen límites" for "never fail", "las primeras mujeres que" for "the
+    women were the first to".
+  - "Tienda" alone, heard as a shop. Say "tienda de campaña" or "carpa" the first time.
+  - A question that makes the reader a man: "ocupado", "cansado", "solo".
+  - A word cut off from the one it belongs to, so the reader joins it to the wrong one. Keep them side by side.
+  - "Whose" questions in English order: "¿La fe de quién te ha animado?" Start with the person: "¿Quién te ha
+    animado con su fe?"
+  - A quote that breaks the sentence around it. Read aloud through the quotation marks: person, tense and mood must
+    hold. If they do not, choose other words of the verse or say it without a quote.
+  - A closing question that has to be read twice. Put it in the order someone would ask it aloud.
+  - A closing question made shorter that asks something else. It points at the same thing as the English: a yes or
+    no question stays one, a temptation stays a temptation, a contrast stays. Two clauses are better than a lost point.
+- **Seasons and doctrine.** "El Adviento" takes its article. "Justify" is "justificar"; "hacer justo" takes a side
+  the English leaves open.
