@@ -397,3 +397,4 @@
 | bible-in-a-year | 36 | reviewer-1 | para fazer expiação por vocês | A citação muda a pessoa no meio da frase de quem narra: use dois-pontos, outras palavras do versículo, ou refaça a frase. | told in our words, no quote |
 | bible-in-a-year | 61 | reviewer-1 | que você não construiu | A citação muda a pessoa no meio da frase de quem narra: use dois-pontos, outras palavras do versículo, ou refaça a frase. | told in our words, no quote |
 | bible-in-a-year | 171 | reviewer-1 | o meu gemido não está oculto de ti | A citação muda a pessoa no meio da frase de quem narra: use dois-pontos, outras palavras do versículo, ou refaça a frase. | 'a quem ele diz:' before the quote |
+| new-testament-in-90-days | 51 | reviewer-1 | E deu duas razões: estava com Paulo, e "tenho muito povo nesta cidade" | A citação muda a pessoa no meio da frase de quem narra. | citação trocada por palavras nossas |
