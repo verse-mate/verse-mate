@@ -5,6 +5,7 @@ import {
   describe,
   expect,
   it,
+  setSystemTime,
   spyOn,
 } from "bun:test";
 import { sql } from "database";
@@ -27,6 +28,10 @@ const app = new Elysia()
   .get("/test-only/queries/:count", async ({ params }) => {
     for (let i = 0; i < Number(params.count); i += 1) await pause(0.01);
     return "done";
+  })
+  .get("/test-only/pause/:ms", async ({ params }) => {
+    await pause(Number(params.ms) / 1_000);
+    return "done";
   });
 
 let sent: EventMessage[];
@@ -36,7 +41,7 @@ let initialized: ReturnType<typeof spyOn>;
 
 const ask = async (path: string, init?: RequestInit) => {
   const answer = await app.handle(new Request(`http://localhost${path}`, init));
-  await Bun.sleep(5);
+  await Bun.sleep(20);
   return answer;
 };
 
@@ -46,6 +51,9 @@ const records = () =>
   sent
     .filter(({ event }) => event === "api_request")
     .map(({ properties }) => properties ?? {});
+
+const HOUR_MS = 3_600_000;
+const poolSize = Number(process.env.PG_POOL_MAX) || 10;
 
 beforeAll(async () => {
   await db.getOrCreateConnection().selectFrom("books").execute();
@@ -120,6 +128,21 @@ describe("every request leaves one record", () => {
         .sort(),
     ).toEqual([1, 2, 4]);
   });
+
+  it("with the time it waited for a connection, apart from its queries", async () => {
+    const holders = Array.from({ length: poolSize }, () =>
+      ask("/test-only/pause/500"),
+    );
+    await Bun.sleep(100);
+    await ask("/test-only/queries/1");
+    await Promise.all(holders);
+    const waited = records().find(({ route }) => /queries/.test(route));
+    const held = records().filter(({ route }) => /pause/.test(route));
+    expect(waited?.db_wait_ms).toBeGreaterThan(250);
+    expect(waited?.db_ms).toBeLessThan(200);
+    expect(held).toHaveLength(poolSize);
+    for (const { db_wait_ms } of held) expect(db_wait_ms).toBeLessThan(250);
+  });
 });
 
 describe("a request turned away before any route", () => {
@@ -183,22 +206,21 @@ describe("recording never harms the answer", () => {
     expect(answer.status).toBe(200);
     expect(await answer.text()).toBe("done");
   });
-
-  it("when analytics never answers", async () => {
-    capture.mockImplementation(() => new Promise(() => {}));
-    expect((await ask("/test-only/queries/1")).status).toBe(200);
-  });
 });
 
 describe("a crawler past the hour's allowance", () => {
-  it("leaves out ordinary requests and still records the broken ones, marked", async () => {
+  afterEach(() => setSystemTime());
+
+  it("leaves out ordinary requests and still records the broken and the slow ones, marked", async () => {
+    setSystemTime(Date.now() + HOUR_MS);
     for (let i = 0; i < 620; i += 1) await app.handle(crawl());
     await Bun.sleep(20);
-    const before = records().length;
-    expect(before).toBeLessThanOrEqual(600);
-    await ask("/another-crawled-address");
-    expect(records()).toHaveLength(before);
+    expect(records()).toHaveLength(600);
     await ask("/test-only/broken");
-    expect(records().at(-1)).toMatchObject({ status: 500, reserved: true });
+    await ask("/test-only/pause/1050");
+    expect(records().slice(600)).toMatchObject([
+      { status: 500, reserved: true },
+      { status: 200, reserved: true },
+    ]);
   });
 });

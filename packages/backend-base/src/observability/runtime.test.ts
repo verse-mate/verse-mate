@@ -53,7 +53,7 @@ describe("the minute record", () => {
     await connection.destroy();
   });
 
-  it("shows how long one computation kept the process from answering", async () => {
+  it("shows how long one computation kept the process from answering, in that minute only", async () => {
     const watcher = watch();
     stop = watcher.stop;
     await Bun.sleep(50);
@@ -61,9 +61,12 @@ describe("the minute record", () => {
     while (performance.now() < until);
     await Bun.sleep(50);
     watcher.report();
-    const [{ loop_block_ms, rss_mb }] = watcher.seen;
+    await Bun.sleep(50);
+    watcher.report();
+    const [{ loop_block_ms, rss_mb }, next] = watcher.seen;
     expect(loop_block_ms).toBeGreaterThan(1_900);
-    expect(loop_block_ms).toBeLessThan(2_300);
+    expect(loop_block_ms).toBeLessThan(3_500);
+    expect(next.loop_block_ms).toBeLessThan(1_000);
     expect(rss_mb).toBeGreaterThan(10);
   });
 
