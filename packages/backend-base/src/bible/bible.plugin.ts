@@ -22,7 +22,7 @@ import {
 import { createIpRateLimit } from "../middleware/rate-limit";
 import { type AiProvider, getAiProvider } from "../shared/ai";
 import shared from "../shared/shared.plugin";
-import { parseBibleData } from "./bible";
+import { loadBooksJson } from "./bible";
 import { RatingDto } from "./dto/book/rating.dto";
 import { BibleRepository } from "./repository/bible.repository";
 import { PromptRepository } from "./repository/prompt.repository";
@@ -156,15 +156,10 @@ const plugin = new Elysia()
     app
       .get(
         "/books",
-        async () => {
-          const metadataFile = Bun.file(
-            `${import.meta.dir}/data/key_english.json`,
-          );
-          const bibleFile = Bun.file(`${import.meta.dir}/data/NASB1995.json`);
-          const bible = await parseBibleData(bibleFile, metadataFile);
-
-          return { books: bible.books };
-        },
+        async () =>
+          new Response(await loadBooksJson(), {
+            headers: { "Content-Type": "application/json;charset=utf-8" },
+          }),
         {
           response: {
             200: BookSchema,

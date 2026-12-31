@@ -104,6 +104,7 @@ describe("Offline Plugin", () => {
 
   beforeEach(() => {
     repositorySpies.getAllTopics.mockClear();
+    repositorySpies.getAllExplanations.mockClear();
   });
 
   it("GET /offline/manifest returns manifest", async () => {
@@ -232,5 +233,31 @@ describe("Offline Plugin", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("public, max-age=86400");
     expect(chaptersWithAudio(await response.json())).toEqual([1]);
+  });
+
+  it("GET /offline/commentaries/:languageCode loads the texts once", async () => {
+    expect((await getCommentaries()).status).toBe(200);
+    expect(repositorySpies.getAllExplanations).toHaveBeenCalledTimes(1);
+  });
+
+  it("GET /offline/commentaries/:languageCode answers 304 without loading the texts", async () => {
+    repositorySpies.getCommentaryUpdatedAt.mockResolvedValueOnce(
+      mockLastModified as any,
+    );
+    const response = await getCommentaries({
+      "If-Modified-Since": mockLastModified.toUTCString(),
+    });
+    expect(response.status).toBe(304);
+    expect(repositorySpies.getAllExplanations).not.toHaveBeenCalled();
+  });
+
+  it("GET /offline/commentaries/:languageCode returns 404 for a language with none, conditional or not", async () => {
+    const conditional = { "If-Modified-Since": mockLastModified.toUTCString() };
+    for (const headers of [undefined, conditional]) {
+      const response = await app.handle(
+        new Request("http://localhost/offline/commentaries/zz", { headers }),
+      );
+      expect(response.status).toBe(404);
+    }
   });
 });

@@ -111,6 +111,8 @@ export interface OfflineUserBookmark {
   created_at: string;
 }
 
+const ESTIMATED_VERSE_BYTES = 100;
+
 function languageName(displayNames: Intl.DisplayNames, code: string): string {
   try {
     return displayNames.of(code) || code;
@@ -140,25 +142,23 @@ export class OfflineRepository {
       ])
       .execute();
 
-    // Calculate estimated sizes for each Bible version (count verses * avg size)
-    const bibleVersionManifests: BibleVersionManifest[] = await Promise.all(
-      bibleVersions.map(async (version) => {
-        const verseCount = await connection
-          .selectFrom("verses")
-          .where("version_id", "=", version.id)
-          .select((eb) => eb.fn.count("verse_id").as("count"))
-          .executeTakeFirst();
+    const verseCounts = await connection
+      .selectFrom("verses")
+      .select((eb) => ["version_id", eb.fn.countAll().as("count")])
+      .groupBy("version_id")
+      .execute();
+    const verseCountByVersion = new Map(
+      verseCounts.map((row) => [row.version_id, Number(row.count)]),
+    );
 
-        // Estimate ~100 bytes per verse on average
-        const estimatedSize = Number(verseCount?.count || 0) * 100;
-
-        return {
-          key: version.version_key,
-          name: version.name || version.version_key,
-          language: version.language_code || "en",
-          updated_at: new Date(version.updated_at).toISOString(),
-          size_bytes: estimatedSize,
-        };
+    const bibleVersionManifests: BibleVersionManifest[] = bibleVersions.map(
+      (version) => ({
+        key: version.version_key,
+        name: version.name || version.version_key,
+        language: version.language_code || "en",
+        updated_at: new Date(version.updated_at).toISOString(),
+        size_bytes:
+          (verseCountByVersion.get(version.id) ?? 0) * ESTIMATED_VERSE_BYTES,
       }),
     );
 

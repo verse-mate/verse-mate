@@ -307,6 +307,44 @@ export class BibleRepository {
     return verses;
   }
 
+  async getVersesByReferences(
+    references: {
+      bookName: string;
+      chapterNumber: number;
+      verseNumber: number;
+    }[],
+    versionKey: string,
+  ) {
+    const { rows } = await sql<{
+      bookName: string;
+      chapterNumber: number;
+      verseNumber: number;
+      text: string;
+    }>`
+      SELECT
+        books.name AS "bookName",
+        chapters.chapter_number AS "chapterNumber",
+        verses.verse_number AS "verseNumber",
+        verses.text
+      FROM unnest(
+        ${references.map((r) => r.bookName)}::text[],
+        ${references.map((r) => r.chapterNumber)}::int[],
+        ${references.map((r) => r.verseNumber)}::int[]
+      ) AS wanted (book_name, chapter_number, verse_number)
+      INNER JOIN books ON books.name = wanted.book_name
+      INNER JOIN chapters
+        ON chapters.book_id = books.book_id
+        AND chapters.chapter_number = wanted.chapter_number
+      INNER JOIN bible_versions
+        ON bible_versions.version_key = ${versionKey}
+      INNER JOIN verses
+        ON verses.chapter_id = chapters.chapter_id
+        AND verses.verse_number = wanted.verse_number
+        AND verses.version_id = bible_versions.id
+    `.execute(this.db.getOrCreateConnection());
+    return rows;
+  }
+
   async saveExplanation({
     type,
     explanation,

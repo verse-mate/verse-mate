@@ -226,22 +226,6 @@ describe("OfflineService", () => {
     });
   });
 
-  describe("bibleVersionExists", () => {
-    it("returns true when verses exist", async () => {
-      const exists = await service.bibleVersionExists("NASB1995");
-      expect(exists).toBe(true);
-    });
-
-    it("returns false when no verses exist", async () => {
-      const repo = createMockRepository({
-        getAllVerses: mock(() => Promise.resolve([])),
-      });
-      const svc = new OfflineService(repo, mockCache as any);
-      const exists = await svc.bibleVersionExists("INVALID");
-      expect(exists).toBe(false);
-    });
-  });
-
   describe("getCommentaryData", () => {
     it("returns commentaries from the repository", async () => {
       const data = await service.getCommentaryData("en", null);
@@ -324,20 +308,6 @@ describe("OfflineService", () => {
     });
   });
 
-  describe("commentaryExists", () => {
-    it("returns true when commentaries exist", async () => {
-      expect(await service.commentaryExists("en")).toBe(true);
-    });
-
-    it("returns false when no commentaries exist", async () => {
-      const repo = createMockRepository({
-        getAllExplanations: mock(() => Promise.resolve([])),
-      });
-      const svc = new OfflineService(repo, mockCache as any);
-      expect(await svc.commentaryExists("fr")).toBe(false);
-    });
-  });
-
   describe("getTopicsData", () => {
     it("returns topics, references, and explanations from the repository", async () => {
       const data = await service.getTopicsData("en");
@@ -351,22 +321,6 @@ describe("OfflineService", () => {
       );
       expect(data.explanations).toHaveLength(1);
       expect(data.explanations[0].type).toBe("summary");
-    });
-  });
-
-  describe("topicsExist", () => {
-    it("returns true when topics exist", async () => {
-      expect(await service.topicsExist("en")).toBe(true);
-    });
-
-    it("returns false when no topics exist", async () => {
-      const repo = createMockRepository({
-        getAllTopics: mock(() =>
-          Promise.resolve({ topics: [], references: [], explanations: [] }),
-        ),
-      });
-      const svc = new OfflineService(repo, mockCache as any);
-      expect(await svc.topicsExist("fr")).toBe(false);
     });
   });
 

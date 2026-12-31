@@ -9,6 +9,17 @@ import { OfflineRepository } from "./offline.repository";
 import { OfflineService } from "./offline.service";
 import { OfflineManifestSchema } from "./schemas/offline-response.schema";
 
+function isUnchangedSince(
+  ifModifiedSince: string | undefined,
+  lastModified: Date | null,
+): boolean {
+  return (
+    ifModifiedSince !== undefined &&
+    lastModified !== null &&
+    lastModified <= new Date(ifModifiedSince)
+  );
+}
+
 const plugin = new Elysia()
   .use(shared)
   .onError(createErrorHandler("offline plugin"))
@@ -51,35 +62,23 @@ const plugin = new Elysia()
         async ({ params, headers, store: { offlineService } }) => {
           const { versionKey } = params;
 
-          // Check if version exists
-          const exists = await offlineService.bibleVersionExists(versionKey);
-          if (!exists) {
-            throw new NotFoundError(`Bible version '${versionKey}' not found`);
-          }
-
-          // Check If-Modified-Since header
-          const ifModifiedSince = headers["if-modified-since"];
-          if (ifModifiedSince) {
-            const lastModified =
-              await offlineService.getBibleVersionLastModified(versionKey);
-            if (lastModified) {
-              const clientDate = new Date(ifModifiedSince);
-              if (lastModified <= clientDate) {
-                return new Response(null, { status: 304 });
-              }
-            }
+          const lastModified =
+            await offlineService.getBibleVersionLastModified(versionKey);
+          if (isUnchangedSince(headers["if-modified-since"], lastModified)) {
+            return new Response(null, { status: 304 });
           }
 
           // Get data
           const data = await offlineService.getBibleVersionData(versionKey);
+          if (data.length === 0) {
+            throw new NotFoundError(`Bible version '${versionKey}' not found`);
+          }
 
           const responseHeaders: Record<string, string> = {
             "Content-Type": "application/json",
             "Cache-Control": "public, max-age=86400",
           };
 
-          const lastModified =
-            await offlineService.getBibleVersionLastModified(versionKey);
           if (lastModified) {
             responseHeaders["Last-Modified"] = lastModified.toUTCString();
           }
@@ -108,25 +107,10 @@ const plugin = new Elysia()
           const { languageCode } = params;
           const { offlineService } = store;
 
-          // Check if commentaries exist for this language
-          const exists = await offlineService.commentaryExists(languageCode);
-          if (!exists) {
-            throw new NotFoundError(
-              `No commentaries found for language '${languageCode}'`,
-            );
-          }
-
-          // Check If-Modified-Since header
-          const ifModifiedSince = headers["if-modified-since"];
-          if (ifModifiedSince) {
-            const lastModified =
-              await offlineService.getCommentaryLastModified(languageCode);
-            if (lastModified) {
-              const clientDate = new Date(ifModifiedSince);
-              if (lastModified <= clientDate) {
-                return new Response(null, { status: 304 });
-              }
-            }
+          const lastModified =
+            await offlineService.getCommentaryLastModified(languageCode);
+          if (isUnchangedSince(headers["if-modified-since"], lastModified)) {
+            return new Response(null, { status: 304 });
           }
 
           const { currentUserId } = await authDerive({ bearer, jwt, store });
@@ -134,6 +118,11 @@ const plugin = new Elysia()
             languageCode,
             currentUserId,
           );
+          if (data.length === 0) {
+            throw new NotFoundError(
+              `No commentaries found for language '${languageCode}'`,
+            );
+          }
 
           const responseHeaders: Record<string, string> = {
             "Content-Type": "application/json",
@@ -141,8 +130,6 @@ const plugin = new Elysia()
             Vary: "Authorization",
           };
 
-          const lastModified =
-            await offlineService.getCommentaryLastModified(languageCode);
           if (lastModified) {
             responseHeaders["Last-Modified"] = lastModified.toUTCString();
           }
@@ -171,37 +158,25 @@ const plugin = new Elysia()
           const { languageCode } = params;
           assertLanguageCode(languageCode);
 
-          // Check if topics exist for this language
-          const exists = await offlineService.topicsExist(languageCode);
-          if (!exists) {
-            throw new NotFoundError(
-              `No topics found for language '${languageCode}'`,
-            );
-          }
-
-          // Check If-Modified-Since header
-          const ifModifiedSince = headers["if-modified-since"];
-          if (ifModifiedSince) {
-            const lastModified =
-              await offlineService.getTopicsLastModified(languageCode);
-            if (lastModified) {
-              const clientDate = new Date(ifModifiedSince);
-              if (lastModified <= clientDate) {
-                return new Response(null, { status: 304 });
-              }
-            }
+          const lastModified =
+            await offlineService.getTopicsLastModified(languageCode);
+          if (isUnchangedSince(headers["if-modified-since"], lastModified)) {
+            return new Response(null, { status: 304 });
           }
 
           // Get data
           const data = await offlineService.getTopicsData(languageCode);
+          if (data.topics.length === 0) {
+            throw new NotFoundError(
+              `No topics found for language '${languageCode}'`,
+            );
+          }
 
           const responseHeaders: Record<string, string> = {
             "Content-Type": "application/json",
             "Cache-Control": "public, max-age=86400",
           };
 
-          const lastModified =
-            await offlineService.getTopicsLastModified(languageCode);
           if (lastModified) {
             responseHeaders["Last-Modified"] = lastModified.toUTCString();
           }

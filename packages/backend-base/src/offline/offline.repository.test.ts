@@ -97,4 +97,26 @@ describe("OfflineRepository topics", () => {
     );
     expect(entry?.name).toBe(languageCode);
   });
+
+  it("buildManifest sizes each Bible version by its own verses", async () => {
+    const versions = await conn()
+      .selectFrom("bible_versions")
+      .leftJoin("verses", "verses.version_id", "bible_versions.id")
+      .select((eb) => [
+        "bible_versions.version_key",
+        eb.fn.count("verses.verse_id").as("verses"),
+      ])
+      .groupBy("bible_versions.version_key")
+      .execute();
+    const { bible_versions } = await repository.buildManifest();
+
+    expect(versions.some((v) => Number(v.verses) > 0)).toBe(true);
+    expect(
+      Object.fromEntries(bible_versions.map((v) => [v.key, v.size_bytes])),
+    ).toEqual(
+      Object.fromEntries(
+        versions.map((v) => [v.version_key, Number(v.verses) * 100]),
+      ),
+    );
+  });
 });
