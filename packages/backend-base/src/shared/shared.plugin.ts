@@ -4,6 +4,9 @@ import { Elysia, ElysiaCustomStatusResponse } from "elysia";
 import { ApiError, UnreportedError } from "../common/errors";
 
 import { answerError, isRouteNotFound } from "../common/error-handler";
+import { hourlyLimit } from "../observability/hourly-limit";
+import { type TimedWorker, watchJobs } from "../observability/job-timing";
+import { serverRecords } from "../observability/server-records";
 import { batchMonitoringQueue } from "../queue/batch-monitoring.queue";
 import { EmailNotificationConsumer } from "../queue/consumers/email-notification.consumer";
 import { batchMonitoringWorker } from "../queue/queue";
@@ -57,6 +60,19 @@ const posthogService = new PosthogService({ logger });
 export const reportBackgroundError: ReportError = (error, context) => {
   posthogService.captureException(error, undefined, context);
 };
+
+export const serverRecord = serverRecords(posthogService);
+
+const JOBS_PER_HOUR = 100;
+const RESERVED_JOBS = 25;
+
+export const jobLimit = hourlyLimit(JOBS_PER_HOUR, RESERVED_JOBS);
+
+const recordJobs = (worker: TimedWorker) =>
+  watchJobs(worker, (attempt) => {
+    if (serverRecord.enabled() && jobLimit.admit(!attempt.ok))
+      serverRecord.record("job_run", attempt);
+  });
 
 const FLUSH_TIMEOUT_MS = 5_000;
 
@@ -220,7 +236,8 @@ import { type WorkerRole, runsWorkers, workerRole } from "./worker-role";
 
 export interface QueueWorkerEntry {
   name: string;
-  worker: WatchedWorker & { isRunning(): boolean; run(): unknown };
+  worker: WatchedWorker &
+    TimedWorker & { isRunning(): boolean; run(): unknown };
   registerCron?: () => Promise<unknown>;
 }
 
@@ -281,6 +298,7 @@ export async function startQueueWorkers(
       console.log(`[QUEUE] ${entry.name} worker already running`);
     } else {
       watchWorkerErrors(entry.worker, report);
+      recordJobs(entry.worker);
       entry.worker.run();
       console.log(`[QUEUE] ${entry.name} worker started successfully`);
     }
@@ -393,7 +411,7 @@ setup.onStart(() => {
 
 setup.onStop(async () => {
   console.log("onStop on shared plugin");
-  await posthogService.disconnect();
+  await flushErrorReports();
   Database.closeConnection();
   redisClient.disconnect();
   bullmqRedisConnection.disconnect();
