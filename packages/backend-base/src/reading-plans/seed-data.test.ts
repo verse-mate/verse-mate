@@ -20,7 +20,7 @@ const SEED_HASH_AT_MIGRATION =
   "abf973f2bb787fefa234aab903d1b9c5062e5df66a1812ffaa132d2d7aefa675";
 
 const DEVOTIONALS_HASH_AT_MIGRATION =
-  "d67f8efbc4592bf135fcce99abb4a3ae8ace7bd091ff06ddb4f3359c6387c1fa";
+  "80da2547bd52c5c394dc160f73c25635fb258a713cc0a480a1abcf251c929879";
 
 const seedDirectory = path.dirname(
   Bun.resolveSync("database/data/reading-plans/load", import.meta.dir),
