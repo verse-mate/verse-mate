@@ -175,3 +175,7 @@ For readers across Latin America, Spain and the United States.
   - A claim that moved: "no tienen límites" for "never fail", "las primeras mujeres que" for "the
     women were the first to".
   - A question that makes the reader a man: "ocupado", "cansado", "solo".
+  - A word cut off from the one it belongs to, so the reader joins it to the wrong one. Keep them side by side.
+  - A closing question that has to be read twice. One clause, in the order someone would ask it aloud.
+- **Seasons and doctrine.** "El Adviento" takes its article. "Justify" is "justificar"; "hacer justo" takes a side
+  the English leaves open.
