@@ -19,6 +19,7 @@ import * as holyWeekAndAdvent from "database/migrations/20261231120000-spanish-d
 import * as sixPlans from "database/migrations/20261231130000-spanish-devotionals-of-six-plans";
 import * as newTestament from "database/migrations/20261231140000-spanish-devotionals-of-new-testament-in-90-days";
 import * as bibleIn90Days from "database/migrations/20261231150000-spanish-devotionals-of-bible-in-90-days";
+import * as bibleInAYear from "database/migrations/20261231160000-spanish-devotionals-of-bible-in-a-year";
 import { sql } from "kysely";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
@@ -29,7 +30,7 @@ import { PLAN_LANGUAGES } from "./plan-language";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "0f8c90de0315da160a7f86f40a5abe272e806d17c73bd591fe4459ca8f1bcd17";
+  "7521affa9453788931033a28591a96ffeee84f2cdb03523e51c55e364e52760e";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
@@ -215,6 +216,7 @@ describe("the migrations of the texts by language", () => {
     sixPlans,
     newTestament,
     bibleIn90Days,
+    bibleInAYear,
   ];
   const inSpanish = async (on: Conn) =>
     Promise.all(
