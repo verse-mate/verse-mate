@@ -184,3 +184,57 @@ For readers across Latin America, Spain and the United States.
     no question stays one, a temptation stays a temptation, a contrast stays. Two clauses are better than a lost point.
 - **Seasons and doctrine.** "El Adviento" takes its article. "Justify" is "justificar"; "hacer justo" takes a side
   the English leaves open.
+
+## Portuguese
+
+For readers in Brazil. Readers elsewhere get the same text.
+
+- **"Você", always.** Never "tu", "te", "teu", "contigo" or "vós" in your own words, not even the
+  spoken "eu te digo". The plural is "vocês", and most sentences need no plural. "We" is "nós", used where the
+  English uses it; "a gente" is too loose for these texts, except in a line someone says aloud.
+- **Words quoted from the Bible keep theirs.** That Bible says "tu" to God ("tu estás comigo") and "você"
+  to people. When a quoted "tu" sits badly beside your "você", quote other words of the verse.
+- **A prayer in your own words** speaks to God as "Senhor" and "o Senhor" ("Senhor, eu não sei o que o Senhor está
+  fazendo"), or is told instead of spoken ("Davi pede que Deus o examine"). Never "você" for God.
+- **Brazil's Portuguese.** "Estou esperando", not "estou a esperar"; "ônibus", "celular", "café da manhã". The
+  pronoun goes before the verb in most sentences ("Deus nos chama", "que se aproxima"), but does not open one.
+  No "far-se-á", no slang and nothing that marks one region.
+- **150 to 300 words** in the paragraphs. Most days land near 210.
+- **"Seu" is the trap.** It is yours, his, hers and theirs. Keep it for the reader or for the subject beside it, say
+  "dele", "dela" or the name for anyone else, and drop it where the owner is plain ("levante a mão", not
+  "levante a sua mão").
+- **Pronouns.** Leave "ele" and "ela" out where the verb is clear, and put the name back where two people could be
+  meant. "Ele" for a thing is an English "it": name the thing or leave it out.
+- **Watch these English habits:** strings of gerunds, and "vai estar fazendo"; the passive ("foi dado por");
+  adjectives before the noun; "um" and "uma" copied over; "é que" fillers; and very short sentences three in a row.
+- **The question** ends with `?`, one sentence: `> O que você faria hoje se...?`. Put it in the order someone would
+  ask it aloud, with "que" or "quem" near its verb.
+- **God.** "Deus", "o Senhor", "Jesus", "o Espírito Santo", "Cristo". Pronouns for God are lower case ("ele",
+  "seu"). "The LORD" is "o Senhor" in your words and stays `SENHOR` inside a quote, as that Bible prints it.
+- **Names of people and places** are the ones of the Portuguese Bible for quotes; look them up in the cited verse
+  (Tiago, Jacó, Ezequias, Isabel, Belém). "The Word" of John 1 is "o Verbo".
+- **Church words** are the common ones across evangelical churches: "graça", "perdão", "arrepender-se", "evangelho",
+  "a cruz", "a igreja". "Believers" is "quem crê", "os que creem" or "cristãos"; "crente" alone is a label in Brazil.
+  "Justify" is "justificar"; "tornar justo" takes a side the English leaves open.
+  "Devotional" is "devocional", masculine.
+- **Inclusive where the English is.** "People" is "as pessoas"; "brothers and sisters" is "irmãos". "Cansado", "sozinho",
+  "ocupado", "grato" and "obrigado" make the reader a man: use "sem forças", "sem companhia", "com o dia cheio", "com gratidão", or
+  turn the sentence to what the person does.
+- **No dashes as punctuation.** A comma, a colon or a full stop.
+- **Titles** take a capital only on the first word and names.
+- **This Bible is a draft still under revision.** Read the verse beside the English before quoting. When it reads badly,
+  has a slip (a space before a comma, a verb that does not agree) or says something else than the English one, say the point in your own words, without quotation marks.
+- **What the Spanish reviews kept finding,** and Portuguese invites as much. Look for these before you hand a day over:
+  - An English shape in Portuguese words. If you can hear the English, write it again.
+  - A sentence that can be read two ways, the first one worst. "Esperar" is to wait, to hope and to expect; "conta" tells, counts
+    or is a bill; "só" is only or alone; "ganhar" is to earn, to win and to be given. Give each the words that settle it.
+  - "Cada um", "isso", "o", "a" or "seu" far from what they stand for. Name it again.
+  - A word cut off from the one it belongs to, so the reader joins it to the wrong one. Keep them side by side.
+  - A time that may belong to either of two verbs. Put it first.
+  - A claim that moved: "não têm limites" for "never fail", "nascido para ser rei" for "born king", "deixou" for "deserted". Someone
+    made the subject of what was done to them, or by others.
+  - A single word taken from the Bible for quotes where other Bibles and the English say something else.
+  - A quote that breaks the sentence around it. Read aloud through the quotation marks: person, tense and mood must hold.
+  - A closing question that has to be read twice, or one made shorter that asks something else. A yes or no question stays one,
+    a temptation stays a temptation, a contrast stays.
+  - A text that takes for granted something hard about the reader where the English says "if" or "perhaps".

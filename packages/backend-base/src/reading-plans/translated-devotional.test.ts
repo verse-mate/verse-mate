@@ -338,6 +338,152 @@ describe("the check of a Spanish devotional", () => {
   });
 });
 
+const PORTUGUESE = [
+  "# Esperança",
+  `Deus demonstra o seu amor (Romanos 5:8). ${words(60)}`,
+  `Romanos 5 diz "Cristo morreu por nós" (Romanos 5:8). ${words(60)}`,
+  `A esperança que você tem não decepciona (Romanos 5:3-5; Salmo 23:1). ${words(40)}`,
+  "> Onde descansa a sua esperança?",
+].join("\n\n");
+const WORDS_IN_PORTUGUESE = PORTUGUESE.split("\n\n")
+  .slice(1, -1)
+  .join(" ")
+  .split(" ").length;
+
+const problemsInPortuguese = async (text: string, english = SOURCE) =>
+  translatedDevotionalProblems({
+    language: "pt",
+    text,
+    english,
+    day: HOPE,
+    englishBooks: await bookIds(),
+    verseCounts: await verseCounts(),
+    quotedVerses: {
+      "45:5:8":
+        "Mas Deus demonstra o seu próprio amor para conosco: enquanto ainda éramos pecadores, Cristo morreu por nós.",
+      "19:23:1": "Não temerei mal algum, pois tu estás comigo, d’água.",
+    },
+  });
+
+describe("the check of a Portuguese devotional", () => {
+  const verse = (phrase: string) =>
+    PORTUGUESE.replace(
+      "A esperança que você tem não decepciona (Romanos 5:3-5; Salmo 23:1).",
+      `Você espera (Romanos 5:3-5). O salmo diz "${phrase}" (Salmo 23:1).`,
+    );
+
+  it.each([
+    ["one that cites what the English cites", PORTUGUESE],
+    ["the Bible's own form of address in a quote", verse("tu estás comigo")],
+    ["an apostrophe in a quote", verse("d'água")],
+    ["a straight apostrophe", PORTUGUESE.replace("palabra", "copo d'água")],
+    [
+      "a curly apostrophe",
+      PORTUGUESE.replace("Deus demonstra", "Um copo d’água demonstra"),
+    ],
+    [
+      "an apostrophe in a name",
+      PORTUGUESE.replace("Deus demonstra", "Robert M'Cheyne demonstra"),
+    ],
+  ])("accepts %s", async (_, text) => {
+    expect(await problemsInPortuguese(text)).toEqual([]);
+  });
+
+  it.each<[string, (text: string) => string, string[]]>([
+    [
+      "a quote one word away from the verse",
+      (text) => text.replace("morreu por nós", "morreu por todos"),
+      [
+        'quotes "Cristo morreu por todos", which is not in the verse it cites word for word',
+      ],
+    ],
+    ...[149, 301].map((total): [string, (text: string) => string, string[]] => [
+      `${total} words`,
+      (text) =>
+        text.replace(
+          ` ${words(40)}\n`,
+          ` ${words(40 + total - WORDS_IN_PORTUGUESE)}\n`,
+        ),
+      [`has ${total} words, not 150 to 300`],
+    ]),
+    [
+      "another number of paragraphs",
+      (text) => text.replace("palabra palabra", "palabra\n\npalabra"),
+      ["has 4 paragraphs where the English has 3"],
+    ],
+    [
+      "no closing question",
+      (text) => text.replace("esperança?", "esperança."),
+      ["Meditation is not one question ending in ?"],
+    ],
+    [
+      "a passage added",
+      (text) => text.replace("Salmo 23:1", "Salmo 23:1; João 3:16"),
+      ["cites João 3:16, which the English does not cite"],
+    ],
+    [
+      "a second chapter the English does not name",
+      (text) => text.replace("Romanos 5 diz", "Romanos 5 e 6 diz"),
+      ["cites Romanos 5 e 6, which the English does not cite"],
+    ],
+    [
+      "a verse named in words",
+      (text) =>
+        text.replace("palabra palabra", "palabra Mateus, capítulo 6, palabra"),
+      ["cites capítulo 6, which the English does not cite"],
+    ],
+    ...[
+      "Almeida",
+      "Nova Almeida Atualizada",
+      "ARA",
+      "NVI",
+      "NVT",
+      "NTLH",
+      "Nova Versão Internacional",
+      "Nova versão transformadora",
+      "Bíblia Livre",
+      "Bíblia Portuguesa Mundial",
+      "Bíblia de Jerusalém",
+      "King James",
+    ].map((version): [string, (text: string) => string, string[]] => [
+      `${version} named`,
+      (text) =>
+        text.replace("Deus demonstra", `A ${version} diz que demonstra`),
+      ["names a Bible version ("],
+    ]),
+    ...["tu", "Teu", "te", "ti", "contigo", "vós", "vosso", "convosco"].map(
+      (word): [string, (text: string) => string, string[]] => [
+        `the address "${word}"`,
+        (text) => text.replace("palabra palabra", `palabra ${word} palabra`),
+        [`uses "${word}"`],
+      ],
+    ),
+    ...["«amor»", "“amor”", "‘amor’", "'amor'", "’amor’", "´amor´"].map(
+      (quoted): [string, (text: string) => string, string[]] => [
+        `the marks of ${quoted}`,
+        (text) => text.replace("seu amor", `seu ${quoted}`),
+        ["contains a quotation mark other than double quotation marks"],
+      ],
+    ),
+  ])("refuses %s", async (_, edit, expected) => {
+    const found = await problemsInPortuguese(edit(PORTUGUESE));
+    for (const problem of expected)
+      expect(found.some((line) => line.startsWith(problem))).toBe(true);
+    expect(found).toHaveLength(expected.length);
+  });
+
+  it("does not take the name Judas for the letter", async () => {
+    expect(
+      await problemsInPortuguese(
+        PORTUGUESE.replace(
+          "Deus demonstra",
+          "Judas tinha 30 moedas. Demonstra",
+        ),
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe("the release check of a plan's devotionals", () => {
   const hope = english.find((file) => file.slug === "hope");
   const whole = (): TranslatedDevotionals => ({
@@ -410,6 +556,17 @@ describe("the release check of a plan's devotionals", () => {
 });
 
 describe("the verses of a Bible file", () => {
+  it("are found by their book, whatever else the file holds before it", () => {
+    const verses = versesOf(
+      "MAL 4:6 Ele\nTOB 1:1 O livro\nDNG 1:1 No terceiro\nMAT 1:1 O livro\nROM 5:8 Mas Deus\n",
+    );
+    expect([...verses]).toEqual([
+      ["39:4:6", "Ele"],
+      ["40:1:1", "O livro"],
+      ["45:5:8", "Mas Deus"],
+    ]);
+  });
+
   it("are numbered by the order of their books", () => {
     expect([
       ...versesOf(

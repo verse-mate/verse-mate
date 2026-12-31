@@ -10,14 +10,17 @@ import { booksIn, verseKeys } from "./translated-devotional";
 
 const VERSE = /^(\S+) (\d+):(\d+) (.*)$/;
 
+const BOOK_CODES =
+  "GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SOL ISA JER LAM EZE DAN HOS JOE AMO OBA JON MIC NAH HAB ZEP HAG ZEC MAL MAT MAR LUK JOH ACT ROM 1CO 2CO GAL EPH PHI COL 1TH 2TH 1TI 2TI TIT PHM HEB JAM 1PE 2PE 1JO 2JO 3JO JUD REV".split(
+    " ",
+  );
+
 export function versesOf(file: string) {
-  const books: string[] = [];
   const verses = new Map<string, string>();
   for (const line of file.replace(/^\uFEFF/, "").split(/\r?\n/)) {
     const [, code, chapter, verse, text] = line.match(VERSE) ?? [];
-    if (!code) continue;
-    if (!books.includes(code)) books.push(code);
-    verses.set(`${books.indexOf(code) + 1}:${chapter}:${verse}`, text);
+    const book = BOOK_CODES.indexOf(code) + 1;
+    if (book > 0) verses.set(`${book}:${chapter}:${verse}`, text);
   }
   return verses;
 }

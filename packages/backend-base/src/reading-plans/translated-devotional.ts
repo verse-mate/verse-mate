@@ -7,6 +7,7 @@ import {
   quotedPhrases,
   referencesIn,
   validateDevotional,
+  withoutQuotes,
   withoutReferences,
 } from "./devotional-validation";
 import { PLAN_LANGUAGES, PSALMS } from "./plan-language";
@@ -38,18 +39,44 @@ const SPANISH_BIBLES = [
   "[Bb]iblia (?:en español sencillo|de las [Aa]méricas|de [Jj]erusalén|del [Oo]so|[Tt]extual)",
 ].join("|");
 
+const PORTUGUESE_BIBLES = [
+  "[Aa]lmeida",
+  "ARA|ARC|ACF|AEC|NAA|NVI|NVT|NTLH|BLH|NBV|TB10",
+  "[Nn]ova [Vv]ersão (?:[Ii]nternacional|[Tt]ransformadora)",
+  "[Nn]ova [Tt]radução na [Ll]inguagem de [Hh]oje",
+  "[Rr]evista e (?:[Aa]tualizada|[Cc]orrigida)",
+  "[Cc]orrigida [Ff]iel",
+  "[Tt]radução [Bb]rasileira",
+  "[Nn]ova [Bb]íblia [Vv]iva",
+  "[Bb]íblia (?:[Ll]ivre|[Vv]iva|[Pp]ortuguesa [Mm]undial|na [Ll]inguagem de [Hh]oje|de [Jj]erusalém|[Aa]ve[- ][Mm]aria|do [Pp]eregrino|[Kk]ing [Jj]ames)",
+  "King James",
+].join("|");
+
+const namesOf = (bibles: string) =>
+  new RegExp(
+    `${ENGLISH_BIBLE_VERSION.source}|(?<![\\p{L}\\p{N}])(?:${bibles})(?![\\p{L}\\p{N}])`,
+    "u",
+  );
+
 export const DEVOTIONAL_LANGUAGES: Readonly<Record<string, LanguageRules>> = {
   es: {
     maxWords: 300,
     otherQuotationMark: /[‘’‚‛‹›«»„“”‟´″′＂']/,
     questionOpening: "¿",
-    bibleVersion: new RegExp(
-      `${ENGLISH_BIBLE_VERSION.source}|(?<![\\p{L}\\p{N}])(?:${SPANISH_BIBLES})(?![\\p{L}\\p{N}])`,
-      "u",
-    ),
+    bibleVersion: namesOf(SPANISH_BIBLES),
     refusedWords:
       /(?<!\p{L})(usted|uds?\.|os|vos|vosotros|vosotras|vuestr[oa]s?)(?!\p{L})/iu,
     listed: "y|a|al|hasta",
+    chapterOrVerse: "cap[ií]tulos?|vers[ií]culos?",
+  },
+  pt: {
+    maxWords: 300,
+    otherQuotationMark: /[‘‚‛‹›«»„“”‟´″′＂]|(?<!\p{L})['’]|['’](?!\p{L})/u,
+    questionOpening: "",
+    bibleVersion: namesOf(PORTUGUESE_BIBLES),
+    refusedWords:
+      /(?<!\p{L})(tu|te|ti|contigo|teus?|tuas?|vós|vos|convosco|voss[oa]s?)(?!\p{L})/iu,
+    listed: "e|a|até",
     chapterOrVerse: "cap[ií]tulos?|vers[ií]culos?",
   },
 };
@@ -143,14 +170,16 @@ const lowerFirst = (phrase: string) =>
 const upperFirst = (phrase: string) =>
   phrase.charAt(0).toUpperCase() + phrase.slice(1);
 
+const straight = (text: string) => text.replaceAll("’", "'");
+
 function holds(verse: string, phrase: string) {
-  const words = withoutEdges(phrase);
+  const words = withoutEdges(straight(phrase));
   if (!words) return false;
   return [words, lowerFirst(words), upperFirst(words)].some((form) => {
     return new RegExp(
       `(?<![\\p{L}\\p{N}])${escapeRegExp(form)}(?![\\p{L}\\p{N}])`,
       "u",
-    ).test(verse);
+    ).test(straight(verse));
   });
 }
 
@@ -202,7 +231,7 @@ export function translatedDevotionalProblems({
       );
   }
 
-  const refused = text.match(rules.refusedWords);
+  const refused = withoutQuotes(text).match(rules.refusedWords);
   if (refused) problems.push(`uses "${refused[1]}"`);
   return problems;
 }
