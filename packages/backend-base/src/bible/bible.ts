@@ -40,9 +40,11 @@ export const loadBible = () =>
     Bun.file(`${import.meta.dir}/data/key_english.json`),
   );
 
-let booksJson: Promise<Uint8Array> | undefined;
+type Encoded = ReturnType<TextEncoder["encode"]>;
 
-export function loadBooksJson(): Promise<Uint8Array> {
+let booksJson: Promise<Encoded> | undefined;
+
+export function loadBooksJson(): Promise<Encoded> {
   booksJson ??= loadBible().then(
     ({ books }) => new TextEncoder().encode(JSON.stringify({ books })),
     (error) => {
