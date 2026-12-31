@@ -23,17 +23,25 @@ import * as bibleInAYear from "database/migrations/20261231160000-spanish-devoti
 import * as hopeQuestions from "database/migrations/20261231165000-clearer-spanish-questions-in-hope";
 import * as mcheyne from "database/migrations/20261231170000-spanish-devotionals-of-mcheyne";
 import * as forgivenessReading from "database/migrations/20261231180000-spanish-reading-of-forgiving-as-just";
-import { sql } from "kysely";
+import * as portugueseNames from "database/migrations/20261231193000-portuguese-plan-names";
+import * as portugueseShortPlans from "database/migrations/20261231193001-portuguese-devotionals-of-three-short-plans";
+import * as portugueseHolyWeekAndAdvent from "database/migrations/20261231193002-portuguese-devotionals-of-holy-week-and-advent";
+import * as portugueseSixPlans from "database/migrations/20261231193003-portuguese-devotionals-of-six-plans";
+import * as portugueseNewTestament from "database/migrations/20261231193004-portuguese-devotionals-of-new-testament-in-90-days";
+import * as portugueseBibleIn90Days from "database/migrations/20261231193005-portuguese-devotionals-of-bible-in-90-days";
+import * as portugueseBibleInAYear from "database/migrations/20261231193006-portuguese-devotionals-of-bible-in-a-year";
+import * as portugueseMcheyne from "database/migrations/20261231193007-portuguese-devotionals-of-mcheyne";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
 import { forgetPeople, signedIn } from "../moderation/moderation.test-helpers";
 import shared from "../shared/shared.plugin";
 import { passagesTitle } from "./passage-label";
 import { PLAN_LANGUAGES } from "./plan-language";
+import { textsIn } from "./seed-data.test-helpers";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "b1327967d8536d758be5a7e06928e737e4c436f0f9602e8a8f52b76fdbf77284";
+  "9014b7b1ff1a340d35888bda55401917223b4d02db52c804df9418b7cfb10c5e";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
@@ -224,23 +232,19 @@ describe("the migrations of the texts by language", () => {
     mcheyne,
     forgivenessReading,
   ];
-  const inSpanish = async (on: Conn) =>
-    Promise.all(
-      (
-        [
-          "reading_plan_texts",
-          "reading_plan_day_texts",
-          "reading_plan_shelf_texts",
-        ] as const
-      ).map((table) =>
-        on
-          .selectFrom(table)
-          .selectAll()
-          .where("language_code", "=", "es")
-          .orderBy(sql`1, 2`)
-          .execute(),
-      ),
-    );
+  const portuguese: (typeof names)[] = [
+    portugueseShortPlans,
+    portugueseHolyWeekAndAdvent,
+    portugueseSixPlans,
+    portugueseNewTestament,
+    portugueseBibleIn90Days,
+    portugueseBibleInAYear,
+    portugueseMcheyne,
+  ];
+  const releases = [
+    { language: "es", names, devotionals },
+    { language: "pt", names: portugueseNames, devotionals: portuguese },
+  ];
   const progressOf = async (on: Conn, userId: string) => ({
     runs: await on
       .selectFrom("user_reading_plans")
@@ -277,7 +281,7 @@ describe("the migrations of the texts by language", () => {
 
   afterEach(forgetPeople);
 
-  it("go back and forward with a reader's ticks, days and dates as they were", async () => {
+  const readerOfHope = async () => {
     const reader = await signedIn({ firstName: "Eva", lastName: "Lima" });
     await pinFlag(conn, FEATURE_FLAGS.READING_PLANS, reader.id);
     const today = new Date().toISOString().slice(0, 10);
@@ -291,29 +295,69 @@ describe("the migrations of the texts by language", () => {
         `/reading-plans/me/${started.body.run.subscription_id}/progress`,
         { day_number: 1, position, completed: true, today },
       );
-    const spanish = await inSpanish(conn);
     const progress = await progressOf(conn, reader.id);
     expect(progress.ticks).toHaveLength(2);
     expect(progress.days).toHaveLength(1);
+    return { id: reader.id, progress };
+  };
+  const everyText = (on: Conn) =>
+    Promise.all(releases.map(({ language }) => textsIn(on, language)));
+
+  it("cover every language with texts", () => {
+    expect(releases.map(({ language }) => language)).toEqual(
+      Object.keys(PLAN_LANGUAGES),
+    );
+  });
+
+  it.each(releases)(
+    "go back and forward with a reader's progress and the other languages as they were: $language",
+    async ({ language, names, devotionals }) => {
+      const { id, progress } = await readerOfHope();
+      const before = await everyText(conn);
+      const others = before.filter(
+        (_, index) => releases[index].language !== language,
+      );
+      const othersNow = async (on: Conn) =>
+        (await everyText(on)).filter(
+          (_, index) => releases[index].language !== language,
+        );
+      await undone(async (trx) => {
+        for (const release of devotionals.toReversed()) await release.down(trx);
+        const [, days] = await textsIn(trx, language);
+        expect(days.filter((day) => day.title)).toHaveLength(52);
+        expect(days.filter((day) => day.devotional_text)).toEqual([]);
+        await names.down(trx);
+        expect((await textsIn(trx, language)).flat()).toEqual([]);
+        expect(await othersNow(trx)).toEqual(others);
+        expect(await progressOf(trx, id)).toEqual(progress);
+        await names.up(trx);
+        for (const release of devotionals) await release.up(trx);
+        expect(await everyText(trx)).toEqual(before);
+        expect(await progressOf(trx, id)).toEqual(progress);
+      });
+    },
+  );
+
+  it("go back to no tables and forward with a reader's ticks, days and dates as they were", async () => {
+    const { id, progress } = await readerOfHope();
+    const before = await everyText(conn);
+    const inOrder = releases.flatMap(({ names, devotionals }) => [
+      names,
+      ...devotionals,
+    ]);
     await undone(async (trx) => {
-      for (const release of devotionals.toReversed()) await release.down(trx);
-      const [, days] = await inSpanish(trx);
-      expect(days.filter((day) => day.title)).toHaveLength(52);
-      expect(days.filter((day) => day.devotional_text)).toEqual([]);
-      await names.down(trx);
-      expect((await inSpanish(trx)).flat()).toEqual([]);
+      for (const release of inOrder.toReversed()) await release.down(trx);
       await tables.down(trx);
-      expect(await progressOf(trx, reader.id)).toEqual(progress);
+      expect(await progressOf(trx, id)).toEqual(progress);
       await tables.up(trx);
-      await names.up(trx);
-      for (const release of devotionals) await release.up(trx);
-      expect(await inSpanish(trx)).toEqual(spanish);
-      expect(await progressOf(trx, reader.id)).toEqual(progress);
+      for (const release of inOrder) await release.up(trx);
+      expect(await everyText(trx)).toEqual(before);
+      expect(await progressOf(trx, id)).toEqual(progress);
     });
   });
 
   it("correct the old texts of a database that already published them", async () => {
-    const spanish = await inSpanish(conn);
+    const spanish = await textsIn(conn, "es");
     await undone(async (trx) => {
       await trx
         .updateTable("reading_plan_day_texts")
@@ -326,38 +370,41 @@ describe("the migrations of the texts by language", () => {
             .where("slug", "in", ["hope", "forgiveness"]),
         )
         .execute();
-      expect(await inSpanish(trx)).not.toEqual(spanish);
+      expect(await textsIn(trx, "es")).not.toEqual(spanish);
       for (const release of devotionals.slice(1)) await release.up(trx);
-      expect(await inSpanish(trx)).toEqual(spanish);
+      expect(await textsIn(trx, "es")).toEqual(spanish);
     });
   });
 
-  it("published every devotional the files hold", async () => {
-    const stored = await conn
-      .selectFrom("reading_plan_day_texts as day")
-      .innerJoin("reading_plans as plan", "plan.plan_id", "day.plan_id")
-      .select(["plan.slug", "day.day_number", "day.devotional_text"])
-      .where("day.language_code", "=", "es")
-      .where("day.devotional_text", "is not", null)
-      .execute();
-    expect(
-      new Map(
-        stored.map((day) => [
-          `${day.slug} ${day.day_number}`,
-          day.devotional_text,
-        ]),
-      ),
-    ).toEqual(
-      new Map(
-        loadTranslatedDevotionals("es").flatMap(({ slug, days }) =>
-          Object.entries(days).map(([day, { text }]) => [
-            `${slug} ${day}`,
-            text,
+  it.each(releases)(
+    "published every devotional the files hold: $language",
+    async ({ language }) => {
+      const stored = await conn
+        .selectFrom("reading_plan_day_texts as day")
+        .innerJoin("reading_plans as plan", "plan.plan_id", "day.plan_id")
+        .select(["plan.slug", "day.day_number", "day.devotional_text"])
+        .where("day.language_code", "=", language)
+        .where("day.devotional_text", "is not", null)
+        .execute();
+      expect(
+        new Map(
+          stored.map((day) => [
+            `${day.slug} ${day.day_number}`,
+            day.devotional_text,
           ]),
         ),
-      ),
-    );
-  });
+      ).toEqual(
+        new Map(
+          loadTranslatedDevotionals(language).flatMap(({ slug, days }) =>
+            Object.entries(days).map(([day, { text }]) => [
+              `${slug} ${day}`,
+              text,
+            ]),
+          ),
+        ),
+      );
+    },
+  );
 
   it("correct a name without touching the day's devotional, and drop a title no longer written", async () => {
     await undone(async (trx) => {
