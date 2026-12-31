@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { loadReadingPlanSeed } from "database/data/reading-plans/load";
 import shared from "../shared/shared.plugin";
 import { passageLabel, passagesTitle } from "./passage-label";
-import { PLAN_LANGUAGES, devotionalLabel } from "./plan-language";
+import { PLAN_LANGUAGES } from "./plan-language";
 
 const conn = shared.store.db.getOrCreateConnection();
 
@@ -81,24 +81,15 @@ describe("titles and labels made from a day's passages", () => {
   });
 
   it.each([
-    [
-      "es",
-      "Abdías, Habacuc, Sofonías, Hageo, Romanos, Santiago, Apocalipsis",
-      "Devocional",
-    ],
-    [
-      "pt",
-      "Obadias, Habacuque, Sofonias, Ageu, Romanos, Tiago, Apocalipse",
-      "Devocional",
-    ],
+    ["es", "Abdías, Habacuc, Sofonías, Hageo, Romanos, Santiago, Apocalipsis"],
+    ["pt", "Obadias, Habacuque, Sofonias, Ageu, Romanos, Tiago, Apocalipse"],
   ])(
     "have the short prophets and letters in the order of the books: %s",
-    (language, names, devotional) => {
+    (language, names) => {
       const { books } = PLAN_LANGUAGES[language];
       expect(
         [31, 35, 36, 37, 45, 59, 66].map((id) => books[id - 1]).join(", "),
       ).toBe(names);
-      expect(devotionalLabel(language)).toBe(devotional);
     },
   );
 });

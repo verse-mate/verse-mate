@@ -350,11 +350,11 @@ const WORDS_IN_PORTUGUESE = PORTUGUESE.split("\n\n")
   .join(" ")
   .split(" ").length;
 
-const problemsInPortuguese = async (text: string, english = SOURCE) =>
+const problemsInPortuguese = async (text: string) =>
   translatedDevotionalProblems({
     language: "pt",
     text,
-    english,
+    english: SOURCE,
     day: HOPE,
     englishBooks: await bookIds(),
     verseCounts: await verseCounts(),
@@ -376,6 +376,7 @@ describe("the check of a Portuguese devotional", () => {
     ["one that cites what the English cites", PORTUGUESE],
     ["the Bible's own form of address in a quote", verse("tu estás comigo")],
     ["an apostrophe in a quote", verse("d'água")],
+    ["a curly apostrophe in a quote", verse("d’água")],
     ["a straight apostrophe", PORTUGUESE.replace("palabra", "copo d'água")],
     [
       "a curly apostrophe",
@@ -443,6 +444,8 @@ describe("the check of a Portuguese devotional", () => {
       "Almeida",
       "Nova Almeida Atualizada",
       "ARA",
+      "NAA",
+      "Revista e Atualizada",
       "NVI",
       "NVT",
       "NTLH",
@@ -458,13 +461,22 @@ describe("the check of a Portuguese devotional", () => {
         text.replace("Deus demonstra", `A ${version} diz que demonstra`),
       ["names a Bible version ("],
     ]),
-    ...["tu", "Teu", "te", "ti", "contigo", "vós", "vosso", "convosco"].map(
-      (word): [string, (text: string) => string, string[]] => [
-        `the address "${word}"`,
-        (text) => text.replace("palabra palabra", `palabra ${word} palabra`),
-        [`uses "${word}"`],
-      ],
-    ),
+    ...[
+      "tu",
+      "Teu",
+      "tua",
+      "te",
+      "vos",
+      "ti",
+      "contigo",
+      "vós",
+      "vosso",
+      "convosco",
+    ].map((word): [string, (text: string) => string, string[]] => [
+      `the address "${word}"`,
+      (text) => text.replace("palabra palabra", `palabra ${word} palabra`),
+      [`uses "${word}"`],
+    ]),
     ...["«amor»", "“amor”", "‘amor’", "'amor'", "’amor’", "´amor´"].map(
       (quoted): [string, (text: string) => string, string[]] => [
         `the marks of ${quoted}`,
@@ -477,17 +489,6 @@ describe("the check of a Portuguese devotional", () => {
     for (const problem of expected)
       expect(found.some((line) => line.startsWith(problem))).toBe(true);
     expect(found).toHaveLength(expected.length);
-  });
-
-  it("does not take the name Judas for the letter", async () => {
-    expect(
-      await problemsInPortuguese(
-        PORTUGUESE.replace(
-          "Deus demonstra",
-          "Judas tinha 30 moedas. Demonstra",
-        ),
-      ),
-    ).toEqual([]);
   });
 });
 

@@ -200,7 +200,8 @@ For readers in Brazil. Readers elsewhere get the same text.
 - **That Bible is a draft, and part of it was translated by a machine.** Ten of its verses end with text that is not
   Scripture: Numbers 13:33, Jeremiah 1:19, Lamentations 2:22, Luke 7:50, Psalms 88:18, 89:52, 98:9 and 99:9, Isaiah
   42:25 and 43:28. The check refuses a day that carries any of it. Compare the sense of every quote with the
-  Berean verse, and quote other words when they disagree.
+  Berean verse. When it disagrees, reads badly or has a slip (a space before a comma, a verb that does not agree), quote other
+  words of the verse, or say the point in your own words without quotation marks.
 - **A prayer in your own words** speaks to God as "Senhor" and "o Senhor" ("Senhor, eu não sei o que o Senhor está
   fazendo"), or is told instead of spoken ("Davi pede que Deus o examine"). Never "você" for God.
 - **Brazil's Portuguese.** "Estou esperando", not "estou a esperar"; "ônibus", "celular", "café da manhã". The
@@ -229,8 +230,6 @@ For readers in Brazil. Readers elsewhere get the same text.
   turn the sentence to what the person does.
 - **No dashes as punctuation.** A comma, a colon or a full stop.
 - **Titles** take a capital only on the first word and names.
-- **This Bible is a draft still under revision.** Read the verse beside the English before quoting. When it reads badly,
-  has a slip (a space before a comma, a verb that does not agree) or says something else than the English one, say the point in your own words, without quotation marks.
 - **What the Spanish reviews kept finding,** and Portuguese invites as much. Look for these before you hand a day over:
   - An English shape in Portuguese words. If you can hear the English, write it again.
   - A sentence that can be read two ways, the first one worst. "Esperar" is to wait, to hope and to expect; "conta" tells, counts
@@ -244,6 +243,7 @@ For readers in Brazil. Readers elsewhere get the same text.
   - A quote that breaks the sentence around it. Read aloud through the quotation marks: person, tense and mood must hold.
   - A closing question that has to be read twice, or one made shorter that asks something else. A yes or no question stays one,
     a temptation stays a temptation, a contrast stays.
+  - A text that takes for granted something hard about the reader where the English says "if" or "perhaps".
 - **What the first Portuguese review found.**
   - The closing question is the weakest line: 8 of the first 19 were sent back. It may open on a preposition
     ("Com quem você poderia...?") when the verb follows soon and there is one way to hear it; "Para que coisa..." and "De quem são..." were
@@ -307,4 +307,3 @@ For readers in Brazil. Readers elsewhere get the same text.
   the text. If it is a participle ("Toda lágrima enxugada"), an adjective ("Pequena entre os clãs") or a "while" clause with nobody named, or a
   noun with a tail hung on it ("O perdão de vestir todo dia"), make it a short sentence or name the thing: "Deus enxugará toda lágrima",
   "Deus escolheu a pequena Belém", "Vista-se de perdão todos os dias".
-  - A text that takes for granted something hard about the reader where the English says "if" or "perhaps".

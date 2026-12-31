@@ -60,18 +60,24 @@ export async function withoutTextsIn(
   language: string,
   work: () => Promise<void>,
 ) {
-  const conn = shared.store.db.getOrCreateConnection();
   const [plans, days, shelves] = await textsIn(conn, language);
-  for (const table of TEXT_TABLES)
-    await conn
-      .deleteFrom(table)
-      .where("language_code", "=", language)
-      .execute();
+  await conn.transaction().execute(async (trx) => {
+    for (const table of TEXT_TABLES)
+      await trx
+        .deleteFrom(table)
+        .where("language_code", "=", language)
+        .execute();
+  });
   try {
     await work();
   } finally {
-    await conn.insertInto("reading_plan_texts").values(plans).execute();
-    await conn.insertInto("reading_plan_day_texts").values(days).execute();
-    await conn.insertInto("reading_plan_shelf_texts").values(shelves).execute();
+    await conn.transaction().execute(async (trx) => {
+      await trx.insertInto("reading_plan_texts").values(plans).execute();
+      await trx.insertInto("reading_plan_day_texts").values(days).execute();
+      await trx
+        .insertInto("reading_plan_shelf_texts")
+        .values(shelves)
+        .execute();
+    });
   }
 }

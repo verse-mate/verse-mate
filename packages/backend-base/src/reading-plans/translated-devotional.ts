@@ -49,7 +49,6 @@ const PORTUGUESE_BIBLES = [
   "[Tt]radução [Bb]rasileira",
   "[Nn]ova [Bb]íblia [Vv]iva",
   "[Bb]íblia (?:[Ll]ivre|[Vv]iva|[Pp]ortuguesa [Mm]undial|na [Ll]inguagem de [Hh]oje|de [Jj]erusalém|[Aa]ve[- ][Mm]aria|do [Pp]eregrino|[Kk]ing [Jj]ames)",
-  "King James",
 ].join("|");
 
 const namesOf = (bibles: string) =>
@@ -76,12 +75,12 @@ export const DEVOTIONAL_LANGUAGES: Readonly<Record<string, LanguageRules>> = {
     bibleVersion: namesOf(PORTUGUESE_BIBLES),
     refusedWords:
       /(?<!\p{L})(tu|te|ti|contigo|teus?|tuas?|vós|vos|convosco|voss[oa]s?)(?!\p{L})/iu,
-    listed: "e|a|até",
+    listed: "e|a|ao|até",
     chapterOrVerse: "cap[ií]tulos?|vers[ií]culos?",
   },
 };
 
-export const BIBLE_FILE_LEFTOVER = /```|\bUSFM\b|aqui está a tradução/iu;
+export const BIBLE_FILE_LEFTOVER = /```|aqui está a tradução/iu;
 
 export type TranslatedDevotionalInput = {
   language: string;
