@@ -257,6 +257,9 @@ For readers in Brazil. Readers elsewhere get the same text.
   "sua" and "lhe" came before the person was named. Name the person first.
 - **What Acts and Psalms found.** "Seu" for the psalmist's things is heard as the reader's: "querem tirar a sua vida" can even suggest
   suicide. Say "a vida dele" or "a vida de Davi". "Um homem só", "uma linha só que" and "começou agora" have two readings. "Dar bronca" is slang.
+- **What Proverbs and The Gospels found.** "Dele", "o pai dele" and "matá-lo" after two people fall to the last one named: "a alegria dele",
+  right after "Jesus", gave John's joy to Jesus. "Como seu servo" made the Lord the servant. Name the person. "Parece" for "it looks like",
+  "olhar por cima do ombro" (to look down on someone), "sem querer" and "esperar demais" say something else.
 - **A title is something people say.** Nine of the first 52 were rewritten because nobody would say them. Read it alone, before
   the text. If it is a participle ("Toda lágrima enxugada"), an adjective ("Pequena entre os clãs") or a "while" clause with nobody named, or a
   noun with a tail hung on it ("O perdão de vestir todo dia"), make it a short sentence or name the thing: "Deus enxugará toda lágrima",
