@@ -203,54 +203,6 @@ export class BibleService {
     return { testaments: { keys: [...keys] } };
   }
 
-  async saveExplanation({
-    type,
-    explanation,
-    book_id,
-    chapter_number,
-    version_id,
-  }: {
-    type: ExplanationTypeEnum;
-    explanation: string;
-    book_id: number;
-    chapter_number: number;
-    version_id: string;
-  }) {
-    const { chapter_id } = await this.bibleRepository.getChapterId({
-      book_id,
-      chapter_number,
-    });
-
-    if (!chapter_id) return { success: false };
-
-    // Get language_code from version_id
-    const version = await this.db
-      .getOrCreateConnection()
-      .selectFrom("bible_versions")
-      .where("id", "=", version_id)
-      .select("language_code")
-      .executeTakeFirst();
-
-    if (!version) return { success: false };
-
-    const { explanation: existingExplanation } =
-      await this.bibleRepository.getExplanation({
-        book_id,
-        chapter_number,
-        language_code: version.language_code,
-      });
-    if (existingExplanation?.type === type) return { success: true };
-
-    const { success } = await this.bibleRepository.saveExplanation({
-      type,
-      explanation,
-      chapter_id: chapter_id,
-      language_code: version.language_code,
-    });
-
-    return { success };
-  }
-
   /**
    * Notes
    */

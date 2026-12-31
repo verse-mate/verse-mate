@@ -208,21 +208,19 @@ describe("Offline Plugin", () => {
   it("GET /offline/commentaries/:languageCode lists audio to a guest only for the guest chapter", async () => {
     const response = await getCommentaries();
     expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toBe("public, max-age=86400");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("Vary")).toBe("Authorization");
     const body = await response.json();
     expect(body).toHaveLength(2);
     expect(chaptersWithAudio(body)).toEqual([1]);
   });
 
-  it("GET /offline/commentaries/:languageCode lists every audio to a signed-in reader, privately", async () => {
+  it("GET /offline/commentaries/:languageCode lists every audio to a signed-in reader", async () => {
     const response = await getCommentaries({
       authorization: `Bearer ${validToken}`,
     });
     expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toBe(
-      "private, max-age=86400",
-    );
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("Vary")).toBe("Authorization");
     const body = await response.json();
     expect(chaptersWithAudio(body)).toEqual([1, 2]);
@@ -234,7 +232,7 @@ describe("Offline Plugin", () => {
       authorization: `Bearer ${revokedToken}`,
     });
     expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toBe("public, max-age=86400");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(chaptersWithAudio(await response.json())).toEqual([1]);
   });
 

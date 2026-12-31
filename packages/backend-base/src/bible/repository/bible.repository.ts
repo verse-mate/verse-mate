@@ -348,38 +348,6 @@ export class BibleRepository {
     return rows;
   }
 
-  async saveExplanation({
-    type,
-    explanation,
-    chapter_id,
-    language_code,
-  }: {
-    type: ExplanationTypeEnum;
-    explanation: string;
-    chapter_id: number;
-    language_code: string;
-  }) {
-    await this.db
-      .getOrCreateConnection()
-      .insertInto("explanations")
-      .values({
-        type,
-        explanation,
-        chapter_id,
-        language_code,
-        version: 1,
-        is_active: true,
-      })
-      .onConflict((oc) =>
-        oc
-          .columns(["chapter_id", "type", "language_code", "version"])
-          .doUpdateSet({ explanation, is_active: true }),
-      )
-      .execute();
-
-    return { success: true };
-  }
-
   async getChapterId({
     book_id,
     chapter_number,

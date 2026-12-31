@@ -15,7 +15,7 @@ export async function markTextsChanged(
 ) {
   await trx
     .updateTable("explanation_languages")
-    .set({ updated_at: sql`now()` })
+    .set({ updated_at: sql`clock_timestamp()` })
     .where("language_code", "=", language_code)
     .execute();
 }

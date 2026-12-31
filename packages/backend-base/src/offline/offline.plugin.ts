@@ -126,7 +126,7 @@ const plugin = new Elysia()
 
           const responseHeaders: Record<string, string> = {
             "Content-Type": "application/json",
-            "Cache-Control": `${currentUserId ? "private" : "public"}, max-age=86400`,
+            "Cache-Control": "no-store",
             Vary: "Authorization",
           };
 
