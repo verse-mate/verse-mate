@@ -31,6 +31,7 @@ import * as portugueseNewTestament from "database/migrations/20261231193004-port
 import * as portugueseBibleIn90Days from "database/migrations/20261231193005-portuguese-devotionals-of-bible-in-90-days";
 import * as portugueseBibleInAYear from "database/migrations/20261231193006-portuguese-devotionals-of-bible-in-a-year";
 import * as portugueseMcheyne from "database/migrations/20261231193007-portuguese-devotionals-of-mcheyne";
+import * as followTheVerse from "database/migrations/20261231200000-spanish-devotionals-follow-the-verse";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
 import { forgetPeople, signedIn } from "../moderation/moderation.test-helpers";
@@ -41,7 +42,7 @@ import { textsIn } from "./seed-data.test-helpers";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "9014b7b1ff1a340d35888bda55401917223b4d02db52c804df9418b7cfb10c5e";
+  "4d6841e9cb00eae3ea1ab7a882ee936a86532ad5a7d584f3a49f060088b9adfe";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
@@ -231,6 +232,7 @@ describe("the migrations of the texts by language", () => {
     hopeQuestions,
     mcheyne,
     forgivenessReading,
+    followTheVerse,
   ];
   const portuguese: (typeof names)[] = [
     portugueseShortPlans,
@@ -356,25 +358,40 @@ describe("the migrations of the texts by language", () => {
     });
   });
 
-  it("correct the old texts of a database that already published them", async () => {
-    const spanish = await textsIn(conn, "es");
-    await undone(async (trx) => {
-      await trx
-        .updateTable("reading_plan_day_texts")
-        .set({ devotional_text: "# Viejo" })
-        .where("language_code", "=", "es")
-        .where("plan_id", "in", (eb) =>
-          eb
-            .selectFrom("reading_plans")
-            .select("plan_id")
-            .where("slug", "in", ["hope", "forgiveness"]),
-        )
-        .execute();
-      expect(await textsIn(trx, "es")).not.toEqual(spanish);
-      for (const release of devotionals.slice(1)) await release.up(trx);
-      expect(await textsIn(trx, "es")).toEqual(spanish);
-    });
-  });
+  it.each([
+    { plans: ["hope", "forgiveness"], releases: devotionals.slice(1) },
+    {
+      plans: [
+        "advent",
+        "bible-in-90-days",
+        "bible-in-a-year",
+        "mcheyne",
+        "new-testament-in-90-days",
+      ],
+      releases: [followTheVerse],
+    },
+  ])(
+    "correct the old texts of a database that already published $plans",
+    async ({ plans, releases }) => {
+      const spanish = await textsIn(conn, "es");
+      await undone(async (trx) => {
+        await trx
+          .updateTable("reading_plan_day_texts")
+          .set({ devotional_text: "# Viejo" })
+          .where("language_code", "=", "es")
+          .where("plan_id", "in", (eb) =>
+            eb
+              .selectFrom("reading_plans")
+              .select("plan_id")
+              .where("slug", "in", plans),
+          )
+          .execute();
+        expect(await textsIn(trx, "es")).not.toEqual(spanish);
+        for (const release of releases) await release.up(trx);
+        expect(await textsIn(trx, "es")).toEqual(spanish);
+      });
+    },
+  );
 
   it.each(releases)(
     "published every devotional the files hold: $language",
