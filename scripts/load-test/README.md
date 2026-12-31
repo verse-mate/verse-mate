@@ -9,6 +9,7 @@ bun scripts/load-test/run.ts setup    # build, start, create the data (about 1 m
 bun scripts/load-test/run.ts routes   # each route alone: time, queries, database time
 bun scripts/load-test/run.ts steps    # all routes together, 5 to 160 requests per second
 bun scripts/load-test/run.ts rebuild  # after a code change: same data, new API
+bun scripts/load-test/run.ts stop     # keep the data; `start` brings it back
 bun scripts/load-test/run.ts down     # remove everything, data included
 ```
 
@@ -34,18 +35,22 @@ core), `LOAD_TEST_DISK` (the disk Docker stores its data on) and `LOAD_TEST_DISK
 
 The route shares in `run.ts` are the counts of the first two hours of recorded requests.
 
-## Baseline (2026-12-31)
+## Results (2026-12-31)
 
-Three runs agree: 20 requests per second pass (p95 about 0.1 s), 40 do not (p95 1.1 to
-1.5 s), with the API and the database both near their processor limit.
+"Before" is the API as it was when this test was written, "after" has one lookup for all
+the verses an explanation quotes, one count for all Bible versions in the manifest, the
+books answer kept in memory, and the offline downloads loading their data once.
 
-| Route alone | p50 | Queries |
+| | Before | After |
 |---|---|---|
-| `/offline/commentaries` | 4.9 s | 6 |
-| `/offline/manifest` | 3.0 s | 16 |
-| `/bible/books` | 134 ms | 0 |
-| `/jesus/events/:slug` | 31 ms | 25 |
-| `/bible/book/explanation` | 7 ms (p95 133 ms) | 18 |
+| Highest step that passes | 20 per second | 40 per second (p95 0.4 s) |
+| `/offline/manifest` | 3.0 s | 0.13 s |
+| `/bible/books` | 134 ms | 4 ms |
+| `/bible/book/explanation`, p95 | 133 ms | 28 ms |
+| `/bible/book/explanation`, queries | 18 | 3.4 |
+| `/offline/commentaries` | 4.9 s | 4.6 s |
+
+`/offline/commentaries` is almost all disk reads of the texts.
 
 ## Limits
 

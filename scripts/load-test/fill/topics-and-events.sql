@@ -16,6 +16,15 @@ CROSS JOIN (VALUES ('summary', 3258), ('byline', 21893), ('detailed', 15442)) AS
 CROSS JOIN (VALUES ('en-US'), ('uk')) AS l(code)
 ON CONFLICT DO NOTHING;
 
+INSERT INTO topic_references (topic_id, content)
+SELECT t.topic_id, string_agg(
+  format(E'## Part %s\n\n{verse:Genesis %s:%s-%s}\n\n%s\n\n{verse:1 John 4:%s}\n', i, 1 + (t.n + i) % 40, 1 + i, 4 + i, fill.prose(t.n * 7 + i, 150), 1 + (t.n + i) % 20),
+  E'\n' ORDER BY i) || format(E'\n## Chapter\n\n{chapter:John %s}\n\n{chapter:Psalm 1-%s}\n', 1 + t.n % 21, 1 + t.n % 3)
+FROM (SELECT topic_id, row_number() OVER (ORDER BY slug) AS n FROM topics) t
+CROSS JOIN generate_series(1, 6) AS i
+GROUP BY t.topic_id, t.n
+ON CONFLICT DO NOTHING;
+
 CREATE TEMP TABLE event AS
 SELECT event_id, row_number() OVER (ORDER BY slug) AS n FROM jesus_events;
 

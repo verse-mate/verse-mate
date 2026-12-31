@@ -370,6 +370,10 @@ async function measureSteps(): Promise<void> {
 
 const commands = {
   setup,
+  start: startApi,
+  stop: async () => {
+    await $`${compose} stop`.quiet();
+  },
   rebuild: async () => {
     await build();
     await startApi();
