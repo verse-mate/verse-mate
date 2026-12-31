@@ -60,6 +60,7 @@ export async function withoutTextsIn(
   language: string,
   work: () => Promise<void>,
 ) {
+  const conn = shared.store.db.getOrCreateConnection();
   const [plans, days, shelves] = await textsIn(conn, language);
   for (const table of TEXT_TABLES)
     await conn
