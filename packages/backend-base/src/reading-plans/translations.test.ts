@@ -32,6 +32,7 @@ import * as portugueseBibleIn90Days from "database/migrations/20261231193005-por
 import * as portugueseBibleInAYear from "database/migrations/20261231193006-portuguese-devotionals-of-bible-in-a-year";
 import * as portugueseMcheyne from "database/migrations/20261231193007-portuguese-devotionals-of-mcheyne";
 import * as followTheVerse from "database/migrations/20261231200000-spanish-devotionals-follow-the-verse";
+import * as portugueseFollowsTheVerse from "database/migrations/20261231210000-portuguese-devotionals-follow-the-verse";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
 import { forgetPeople, signedIn } from "../moderation/moderation.test-helpers";
@@ -42,7 +43,7 @@ import { textsIn } from "./seed-data.test-helpers";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "4d6841e9cb00eae3ea1ab7a882ee936a86532ad5a7d584f3a49f060088b9adfe";
+  "6136d7a1eab9ebe06b1c08cba6e6903ab236ce797bc0272969211967d0583cd4";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
@@ -242,6 +243,7 @@ describe("the migrations of the texts by language", () => {
     portugueseBibleIn90Days,
     portugueseBibleInAYear,
     portugueseMcheyne,
+    portugueseFollowsTheVerse,
   ];
   const releases = [
     { language: "es", names, devotionals },
@@ -422,6 +424,31 @@ describe("the migrations of the texts by language", () => {
       );
     },
   );
+
+  it("correct the Portuguese days that said more than their verse", async () => {
+    const portugueseTexts = await textsIn(conn, "pt");
+    await undone(async (trx) => {
+      await trx
+        .updateTable("reading_plan_day_texts")
+        .set({ devotional_text: "# Antigo" })
+        .where("language_code", "=", "pt")
+        .where("day_number", "in", [62, 195, 230, 361])
+        .where("plan_id", "in", (eb) =>
+          eb
+            .selectFrom("reading_plans")
+            .select("plan_id")
+            .where("slug", "in", [
+              "bible-in-90-days",
+              "bible-in-a-year",
+              "mcheyne",
+            ]),
+        )
+        .execute();
+      expect(await textsIn(trx, "pt")).not.toEqual(portugueseTexts);
+      await portugueseFollowsTheVerse.up(trx);
+      expect(await textsIn(trx, "pt")).toEqual(portugueseTexts);
+    });
+  });
 
   it("correct a name without touching the day's devotional, and drop a title no longer written", async () => {
     await undone(async (trx) => {
