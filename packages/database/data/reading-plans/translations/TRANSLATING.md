@@ -164,3 +164,14 @@ For readers across Latin America, Spain and the United States.
   ("si te sientes sin fuerzas" for "si estás cansado").
 - **No dashes as punctuation.** A comma, a colon or a full stop.
 - **Titles** take a capital only on the first word and names.
+- **What reviews kept finding.** Look for these before you hand a day over:
+  - An English shape in Spanish words: "encontraron ningún cuerpo" (say "no encontraron el cuerpo"), "la hora
+    será fácil" for an easy hour, "muy de cerca" for close together, "dar lugar a" for making room.
+  - A first sentence that can be read two ways: "cuenta" (tells or counts), "que viste" (wears or you
+    saw), a time that may belong to either verb. Put the time first and name the thing.
+  - "Cada uno", "lo", "eso" or "su" far from what they stand for.
+  - A single word taken from the Bible for quotes: its "fiel", "afligido", "torre alta", "pretorio" where the English
+    says righteous, contrite, fortress, palace guard.
+  - A claim that moved: "no tienen límites" for "never fail", "las primeras mujeres que" for "the
+    women were the first to".
+  - A question that makes the reader a man: "ocupado", "cansado", "solo".
