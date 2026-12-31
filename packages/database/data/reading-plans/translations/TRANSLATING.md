@@ -253,4 +253,8 @@ For readers in Brazil. Readers elsewhere get the same text.
   - "Antes da hora" is too early, not ahead of time. "Parar o tempo", "olhar claro", "quem está esperando" and "mais que Deus" have two readings.
   - "Que" after a person joins the nearest noun: "das pessoas que o Senhor tinha tirado dela" has God take people from a grieving woman.
   - "Quem criou você", meaning who raised you, is heard as the Creator.
+- **A title is something people say.** Nine of the first 52 were rewritten because nobody would say them. Read it alone, before
+  the text. If it is a participle ("Toda lágrima enxugada"), an adjective ("Pequena entre os clãs") or a "while" clause with nobody named, or a
+  noun with a tail hung on it ("O perdão de vestir todo dia"), make it a short sentence or name the thing: "Deus enxugará toda lágrima",
+  "Deus escolheu a pequena Belém", "Vista-se de perdão todos os dias".
   - A text that takes for granted something hard about the reader where the English says "if" or "perhaps".
