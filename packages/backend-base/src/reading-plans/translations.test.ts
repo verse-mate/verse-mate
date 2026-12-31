@@ -31,7 +31,7 @@ import * as portugueseNewTestament from "database/migrations/20261231193004-port
 import * as portugueseBibleIn90Days from "database/migrations/20261231193005-portuguese-devotionals-of-bible-in-90-days";
 import * as portugueseBibleInAYear from "database/migrations/20261231193006-portuguese-devotionals-of-bible-in-a-year";
 import * as portugueseMcheyne from "database/migrations/20261231193007-portuguese-devotionals-of-mcheyne";
-import * as portugueseFollowsTheVerse from "database/migrations/20270103110000-portuguese-devotionals-follow-the-verse";
+import * as portugueseFollowsTheVerse from "database/migrations/20261231210000-portuguese-devotionals-follow-the-verse";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
 import { forgetPeople, signedIn } from "../moderation/moderation.test-helpers";
