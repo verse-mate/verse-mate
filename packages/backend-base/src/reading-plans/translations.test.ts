@@ -22,6 +22,7 @@ import * as bibleIn90Days from "database/migrations/20261231150000-spanish-devot
 import * as portugueseNames from "database/migrations/20270102090000-portuguese-plan-names";
 import * as portugueseShortPlans from "database/migrations/20270102100000-portuguese-devotionals-of-three-short-plans";
 import * as portugueseHolyWeekAndAdvent from "database/migrations/20270102110000-portuguese-devotionals-of-holy-week-and-advent";
+import * as portugueseSixPlans from "database/migrations/20270102120000-portuguese-devotionals-of-six-plans";
 import { FEATURE_FLAGS } from "../feature-flags/feature-flags.registry";
 import { pinFlag } from "../feature-flags/feature-flags.test-helpers";
 import { forgetPeople, signedIn } from "../moderation/moderation.test-helpers";
@@ -32,7 +33,7 @@ import { textsIn } from "./seed-data.test-helpers";
 import { namesProblems } from "./translation-check";
 
 const TRANSLATIONS_HASH_AT_MIGRATION =
-  "394cd855939488bee5c6558b523357c8ae368575db3b66fa2e1a19a06fec021f";
+  "bbcd63ebf53ab8ddbae676227cc2bce5d8ea81e3340d871654e80442cb50a54a";
 
 const PLANS_OF_THE_FIRST_RELEASE = [
   "acts-in-28-days",
@@ -222,6 +223,7 @@ describe("the migrations of the texts by language", () => {
   const portuguese: (typeof names)[] = [
     portugueseShortPlans,
     portugueseHolyWeekAndAdvent,
+    portugueseSixPlans,
   ];
   const releases = [
     { language: "es", names, devotionals },
